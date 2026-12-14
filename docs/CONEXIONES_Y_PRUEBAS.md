@@ -1,0 +1,205 @@
+# Conexiones y pruebas
+
+Guía práctica para levantar la tienda, conectar las bases desde DBeaver y probar cada funcionalidad. Todos los datos son ficticios. Los comandos son de PowerShell y se ejecutan desde la raíz del repositorio.
+
+## 1. Levantar la tienda
+
+```powershell
+if (-not (Test-Path -LiteralPath '.env')) { Copy-Item -LiteralPath '.env.example' -Destination '.env' }
+notepad.exe .env   # completa las contraseñas vacías (el comando para generarlas está dentro del archivo)
+
+docker compose -f compose.yaml -f compose.dbeaver.yaml up -d --build --wait
+docker compose ps
+```
+
+- `--build` es importante: sin él, Docker puede reutilizar imágenes viejas y las bases quedan sin tablas.
+- Debes ver 9 contenedores `healthy`: frontend, api-gateway, auth, catalog, sales, observability, auth-db, catalog-db y sales-db.
+- Tienda: http://localhost:5173 · API: http://localhost:3000.
+- Si el Gateway o el frontend no arrancan con «port is already allocated», otro proyecto usa los puertos 3000 o 5173. Revisa con `docker ps` y detén ese proyecto con `docker compose -p <nombre> stop`.
+
+## 2. Cargar datos de prueba
+
+Las bases nuevas solo traen roles y categorías. Para tener usuarios, productos, pedidos y pagos:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
+```
+
+| Base | Archivo | Qué carga |
+|---|---|---|
+| `auth-db` | `database/datos-prueba/auth.sql` | 3 cuentas, 2 direcciones, 1 evento de auditoría |
+| `catalog-db` | `database/datos-prueba/catalog.sql` | 7 productos y 12 variantes |
+| `sales-db` | `database/datos-prueba/sales.sql` | Stock de las 12 variantes, 3 pedidos, 4 pagos simulados, movimientos e historial |
+
+Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en 1001.
+
+### Cuentas de prueba
+
+| Correo | Rol | Clave |
+|---|---|---|
+| `admin@tienda.test` | Administrador | `Prueba123!` |
+| `ana@tienda.test` | Cliente | `Prueba123!` |
+| `luis@tienda.test` | Cliente | `Prueba123!` |
+
+### Casos preparados en los datos
+
+| Dato | Para probar |
+|---|---|
+| Camiseta básica talla L negro: 1 unidad | Comprar la última unidad |
+| Jean slim talla L azul: 0 unidades | Producto agotado |
+| Pedido 1001 de Ana: entregado, pago aprobado | Historial y seguimiento |
+| Pedido 1002 de Luis: pendiente, pago aprobado | Cambiar estado o cancelar desde administración |
+| Pedido 1003 de Ana: cancelado, pago reembolsado | Reembolso simulado |
+| Pago SIM-PRUEBA-1004 de Luis: rechazado | Pago rechazado sin pedido |
+
+## 3. Conectar DBeaver
+
+Las bases solo se exponen en este equipo (`127.0.0.1`) cuando la tienda se levanta con `compose.dbeaver.yaml` (paso 1).
+
+| Conexión | Host | Puerto | Base de datos | Usuario | Contraseña |
+|---|---|---|---|---|---|
+| Tienda - Auth | `localhost` | `5433` | `auth_db` | `auth_user` | valor de `AUTH_DB_PASSWORD` en `.env` |
+| Tienda - Catalog | `localhost` | `5434` | `catalog_db` | `catalog_user` | valor de `CATALOG_DB_PASSWORD` en `.env` |
+| Tienda - Sales | `localhost` | `5435` | `sales_db` | `sales_user` | valor de `SALES_DB_PASSWORD` en `.env` |
+
+Pasos en DBeaver, para cada fila:
+
+1. **Base de datos → Nueva conexión → PostgreSQL**.
+2. Completa Host, Puerto, Base de datos, Usuario y Contraseña.
+3. Si pide descargar el driver, acepta.
+4. **Probar conexión** → **Finalizar**. Las tablas están en `Esquemas → public → Tablas`.
+
+El puerto 5432 queda libre para el PostgreSQL instalado en Windows. Si levantas la tienda solo con `docker compose up`, los puertos se cierran; para dejarlos siempre abiertos en tu equipo agrega al `.env` la línea `COMPOSE_FILE=compose.yaml;compose.dbeaver.yaml`.
+
+### Qué hay en cada base
+
+| Base | Tablas |
+|---|---|
+| `auth_db` | roles, usuarios, direcciones, auditoria_eventos, schema_migrations |
+| `catalog_db` | categorias, productos, variantes_producto, schema_migrations |
+| `sales_db` | inventario, pedidos, detalle_pedido, historial_estado_pedido, movimientos_inventario, pagos, carritos, carrito_detalle, notificaciones, eventos_outbox, schema_migrations |
+
+El stock está en `sales_db.inventario` (no en Catalog). `inventario.variante_id` corresponde a `catalog_db.variantes_producto.id`, y `pedidos.usuario_id` a `auth_db.usuarios.id`. No hay llaves foráneas entre bases porque son bases distintas.
+
+### Consultas útiles
+
+En **Tienda - Sales**:
+
+```sql
+-- Últimos pedidos con su pago
+SELECT p.id, p.nombre_cliente, p.total, p.estado, pg.estado AS pago, pg.referencia, pg.marca, pg.ultimos4
+FROM pedidos p
+LEFT JOIN pagos pg ON pg.pedido_id = p.id AND pg.estado IN ('aprobado', 'reembolsado')
+ORDER BY p.fecha_pedido DESC
+LIMIT 20;
+
+-- Pagos por estado
+SELECT estado, COUNT(*), SUM(monto) FROM pagos GROUP BY estado ORDER BY estado;
+
+-- Stock bajo o agotado
+SELECT variante_id, producto_id, stock FROM inventario WHERE stock <= 2 ORDER BY stock, variante_id;
+
+-- Movimientos de una variante
+SELECT creado_en, tipo, cantidad_delta, stock_anterior, stock_nuevo, pedido_id, motivo
+FROM movimientos_inventario WHERE variante_id = 1003 ORDER BY creado_en DESC;
+```
+
+En **Tienda - Auth**:
+
+```sql
+SELECT u.id, u.correo, r.nombre AS rol, u.activo, u.creado_en
+FROM usuarios u JOIN roles r ON r.id = u.rol_id ORDER BY u.id;
+```
+
+En **Tienda - Catalog**:
+
+```sql
+SELECT p.id, p.nombre, p.precio, v.id AS variante, v.talla, v.color, v.sku
+FROM productos p JOIN variantes_producto v ON v.producto_id = p.id
+WHERE p.activo ORDER BY p.id, v.id;
+```
+
+En cualquiera, para ver las migraciones aplicadas:
+
+```sql
+SELECT version, aplicada_en FROM schema_migrations ORDER BY version;
+```
+
+> Usa DBeaver para **consultar**. Si modificas datos a mano (por ejemplo el stock), no quedan registrados en `movimientos_inventario`; para eso usa el panel de administración.
+
+## 4. Pruebas manuales en la tienda
+
+### Pago con tarjeta simulada (cliente)
+
+Entra como `ana@tienda.test`, agrega productos a la bolsa y pulsa **Continuar al pago**.
+
+| Tarjeta | Resultado esperado |
+|---|---|
+| 4242 4242 4242 4242 (Visa) | Aprobado: comprobante, pedido nuevo, stock descontado |
+| 5555 5555 5555 4444 (Mastercard) | Aprobado |
+| 3782 822463 10005 (Amex, CVV de 4 dígitos) | Aprobado |
+| 4000 0000 0000 0002 | Rechazado por el banco emisor: sin pedido ni descuento |
+| 4000 0000 0000 9995 | Fondos insuficientes |
+| 5105 1051 0510 5100 | Tarjeta bloqueada |
+| Cualquier otro número | El servidor lo rechaza: solo acepta tarjetas de prueba |
+
+Usa cualquier vencimiento futuro (por ejemplo 12/30) y cualquier CVV.
+
+Qué revisar:
+
+- La tarjeta gira al escribir el CVV y detecta la marca.
+- Un número mal escrito se marca antes de enviar.
+- Un doble clic en **Pagar** no crea dos pedidos.
+- Comprar la camiseta talla L dos veces: la segunda compra debe decir que no hay stock y que no se cobró.
+- En **Mis pedidos** aparece el estado del pago.
+- En DBeaver (Sales), el pago tiene solo la marca y los últimos 4 dígitos, nunca el número completo ni el CVV.
+
+### Administración
+
+Entra como `admin@tienda.test` y abre **Administración**.
+
+- **Pedidos e inventario**: cambia el pedido 1002 a «preparando» y luego cancela otro pedido pagado. El stock se devuelve y el pago pasa a «reembolsado».
+- **Observabilidad**: revisa indicadores, gráficas y registros. Pulsa un Request ID para ver la misma petición en Gateway, Sales y Catalog. Filtra por nivel `warn` para ver los pagos rechazados.
+- Un cliente (`ana@tienda.test`) no debe poder entrar a Administración.
+
+### Tolerancia a fallos
+
+```powershell
+docker compose stop sales
+# La tienda sigue mostrando productos con un aviso de stock no disponible; el pago responde con error sin cobrar.
+docker compose start sales
+```
+
+## 5. Pruebas automáticas
+
+Sin Docker (usan simulaciones en memoria):
+
+```powershell
+node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+npm.cmd run lint --prefix client
+npm.cmd run build --prefix client
+```
+
+Resultado esperado: 49 pruebas aprobadas, 0 fallidas.
+
+Prueba de punta a punta contra la tienda levantada (crea productos y pedidos de prueba):
+
+```powershell
+$env:ADMIN_CORREO = 'admin@tienda.test'
+$env:ADMIN_PASSWORD = 'Prueba123!'
+node scripts/e2e-docker.mjs
+```
+
+Resultado esperado: 12 aprobadas, 0 fallidas.
+
+## 6. Problemas frecuentes
+
+| Síntoma | Causa y solución |
+|---|---|
+| `required variable ... is missing a value` | Falta esa variable en `.env`. Compárala con `.env.example`. |
+| Las bases no tienen tablas | Imágenes viejas. Ejecuta `docker compose up -d --build --wait`. |
+| `port is already allocated` | Otro proyecto usa 3000, 5173 o 5433-5435. Detenlo con `docker compose -p <nombre> stop`. |
+| DBeaver: «Connection refused» | La tienda no se levantó con `compose.dbeaver.yaml`. Repite el paso 1. |
+| Tildes como «?» al cargar datos | Usa el script `cargar-datos-prueba.ps1`, que envía el SQL en UTF-8. Repetirlo corrige los textos. |
+| Google: `Error 400: origin_mismatch` | En Google Cloud Console → Credenciales → cliente OAuth, agrega `http://localhost:5173` y `http://127.0.0.1:5173` en **Orígenes autorizados de JavaScript**. Espera unos minutos y abre la tienda con esa misma dirección. |
+| Ver errores de un servicio | `docker compose logs --tail 100 sales` (o `auth`, `catalog`, `api-gateway`, `observability`). |

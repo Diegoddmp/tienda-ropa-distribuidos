@@ -32,7 +32,7 @@ Cualquier vencimiento futuro (MM/AA) y cualquier CVV con el largo de la marca. E
 | `GET /api/pagos/tarjetas-prueba` | Público | Lista de tarjetas de prueba. |
 | `POST /api/pagos/checkout` | Cliente o admin | Encabezado `Idempotency-Key: <uuid>`. Cuerpo: `{ "items": [{ "variante_id": 1, "cantidad": 2 }], "tarjeta": { "numero", "titular", "vencimiento": "MM/AA", "cvv" } }`. Respuestas: `201`, `200` (repetido), `400`, `402`, `409`, `502`/`504`. |
 | `GET /api/pagos` | Cliente: los suyos; admin: todos | Historial de pagos. |
-| `GET /api/pagos/:referencia` | Dueño o admin | Un pago (`PAG-…`). |
+| `GET /api/pagos/:referencia` | Dueño o admin | Un pago (`SIM-…`). |
 
 `GET /api/pedidos` y `GET /api/pedidos/:id` incluyen `estado_pago` (`aprobado`, `reembolsado`, `sin_pago` para pedidos anteriores).
 
@@ -40,7 +40,7 @@ Cualquier vencimiento futuro (MM/AA) y cualquier CVV con el largo de la marca. E
 
 ```powershell
 $api = 'http://localhost:3000'
-$login = Invoke-RestMethod "$api/api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ correo = 'cliente@tienda.test'; password = Read-Host 'Contraseña' } | ConvertTo-Json)
+$login = Invoke-RestMethod "$api/api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ correo = 'ana@tienda.test'; password = 'Prueba123!' } | ConvertTo-Json)
 $h = @{ Authorization = "Bearer $($login.token)"; 'Idempotency-Key' = [guid]::NewGuid().ToString() }
 $cuerpo = @{
     items = @(@{ variante_id = 1; cantidad = 1 })

@@ -1,0 +1,41 @@
+# OPCIONAL: expone las tres bases SOLO en este equipo (127.0.0.1) para DBeaver, pgAdmin o psql.
+# No se publica nada hacia la red local ni hacia Internet.
+#
+#   docker compose -f compose.yaml -f compose.dbeaver.yaml up -d --wait
+#
+#   auth-db    -> localhost:5433  (base auth_db,    usuario auth_user)
+#   catalog-db -> localhost:5434  (base catalog_db, usuario catalog_user)
+#   sales-db   -> localhost:5435  (base sales_db,   usuario sales_user)
+# Las contraseñas son AUTH_DB_PASSWORD, CATALOG_DB_PASSWORD y SALES_DB_PASSWORD del archivo .env.
+#
+# Docker no publica puertos de contenedores que solo están en redes "internal", por eso cada
+# base recibe una red de acceso propia. Ningún otro servicio está en esas redes: Catalog sigue
+# sin poder conectarse a sales-db, etc. Para volver a cerrar los puertos:
+#   docker compose up -d --wait
+
+services:
+  auth-db:
+    ports:
+      - "127.0.0.1:5433:5432"
+    networks:
+      - auth_data
+      - auth_acceso
+
+  catalog-db:
+    ports:
+      - "127.0.0.1:5434:5432"
+    networks:
+      - catalog_data
+      - catalog_acceso
+
+  sales-db:
+    ports:
+      - "127.0.0.1:5435:5432"
+    networks:
+      - sales_data
+      - sales_acceso
+
+networks:
+  auth_acceso:
+  catalog_acceso:
+  sales_acceso:

@@ -6,6 +6,7 @@ React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe 
 
 | Funcionalidad | Documento |
 |---|---|
+| Levantar, cargar datos de prueba, conectar DBeaver y probar todo | [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md) |
 | Checkout con tarjeta simulada, idempotencia y reembolsos | [Pagos simulados](docs/PAGOS_SIMULADOS.md) |
 | Panel de observabilidad para administradores | [Observabilidad](docs/OBSERVABILIDAD.md) |
 | Separación de una base única restaurada | [Una base de datos por servicio](docs/SEPARACION_BASES.md) |
@@ -43,6 +44,32 @@ Invoke-RestMethod 'http://localhost:3000/api/auth/health'
 docker compose logs --tail 100 frontend api-gateway auth catalog sales observability auth-db catalog-db sales-db
 docker compose stop
 ```
+
+### Conectar DBeaver u otro cliente
+
+Las bases no publican puertos. Para revisarlas desde este equipo, levanta la tienda con `compose.dbeaver.yaml`, que las expone solo en `127.0.0.1`:
+
+```powershell
+docker compose -f compose.yaml -f compose.dbeaver.yaml up -d --wait
+```
+
+| Base | Host y puerto | Base de datos | Usuario | Contraseña (.env) |
+|---|---|---|---|---|
+| Auth | `localhost:5433` | `auth_db` | `auth_user` | `AUTH_DB_PASSWORD` |
+| Catalog | `localhost:5434` | `catalog_db` | `catalog_user` | `CATALOG_DB_PASSWORD` |
+| Sales | `localhost:5435` | `sales_db` | `sales_user` | `SALES_DB_PASSWORD` |
+
+Un `docker compose up` sin ese archivo vuelve a cerrar los puertos. Para dejarlos siempre abiertos en tu equipo, agrega al `.env` la línea `COMPOSE_FILE=compose.yaml;compose.dbeaver.yaml`.
+
+### Datos de prueba
+
+Las bases nuevas solo traen roles y categorías. Para probar la tienda con datos **ficticios** (3 cuentas, 7 productos con stock, pedidos y pagos simulados), ejecuta con la tienda levantada:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
+```
+
+Carga `database/datos-prueba/auth.sql` en `auth-db`, `catalog.sql` en `catalog-db` y `sales.sql` en `sales-db`. Se puede repetir sin duplicar datos. Cuentas: `admin@tienda.test` (administrador), `ana@tienda.test` y `luis@tienda.test` (clientes), todas con la clave `Prueba123!`. La camiseta talla L tiene 1 unidad y el jean talla L está agotado, para probar esos casos.
 
 `docker compose stop` conserva los contenedores y el volumen. Para volver a levantar el proyecto usa `docker compose up -d --wait`. Para respaldar o restaurar una base en un proyecto separado, consulta el [procedimiento de PostgreSQL](docs/POSTGRES_DOCKER.md).
 
