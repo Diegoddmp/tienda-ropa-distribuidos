@@ -2,7 +2,35 @@
 
 React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los tres servicios usan la misma base PostgreSQL en `5432`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
 
-## Preparación
+## Docker Compose
+
+Abre Docker Desktop con el motor de contenedores Linux y ejecuta los comandos desde la raíz del repositorio. Para inicializar una base nueva de Compose, crea el `.env` raíz si aún no existe y completa `POSTGRES_PASSWORD` con una contraseña exclusiva del entorno de contenedores.
+
+```powershell
+if (-not (Test-Path -LiteralPath '.env')) {
+    Copy-Item -LiteralPath '.env.example' -Destination '.env'
+}
+notepad.exe .env
+docker compose config --quiet
+docker compose build
+docker compose up -d --wait
+docker compose ps
+```
+
+Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog` y `sales` en la red privada `internal`. PostgreSQL escucha en `postgres:5432` dentro de esa misma red. La red `edge` conecta frontend y Gateway con sus puertos publicados.
+
+Los cinco Dockerfiles instalan dependencias con `npm ci`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. PostgreSQL 17 usa el volumen `postgres_data` del proyecto. En un volumen nuevo, el contenedor aplica `database/schema_final.sql` y luego `database/seed.sql`. El seed crea categorías. La base de la tienda que ya existe en Windows conserva su propio puerto y sus datos.
+
+```powershell
+Invoke-RestMethod 'http://localhost:3000/health/ready'
+Invoke-RestMethod 'http://localhost:3000/api/auth/health'
+docker compose logs --tail 100 frontend api-gateway auth catalog sales postgres
+docker compose stop
+```
+
+`docker compose stop` conserva los contenedores y el volumen. Para volver a levantar el proyecto usa `docker compose up -d --wait`. Para respaldar o restaurar una base en un proyecto separado, consulta el [procedimiento de PostgreSQL](docs/POSTGRES_DOCKER.md).
+
+## Ejecución local sin Docker
 
 Usa Node.js 24, la versión utilizada en la verificación. Ejecuta los comandos desde la raíz del repositorio. Si faltan dependencias locales, instálalas con los archivos de bloqueo.
 
@@ -16,7 +44,7 @@ npm.cmd ci --prefix services/sales
 
 Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Si ya tienes `backend/.env`, puedes reutilizar ese archivo con `AUTH_ENV_FILE`, `CATALOG_ENV_FILE` y `SALES_ENV_FILE`. También puedes copiar los respectivos `.env.example` a `.env` dentro de cada servicio, completar las variables localmente y omitir las variables que apuntan al archivo compartido. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
 
-## Arranque local
+### Arranque local
 
 **Terminal 1 · Auth Service**
 

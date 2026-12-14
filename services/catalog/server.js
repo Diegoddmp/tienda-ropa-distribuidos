@@ -33,5 +33,6 @@ function createCatalogServer() {
 if (require.main === module) {
     require('dotenv').config({ path: process.env.CATALOG_ENV_FILE || resolve(__dirname, '.env'), quiet: true });
     const port = Number(process.env.CATALOG_PORT || 3002);
-    createCatalogServer().listen(port, '127.0.0.1');
+    const host = process.env.CATALOG_HOST || '127.0.0.1';
+    createCatalogServer().listen(port, host);
 }

@@ -41,8 +41,9 @@ function createSalesServer() {
 if (require.main === module) {
     require('dotenv').config({ path: process.env.SALES_ENV_FILE || resolve(__dirname, '.env'), quiet: true });
     const port = Number(process.env.SALES_PORT || 3003);
+    const host = process.env.SALES_HOST || '127.0.0.1';
     const { server } = createSalesServer();
-    server.listen(port, '127.0.0.1');
+    server.listen(port, host);
 }
 
 module.exports = { createSalesServer };

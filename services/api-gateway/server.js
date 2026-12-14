@@ -25,7 +25,8 @@ async function checkDestination(url) {
     try {
         const response = await fetch(url, {
             redirect: 'manual',
-            signal: AbortSignal.timeout(2500)
+            signal: AbortSignal.timeout(2500),
+            headers: { Connection: 'close' }
         });
         await response.body?.cancel();
         return response.ok ? 'ready' : 'unavailable';
@@ -34,10 +35,31 @@ async function checkDestination(url) {
     }
 }
 
+function limitConnectionTime(proxyRequest) {
+    const socket = proxyRequest.socket;
+    if (!socket.connecting) return;
+
+    const timer = setTimeout(() => {
+        proxyRequest.destroy(new Error('Tiempo agotado al conectar con el servicio'));
+    }, 4000);
+
+    const clearConnectionTimer = () => {
+        clearTimeout(timer);
+        socket.off('connect', clearConnectionTimer);
+        proxyRequest.off('close', clearConnectionTimer);
+    };
+    socket.once('connect', clearConnectionTimer);
+    proxyRequest.once('close', clearConnectionTimer);
+}
+
 function createProxy(target) {
     return createProxyMiddleware({
         target,
+        // Cada conexión consulta el destino actual tras un reinicio de Compose.
+        agent: false,
+        upgradeTimeout: 4000,
         on: {
+            proxyReq: limitConnectionTime,
             error(_error, req, res) {
                 if (res instanceof ServerResponse) sendProxyError(req, res);
             }
@@ -125,10 +147,11 @@ function createGateway({ authUrl, catalogUrl, salesUrl }) {
 
 if (require.main === module) {
     const port = Number(process.env.GATEWAY_PORT || 3000);
+    const host = process.env.GATEWAY_HOST || '127.0.0.1';
     const authUrl = process.env.AUTH_URL || 'http://127.0.0.1:3001';
     const catalogUrl = process.env.CATALOG_URL || 'http://127.0.0.1:3002';
     const salesUrl = process.env.SALES_URL || 'http://127.0.0.1:3003';
-    createGateway({ authUrl, catalogUrl, salesUrl }).listen(port, '127.0.0.1');
+    createGateway({ authUrl, catalogUrl, salesUrl }).listen(port, host);
 }
 
 module.exports = { createGateway };

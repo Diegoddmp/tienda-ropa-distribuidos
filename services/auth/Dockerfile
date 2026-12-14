@@ -1,0 +1,14 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY server.js ./
+COPY config/ ./config/
+COPY routes/ ./routes/
+
+ENV NODE_ENV=production AUTH_HOST=0.0.0.0
+USER node
+EXPOSE 3001
+CMD ["node", "server.js"]
