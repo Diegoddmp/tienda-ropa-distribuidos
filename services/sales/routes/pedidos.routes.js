@@ -6,6 +6,7 @@ const { pool } = require('../config/db');
 
 const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
+const { logger } = require('../lib/logger');
 const { idPedidoValido } = require('../lib/validation');
 
 // Convertir un precio NUMERIC de PostgreSQL a centavos
@@ -79,6 +80,7 @@ router.get('/:id', async (req, res) => {
 // POST: REGISTRAR UNA COMPRA
 // ============================================
 router.post('/', async (req, res) => {
+    res.locals.transaction = 'place_order';
 
     const { nombre_cliente, items } = req.body ?? {};
 
@@ -168,6 +170,7 @@ router.post('/', async (req, res) => {
             const variante = datos.get(item.variante_id);
 
             if (variante.stock < item.cantidad) {
+                res.locals.logEvent = 'stock_insufficient';
                 throw new AppError(
                     409,
                     `Stock insuficiente para ${variante.nombre}, talla ${variante.talla}`,
@@ -260,6 +263,10 @@ router.post('/', async (req, res) => {
         // Guardar todos los cambios
         await cliente.query('COMMIT');
         confirmado = true;
+        logger.debug('Transacción confirmada', { type: 'transaction', event: 'transaction_committed', operation: res.locals.transaction });
+        logger.info('Pedido registrado', {
+            type: 'business', event: 'order_created', itemCount: detalles.length, status: 201
+        });
 
         // **** NUEVO: notificar la compra en tiempo real
         const io = req.app.get('io');
@@ -281,7 +288,7 @@ router.post('/', async (req, res) => {
         });
 
     } catch (error) {
-        if (cliente && !confirmado) errorConexion = await rollback(cliente);
+        if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);
         throw error;
     } finally {
         if (cliente) cliente.release(errorConexion);
@@ -331,6 +338,9 @@ router.patch('/:id/estado', async (req, res) => {
     }
 
     const pedidoActualizado = resultado.rows[0];
+    logger.info('Estado de pedido actualizado', {
+        type: 'business', event: 'order_status_updated', orderStatus: estado, status: 200
+    });
 
     // **** NUEVO: notificar mediante Socket.IO
     const io = req.app.get('io');

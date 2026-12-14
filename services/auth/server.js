@@ -1,12 +1,19 @@
 const { createServer } = require('node:http');
 const { resolve } = require('node:path');
+if (require.main === module) {
+    require('dotenv').config({ path: process.env.AUTH_ENV_FILE || resolve(__dirname, '.env'), quiet: true });
+}
 const express = require('express');
 const cors = require('cors');
 const { AppError, notFound, errorHandler } = require('./lib/http-errors');
+const { logger, createAvailabilityLogger } = require('./lib/logger');
+const { httpLogger } = require('./lib/http-logger');
 const { authRoutes, health } = require('./routes/auth.routes');
 
 function createAuthServer(pool = require('./config/db').pool) {
     const app = express();
+    const logAvailability = createAvailabilityLogger();
+    app.use(httpLogger);
     app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:5174'] }));
     app.use(express.json());
 
@@ -14,8 +21,10 @@ function createAuthServer(pool = require('./config/db').pool) {
     app.get('/health/ready', async (_req, res) => {
         try {
             await pool.query({ text: 'SELECT NOW()', query_timeout: 1500 });
+            logAvailability('postgres', true);
             res.json({ status: 'ready' });
         } catch {
+            logAvailability('postgres', false);
             throw new AppError(503, 'La base de datos no está disponible');
         }
     });
@@ -28,10 +37,11 @@ function createAuthServer(pool = require('./config/db').pool) {
 }
 
 if (require.main === module) {
-    require('dotenv').config({ path: process.env.AUTH_ENV_FILE || resolve(__dirname, '.env'), quiet: true });
     const port = Number(process.env.AUTH_PORT || 3001);
     const host = process.env.AUTH_HOST || '127.0.0.1';
-    createAuthServer().listen(port, host);
+    createAuthServer().listen(port, host, () => {
+        logger.info('Servicio iniciado', { type: 'application', event: 'service_started', port });
+    });
 }
 
 module.exports = { createAuthServer };

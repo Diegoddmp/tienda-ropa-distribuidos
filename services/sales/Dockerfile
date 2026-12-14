@@ -11,6 +11,8 @@ COPY routes/ ./routes/
 COPY sockets/ ./sockets/
 
 ENV NODE_ENV=production SALES_HOST=0.0.0.0
+RUN mkdir -p /app/logs && chown node:node /app/logs
+ENV LOG_DIR=/app/logs
 USER node
 EXPOSE 3003
 CMD ["node", "server.js"]

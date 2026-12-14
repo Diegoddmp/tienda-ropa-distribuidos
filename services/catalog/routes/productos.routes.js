@@ -4,6 +4,7 @@ const router = express.Router();
 const { pool } = require('../config/db');
 const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
+const { logger } = require('../lib/logger');
 
 // Validar identificadores
 function idValido(id) {
@@ -103,6 +104,7 @@ router.get('/:id', async (req, res) => {
 
 // POST: Registrar producto con sus variantes
 router.post('/', async (req, res) => {
+    res.locals.transaction = 'create_product';
     let cliente;
     let confirmado = false;
     let errorConexion;
@@ -187,6 +189,10 @@ router.post('/', async (req, res) => {
 
         await cliente.query('COMMIT');
         confirmado = true;
+        logger.info('Producto registrado', {
+            type: 'business', event: 'product_created', productId: producto.id,
+            variantCount: variantesCreadas.length, status: 201
+        });
 
         res.status(201).json({
             mensaje: 'Producto registrado correctamente',
@@ -195,7 +201,7 @@ router.post('/', async (req, res) => {
         });
 
     } catch (error) {
-        if (cliente && !confirmado) errorConexion = await rollback(cliente);
+        if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);
         throw error;
     } finally {
         if (cliente) cliente.release(errorConexion);
@@ -245,6 +251,9 @@ router.put('/:id', async (req, res) => {
         throw new AppError(404, 'Producto no encontrado');
     }
 
+    logger.info('Producto actualizado', {
+        type: 'business', event: 'product_updated', productId: resultado.rows[0].id, status: 200
+    });
     res.status(200).json({
         mensaje: 'Producto actualizado',
         producto: resultado.rows[0]
@@ -269,6 +278,9 @@ router.delete('/:id', async (req, res) => {
         throw new AppError(404, 'Producto no encontrado');
     }
 
+    logger.info('Producto desactivado', {
+        type: 'business', event: 'product_disabled', productId: resultado.rows[0].id, status: 200
+    });
     res.status(200).json({
         mensaje: 'Producto desactivado correctamente',
         producto: resultado.rows[0]

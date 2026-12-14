@@ -1,14 +1,16 @@
+const { logger } = require('../lib/logger');
+
 // Configurar las conexiones de Socket.IO
 function configurarPedidosSocket(io) {
 
     // Detectar cuando un cliente se conecta
     io.on('connection', (socket) => {
 
-        console.log('Cliente conectado:', socket.id);
+        logger.debug('Cliente Socket.IO conectado', { type: 'application', event: 'socket_connected' });
 
         // Detectar cuando un cliente se desconecta
         socket.on('disconnect', () => {
-            console.log('Cliente desconectado:', socket.id);
+            logger.debug('Cliente Socket.IO desconectado', { type: 'application', event: 'socket_disconnected' });
         });
 
     });

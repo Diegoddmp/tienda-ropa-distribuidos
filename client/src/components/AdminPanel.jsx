@@ -170,7 +170,6 @@ function AdminPanel() {
 
     // Escuchar nuevos pedidos en tiempo real
     const nuevoPedido = (datos) => {
-      console.log("Nuevo pedido recibido:", datos);
 
       // **** NUEVO: mostrar notificación visual
       if (datos?.pedido?.id) {

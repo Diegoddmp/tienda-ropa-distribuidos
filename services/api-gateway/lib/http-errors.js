@@ -1,4 +1,6 @@
 const { STATUS_CODES } = require('node:http');
+const { logger } = require('./logger');
+const { routeLabel, isHealthRoute } = require('./log-routes');
 
 const defaults = {
     400: ['Datos inválidos', 'Revise los datos de la solicitud e intente nuevamente.'],
@@ -63,14 +65,25 @@ function notFound(_req, _res, next) {
     next(new AppError(404, 'La ruta solicitada no existe'));
 }
 
-function errorHandler(error, _req, res, _next) {
+function errorHandler(error, req, res, _next) {
     if (res.writableEnded || res.destroyed) return;
+    const { status, message, detail, action, services } = toAppError(error);
+    const path = routeLabel(req);
+    const { upstream, transaction, logEvent } = res.locals || {};
+    if (upstream || !isHealthRoute(path)) {
+        const event = upstream
+            ? (status === 504 ? 'upstream_timeout' : 'upstream_unavailable')
+            : (logEvent || (transaction && status >= 500 ? 'transaction_failed' : 'request_error'));
+        logger[status >= 500 ? 'error' : 'warn'](
+            status >= 500 ? 'La operación terminó con un fallo técnico' : 'La solicitud fue rechazada',
+            { type: 'error', event, status, method: req.method, path, upstream, operation: transaction }
+        );
+    }
     if (res.headersSent) {
         res.destroy();
         return;
     }
 
-    const { status, message, detail, action, services } = toAppError(error);
     res.status(status).json({
         success: false,
         status,

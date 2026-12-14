@@ -4,5 +4,7 @@ node_modules
 dist
 coverage
 *.log
+logs
+**/logs
 *.dump
 *.backup

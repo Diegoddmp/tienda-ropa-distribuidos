@@ -4,6 +4,7 @@ const router = express.Router();
 const { pool } = require('../config/db');
 const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
+const { logger } = require('../lib/logger');
 const { idEnteroValido } = require('../lib/validation');
 
 // ============================================
@@ -52,6 +53,7 @@ router.get('/producto/:id', async (req, res) => {
 
 // PATCH: Actualizar stock de una variante
 router.patch('/variante/:id', async (req, res) => {
+    res.locals.transaction = 'adjust_inventory';
     const { id } = req.params;
     const { stock, motivo } = req.body ?? {};
 
@@ -119,6 +121,11 @@ router.patch('/variante/:id', async (req, res) => {
 
         await cliente.query('COMMIT');
         confirmado = true;
+        logger.debug('Transacción confirmada', { type: 'transaction', event: 'transaction_committed', operation: res.locals.transaction });
+        logger.info('Ajuste de inventario confirmado', {
+            type: 'business', event: 'inventory_adjusted', variantId: actual.rows[0].id,
+            changed: diferencia !== 0, status: 200
+        });
         const io = req.app.get('io');
         if (io) io.emit('inventory:update');
 
@@ -128,7 +135,7 @@ router.patch('/variante/:id', async (req, res) => {
         });
 
     } catch (error) {
-        if (cliente && !confirmado) errorConexion = await rollback(cliente);
+        if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);
         throw error;
     } finally {
         if (cliente) cliente.release(errorConexion);

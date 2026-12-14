@@ -2,6 +2,8 @@ const { createServer, ServerResponse } = require('node:http');
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const { AppError, notFound, errorHandler } = require('./lib/http-errors');
+const { logger, createAvailabilityLogger } = require('./lib/logger');
+const { httpLogger } = require('./lib/http-logger');
 
 function allowFrontendOrigin(req, res) {
     const origin = req.headers.origin;
@@ -47,7 +49,7 @@ function limitConnectionTime(proxyRequest) {
     proxyRequest.once('close', clearConnectionTimer);
 }
 
-function createProxy(target, responseTimeout) {
+function createProxy(target, responseTimeout, upstream) {
     return createProxyMiddleware({
         target,
         // Cada conexión consulta el destino actual tras un reinicio de Compose.
@@ -62,8 +64,15 @@ function createProxy(target, responseTimeout) {
                 }
             },
             error(error, req, res) {
-                if (!(res instanceof ServerResponse)) return;
                 const status = error.status === 504 || error.code === 'ETIMEDOUT' ? 504 : 502;
+                if (!(res instanceof ServerResponse)) {
+                    logger.error('Falló la conexión WebSocket al servicio', {
+                        type: 'error', event: status === 504 ? 'upstream_timeout' : 'upstream_unavailable',
+                        upstream, path: '/socket.io/'
+                    });
+                    return;
+                }
+                res.locals.upstream = upstream;
                 handleGatewayError(new AppError(status), req, res);
             }
         }
@@ -80,13 +89,15 @@ function isSocketPath(path) {
 
 function createGateway({ authUrl, catalogUrl, salesUrl, responseTimeout = 15000 }) {
     const app = express();
+    const logAvailability = createAvailabilityLogger();
+    app.use(httpLogger);
     const server = createServer(app);
     const authHealth = new URL('/health/ready', authUrl);
     const catalogHealth = new URL('/health/ready', catalogUrl);
     const salesHealth = new URL('/health/ready', salesUrl);
-    const authProxy = createProxy(authHealth.origin, responseTimeout);
-    const catalogProxy = createProxy(catalogHealth.origin, responseTimeout);
-    const salesProxy = createProxy(salesHealth.origin, responseTimeout);
+    const authProxy = createProxy(authHealth.origin, responseTimeout, 'auth');
+    const catalogProxy = createProxy(catalogHealth.origin, responseTimeout, 'catalog');
+    const salesProxy = createProxy(salesHealth.origin, responseTimeout, 'sales');
 
     app.get('/', (req, res) => {
         allowFrontendOrigin(req, res);
@@ -114,6 +125,9 @@ function createGateway({ authUrl, catalogUrl, salesUrl, responseTimeout = 15000 
         ]);
         const ready = auth === 'ready' && catalog === 'ready' && sales === 'ready';
         const services = { auth, catalog, sales };
+        for (const [dependency, status] of Object.entries(services)) {
+            logAvailability(dependency, status === 'ready');
+        }
         if (!ready) throw new AppError(503, 'Uno o más servicios no están disponibles', { services });
         res.json({ status: 'ready', services });
     });
@@ -154,7 +168,9 @@ if (require.main === module) {
     const authUrl = process.env.AUTH_URL || 'http://127.0.0.1:3001';
     const catalogUrl = process.env.CATALOG_URL || 'http://127.0.0.1:3002';
     const salesUrl = process.env.SALES_URL || 'http://127.0.0.1:3003';
-    createGateway({ authUrl, catalogUrl, salesUrl }).listen(port, host);
+    createGateway({ authUrl, catalogUrl, salesUrl }).listen(port, host, () => {
+        logger.info('Servicio iniciado', { type: 'application', event: 'service_started', port });
+    });
 }
 
 module.exports = { createGateway };

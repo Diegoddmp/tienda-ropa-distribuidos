@@ -13,6 +13,11 @@ x-healthcheck: &healthcheck
   retries: 10
   start_period: 5s
 
+x-log-environment: &log-environment
+  LOG_LEVEL: ${LOG_LEVEL:-http}
+  LOG_HTTP_HEALTH: ${LOG_HTTP_HEALTH:-false}
+  LOG_HTTP_SOCKET: ${LOG_HTTP_SOCKET:-false}
+
 services:
   frontend:
     build: ./client
@@ -31,6 +36,7 @@ services:
     build: ./services/api-gateway
     init: true
     environment:
+      <<: *log-environment
       GATEWAY_PORT: "3000"
       AUTH_URL: http://auth:3001
       CATALOG_URL: http://catalog:3002
@@ -40,6 +46,8 @@ services:
     networks:
       - edge
       - internal
+    volumes:
+      - gateway_logs:/app/logs
     depends_on:
       auth:
         condition: service_started
@@ -55,10 +63,12 @@ services:
     build: ./services/auth
     init: true
     environment:
-      <<: *db-environment
+      <<: [*db-environment, *log-environment]
       AUTH_PORT: "3001"
     networks:
       - internal
+    volumes:
+      - auth_logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -70,10 +80,12 @@ services:
     build: ./services/catalog
     init: true
     environment:
-      <<: *db-environment
+      <<: [*db-environment, *log-environment]
       CATALOG_PORT: "3002"
     networks:
       - internal
+    volumes:
+      - catalog_logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,10 +97,12 @@ services:
     build: ./services/sales
     init: true
     environment:
-      <<: *db-environment
+      <<: [*db-environment, *log-environment]
       SALES_PORT: "3003"
     networks:
       - internal
+    volumes:
+      - sales_logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,3 +134,7 @@ networks:
 
 volumes:
   postgres_data:
+  gateway_logs:
+  auth_logs:
+  catalog_logs:
+  sales_logs:
