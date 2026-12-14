@@ -49,7 +49,8 @@ test('lector: archivos activos, rotados .gz, líneas incompletas y lectura incre
     try {
         const fuentes = fuentesDesdeEntorno(`api-gateway=${gw},sales=${sales}`, raiz);
         const lector = new LectorLogs({ raiz, fuentes });
-        const rango = { desdeMs: Date.now() - 2 * 86_400_000, hastaMs: Date.now() };
+        // El rango termina un minuto en el futuro: las líneas agregadas después siguen dentro aunque la prueba sea lenta.
+        const rango = { desdeMs: Date.now() - 2 * 86_400_000, hastaMs: Date.now() + 60_000 };
         let { registros } = await lector.leer(rango);
         assert.equal(registros.length, 7);
         assert.ok(registros.every((r) => !('password' in r)), 'solo campos permitidos');
