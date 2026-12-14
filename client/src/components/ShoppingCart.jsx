@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { publicErrorMessage } from '../services/apiError';
+import { useAuth } from '../auth/AuthContext';
 
 export function ShoppingCart({
   cart,
@@ -8,14 +10,22 @@ export function ShoppingCart({
   onRemoveFromCart,
   onConfirmOrder,
   onContinueShopping,
+  onLoginRequired,
 }) {
-  const [nombreCliente, setNombreCliente] = useState('');
+  const { usuario } = useAuth();
+  // Con sesión, el nombre se completa con el de la cuenta (se puede editar).
+  const [nombreCliente, setNombreCliente] = useState(() => (usuario ? `${usuario.nombre} ${usuario.apellido || ''}`.trim() : ''));
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleCheckout = async (e) => {
     e.preventDefault();
     if (cart.length === 0) return;
+    // Autenticación obligatoria antes de confirmar una compra.
+    if (!usuario) {
+      onLoginRequired?.();
+      return;
+    }
 
     if (!nombreCliente.trim()) {
       setErrorMsg('Por favor ingresa tu nombre para registrar el pedido.');
@@ -38,7 +48,7 @@ export function ShoppingCart({
       await onConfirmOrder(orderPayload);
       setNombreCliente('');
     } catch (err) {
-      setErrorMsg(err.message || 'No se pudo procesar el pedido.');
+      setErrorMsg(publicErrorMessage(err, 'No se pudo procesar el pedido. Vuelve a intentarlo.'));
     } finally {
       setLoading(false);
     }
@@ -85,14 +95,20 @@ export function ShoppingCart({
           <div className="fashion-cart-checkout">
             <span className="fashion-eyebrow">Un paso más</span>
             <h3>Completa tu pedido</h3>
-            <p className="fashion-cart-help" id="fashion-checkout-help">Ingresa tu nombre para registrar la compra.</p>
+            {!usuario && (
+              <div className="fashion-login-required" role="note">
+                Para confirmar tu compra necesitas iniciar sesión. Tu bolsa se conserva.
+                <button type="button" className="fashion-btn-primary" onClick={onLoginRequired}>Iniciar sesión o crear cuenta <span aria-hidden="true">↗</span></button>
+              </div>
+            )}
+            <p className="fashion-cart-help" id="fashion-checkout-help">{usuario ? 'Confirma el nombre de quien recibe el pedido.' : 'Ingresa tu nombre para registrar la compra.'}</p>
             <label htmlFor="nombre-cliente-input" className="fashion-field-label">Nombre del cliente <span aria-hidden="true">*</span></label>
             <input id="nombre-cliente-input" className="fashion-field" type="text" autoComplete="name" aria-required="true" aria-invalid={Boolean(errorMsg && !nombreCliente.trim())} aria-describedby={errorMsg ? 'fashion-checkout-help fashion-checkout-error' : 'fashion-checkout-help'} placeholder="Tu nombre completo" value={nombreCliente} onChange={(e) => setNombreCliente(e.target.value)} maxLength={100} />
 
             {errorMsg && <div id="fashion-checkout-error" className="fashion-feedback fashion-feedback-error" role="alert">{errorMsg}</div>}
 
             <div className="fashion-cart-total"><span>Total</span><strong>${totalAmount.toFixed(2)}</strong></div>
-            <button type="submit" className="fashion-btn-primary fashion-cart-submit" disabled={loading}>
+            <button type="submit" className="fashion-btn-primary fashion-cart-submit" disabled={loading || !usuario}>
               {loading ? 'Procesando compra…' : 'Confirmar pedido'}<span aria-hidden="true">{loading ? '…' : '↗'}</span>
             </button>
             <button type="button" className="fashion-cart-continue" onClick={onContinueShopping}>← Seguir explorando</button>
