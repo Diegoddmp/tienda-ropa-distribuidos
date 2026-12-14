@@ -1,0 +1,4 @@
+services:
+  postgres:
+    volumes: !override
+      - postgres_data:/var/lib/postgresql/data

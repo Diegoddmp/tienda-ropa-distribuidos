@@ -1,0 +1,49 @@
+const { createServer } = require('node:http');
+const { resolve } = require('node:path');
+const express = require('express');
+const cors = require('cors');
+const { Server } = require('socket.io');
+const configurarPedidosSocket = require('./sockets/pedidosSocket');
+
+function createSalesServer() {
+    const { pool } = require('./config/db');
+    const pedidosRoutes = require('./routes/pedidos.routes');
+    const inventarioRoutes = require('./routes/inventario.routes');
+    const origins = ['http://localhost:5173', 'http://localhost:5174'];
+    const app = express();
+    app.use(cors({ origin: origins }));
+    app.use(express.json());
+
+    const server = createServer(app);
+    const io = new Server(server, { cors: { origin: origins, methods: ['GET', 'POST'] } });
+    app.set('io', io);
+    configurarPedidosSocket(io);
+
+    app.get('/health', (_req, res) => {
+        res.json({ status: 'ok' });
+    });
+
+    app.get('/health/ready', async (_req, res) => {
+        try {
+            await pool.query({ text: 'SELECT NOW()', query_timeout: 1500 });
+            res.json({ status: 'ready' });
+        } catch {
+            res.status(503).json({ status: 'unavailable' });
+        }
+    });
+
+    app.use('/api/pedidos', pedidosRoutes);
+    app.use('/api/inventario', inventarioRoutes);
+
+    return { server, io };
+}
+
+if (require.main === module) {
+    require('dotenv').config({ path: process.env.SALES_ENV_FILE || resolve(__dirname, '.env'), quiet: true });
+    const port = Number(process.env.SALES_PORT || 3003);
+    const host = process.env.SALES_HOST || '127.0.0.1';
+    const { server } = createSalesServer();
+    server.listen(port, host);
+}
+
+module.exports = { createSalesServer };

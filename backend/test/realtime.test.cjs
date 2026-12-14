@@ -6,7 +6,7 @@ const { io } = require('../../client/node_modules/socket.io-client');
 const { createMemoryServer } = require('./support/memory-server.cjs');
 
 test('inventario y pedidos: transacciones y eventos hacia dos clientes', { timeout: 15000 }, async (t) => {
-  const server = await createMemoryServer();
+  const server = await createMemoryServer(0, { useSales: true });
   const emissions = [];
   const originalEmit = server.io.emit.bind(server.io);
   server.io.emit = (event, ...args) => {

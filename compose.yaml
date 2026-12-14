@@ -1,0 +1,122 @@
+name: tienda-ropa
+
+x-db-environment: &db-environment
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: ${POSTGRES_USER:-tienda}
+  DB_NAME: ${POSTGRES_DB:-tienda_ropa}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en el archivo .env}
+
+x-healthcheck: &healthcheck
+  interval: 5s
+  timeout: 4s
+  retries: 10
+  start_period: 5s
+
+services:
+  frontend:
+    build: ./client
+    ports:
+      - "127.0.0.1:5173:5173"
+    networks:
+      - edge
+    depends_on:
+      api-gateway:
+        condition: service_started
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
+
+  api-gateway:
+    build: ./services/api-gateway
+    init: true
+    environment:
+      GATEWAY_PORT: "3000"
+      AUTH_URL: http://auth:3001
+      CATALOG_URL: http://catalog:3002
+      SALES_URL: http://sales:3003
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - edge
+      - internal
+    depends_on:
+      auth:
+        condition: service_started
+      catalog:
+        condition: service_started
+      sales:
+        condition: service_started
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  auth:
+    build: ./services/auth
+    init: true
+    environment:
+      <<: *db-environment
+      AUTH_PORT: "3001"
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  catalog:
+    build: ./services/catalog
+    init: true
+    environment:
+      <<: *db-environment
+      CATALOG_PORT: "3002"
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  sales:
+    build: ./services/sales
+    init: true
+    environment:
+      <<: *db-environment
+      SALES_PORT: "3003"
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tienda}
+      POSTGRES_DB: ${POSTGRES_DB:-tienda_ropa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en el archivo .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema_final.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    networks:
+      - internal
+    healthcheck:
+      <<: *healthcheck
+      start_period: 15s
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+
+networks:
+  edge:
+  internal:
+    internal: true
+
+volumes:
+  postgres_data:
