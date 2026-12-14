@@ -26,7 +26,7 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 |---|---|
 | `JWT_SECRET` | Obligatoria, mínimo 32 caracteres. La misma para Auth, Catalog y Sales. Genérala con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `JWT_EXPIRES_IN` | Duración del token. Por defecto `2h`. |
-| `GOOGLE_CLIENT_ID` | Client ID de Google Cloud (es público). El *client secret* **no** se usa ni se guarda. |
+| `GOOGLE_CLIENT_ID` | Client ID de Google Cloud (es público). El *client secret* **no** se usa ni se guarda. Debe tener `http://localhost:5173` en «Orígenes autorizados de JavaScript». Auth necesita salida a Internet para descargar las llaves públicas de Google: por eso es el único servicio en la red `auth_salida`. |
 
 ## Endpoints de Auth
 
