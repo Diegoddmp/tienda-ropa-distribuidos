@@ -2,9 +2,16 @@
 
 React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los tres servicios usan la misma base PostgreSQL en `5432`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
 
-## Docker Compose
+## Desarrollo con Docker Compose
 
-Abre Docker Desktop con el motor de contenedores Linux y ejecuta los comandos desde la raíz del repositorio. Para inicializar una base nueva de Compose, crea el `.env` raíz si aún no existe y completa `POSTGRES_PASSWORD` con una contraseña exclusiva del entorno de contenedores.
+En cada equipo, clona el repositorio y trabaja con la rama de arquitectura una vez que incluya los cambios publicados por el equipo.
+
+```powershell
+git clone --branch feature/arquitectura https://github.com/Diegoddmp/tienda-ropa-distribuidos.git
+Set-Location tienda-ropa-distribuidos
+```
+
+Abre Docker Desktop con el motor de contenedores Linux y ejecuta los comandos desde la raíz del repositorio. Para inicializar una base nueva de Compose, crea el `.env` raíz si aún no existe y completa `POSTGRES_PASSWORD` con una contraseña exclusiva de tu entorno. En cada equipo, el proyecto predeterminado crea su propio volumen con el esquema y las categorías iniciales del repositorio. Los productos, variantes, inventario y pedidos de desarrollo deben ser ficticios. Si ya existe un volumen local de esa copia, Compose lo conserva y vuelve a usar.
 
 ```powershell
 if (-not (Test-Path -LiteralPath '.env')) {
@@ -29,6 +36,10 @@ docker compose stop
 ```
 
 `docker compose stop` conserva los contenedores y el volumen. Para volver a levantar el proyecto usa `docker compose up -d --wait`. Para respaldar o restaurar una base en un proyecto separado, consulta el [procedimiento de PostgreSQL](docs/POSTGRES_DOCKER.md).
+
+La tienda migrada de la máquina original se inicia con el proyecto separado `tienda-ropa-migrada`. Sus [comandos de arranque y reversión](docs/OPERACION_MIGRADA.md) se aplican en la máquina que contiene el volumen restaurado. Para desarrollo en otras máquinas, usa el arranque anterior con un volumen propio.
+
+El [mapa de trabajo colaborativo](docs/TRABAJO_COLABORATIVO.md) identifica dónde continuar seguridad, transacciones, manejo de errores y observabilidad, y documenta el resultado de `npm audit`.
 
 ## Ejecución local sin Docker
 

@@ -1,6 +1,6 @@
 # Respaldo y restauración de PostgreSQL en Docker Compose
 
-La base de Windows es el origen y permanece separada de Compose. Para ensayar el procedimiento, usa un respaldo con datos de prueba y un proyecto Compose nuevo. La migración de los datos de la tienda al destino definitivo queda sujeta a la aprobación del usuario.
+La base de Windows es el origen y permanece separada de Compose. Para ensayar el procedimiento, usa un respaldo con datos de prueba y un proyecto Compose nuevo. La copia activada en la etapa 7 tiene sus propios [comandos de arranque y reversión](OPERACION_MIGRADA.md).
 
 En una base nueva, la imagen oficial ejecuta el esquema y el seed al inicializar el volumen vacío. Para restaurar, usa `compose.restore.yaml` junto con `compose.yaml`. La variante de restauración conserva el volumen y suprime los dos scripts de inicialización, de modo que PostgreSQL crea una base vacía y `pg_restore` es quien crea los objetos de la tienda. [Inicialización de la imagen oficial](https://github.com/docker-library/docs/blob/master/postgres/README.md) · [Fusión de archivos Compose](https://docs.docker.com/reference/compose-file/merge/)
 
