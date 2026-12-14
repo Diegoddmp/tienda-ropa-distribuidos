@@ -1,6 +1,6 @@
 # Tienda Virtual de Ropa · Sistemas Distribuidos
 
-React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los dos servicios de datos usan la misma base PostgreSQL en `5432`. El código de `backend/` se conserva como respaldo.
+React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los tres servicios usan la misma base PostgreSQL en `5432`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
 
 ## Preparación
 
@@ -9,15 +9,25 @@ Usa Node.js 24, la versión utilizada en la verificación. Ejecuta los comandos 
 ```powershell
 npm.cmd ci --prefix client
 npm.cmd ci --prefix services/api-gateway
+npm.cmd ci --prefix services/auth
 npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
 ```
 
-Catalog y Sales requieren PostgreSQL. Si ya tienes `backend/.env`, puedes reutilizar ese archivo para ambos procesos con `CATALOG_ENV_FILE` y `SALES_ENV_FILE`. También puedes copiar los respectivos `.env.example` a `.env` dentro de cada servicio, completar las variables localmente y omitir las variables que apuntan al archivo compartido.
+Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Si ya tienes `backend/.env`, puedes reutilizar ese archivo con `AUTH_ENV_FILE`, `CATALOG_ENV_FILE` y `SALES_ENV_FILE`. También puedes copiar los respectivos `.env.example` a `.env` dentro de cada servicio, completar las variables localmente y omitir las variables que apuntan al archivo compartido. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
 
 ## Arranque local
 
-**Terminal 1 · Catalog Service**
+**Terminal 1 · Auth Service**
+
+```powershell
+$env:AUTH_PORT = '3001'
+$env:AUTH_HOST = '127.0.0.1'
+$env:AUTH_ENV_FILE = (Resolve-Path 'backend/.env').Path
+npm.cmd start --prefix services/auth
+```
+
+**Terminal 2 · Catalog Service**
 
 ```powershell
 $env:CATALOG_PORT = '3002'
@@ -25,7 +35,7 @@ $env:CATALOG_ENV_FILE = (Resolve-Path 'backend/.env').Path
 npm.cmd start --prefix services/catalog
 ```
 
-**Terminal 2 · Sales Service**
+**Terminal 3 · Sales Service**
 
 ```powershell
 $env:SALES_PORT = '3003'
@@ -33,18 +43,19 @@ $env:SALES_ENV_FILE = (Resolve-Path 'backend/.env').Path
 npm.cmd start --prefix services/sales
 ```
 
-**Terminal 3 · API Gateway**
+**Terminal 4 · API Gateway**
 
 ```powershell
 $env:GATEWAY_PORT = '3000'
+$env:AUTH_URL = 'http://127.0.0.1:3001'
 $env:CATALOG_URL = 'http://127.0.0.1:3002'
 $env:SALES_URL = 'http://127.0.0.1:3003'
 npm.cmd start --prefix services/api-gateway
 ```
 
-Catalog, Sales y el Gateway escuchan en `127.0.0.1`. Los puertos y destinos del ejemplo son los valores predeterminados.
+Auth, Catalog, Sales y el Gateway escuchan en `127.0.0.1` de forma predeterminada. `AUTH_HOST` permite cambiar la interfaz de escucha de Auth. Los puertos y destinos del ejemplo son los valores predeterminados.
 
-**Terminal 4 · Frontend**
+**Terminal 5 · Frontend**
 
 ```powershell
 npm.cmd run dev --prefix client -- --host localhost --port 5173 --strictPort
@@ -54,7 +65,7 @@ Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://l
 
 ## Comprobaciones
 
-Las pruebas de abajo cubren los contratos REST, el manejo de fallos del proxy, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria.
+Las pruebas de abajo cubren los contratos REST, el manejo de fallos del proxy, el enrutamiento y la disponibilidad de Auth, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria.
 
 ```powershell
 node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js scripts/test-api-gateway.cjs
@@ -65,6 +76,8 @@ Con los procesos arrancados, comprueba el Gateway y las rutas de lectura.
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health'
 Invoke-RestMethod 'http://localhost:3000/health/ready'
+Invoke-RestMethod 'http://localhost:3000/api/auth/health'
+Invoke-RestMethod 'http://localhost:3001/health/ready'
 Invoke-RestMethod 'http://localhost:3002/health/ready'
 Invoke-RestMethod 'http://localhost:3003/health'
 Invoke-RestMethod 'http://localhost:3003/health/ready'
@@ -76,4 +89,4 @@ foreach ($ruta in $rutas) {
 }
 ```
 
-`/health` comprueba cada proceso. La disponibilidad de Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en ambos servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Las rutas del otro servicio siguen disponibles. Ante un fallo de conexión al reenviar una petición, el Gateway devuelve `502` sin reintentar la solicitud.
+`/health` comprueba cada proceso. La disponibilidad de Auth, Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en los tres servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Si Auth se detiene, su ruta devuelve `502` y Catalog, Sales y Socket.IO siguen disponibles. Ante un fallo de conexión al reenviar una petición, el Gateway devuelve `502` sin reintentar la solicitud.

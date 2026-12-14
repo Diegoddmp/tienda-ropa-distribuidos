@@ -53,11 +53,13 @@ function isSocketPath(path) {
     return path === '/socket.io/' || path === '/socket.io';
 }
 
-function createGateway({ catalogUrl, salesUrl }) {
+function createGateway({ authUrl, catalogUrl, salesUrl }) {
     const app = express();
     const server = createServer(app);
+    const authHealth = new URL('/health/ready', authUrl);
     const catalogHealth = new URL('/health/ready', catalogUrl);
     const salesHealth = new URL('/health/ready', salesUrl);
+    const authProxy = createProxy(authHealth.origin);
     const catalogProxy = createProxy(catalogHealth.origin);
     const salesProxy = createProxy(salesHealth.origin);
 
@@ -80,20 +82,24 @@ function createGateway({ catalogUrl, salesUrl }) {
     });
 
     app.get('/health/ready', async (_req, res) => {
-        const [catalog, sales] = await Promise.all([
+        const [auth, catalog, sales] = await Promise.all([
+            checkDestination(authHealth),
             checkDestination(catalogHealth),
             checkDestination(salesHealth)
         ]);
-        const ready = catalog === 'ready' && sales === 'ready';
+        const ready = auth === 'ready' && catalog === 'ready' && sales === 'ready';
         res.status(ready ? 200 : 503).json({
             status: ready ? 'ready' : 'unavailable',
-            services: { catalog, sales }
+            services: { auth, catalog, sales }
         });
     });
 
     // Elegir el destino sin desmontar prefijos ni consumir el cuerpo de la petición.
     app.use((req, res, next) => {
         const path = req.path.toLowerCase();
+        if (matchesRoute(path, '/api/auth')) {
+            return authProxy(req, res, next);
+        }
         if (isSocketPath(req.path) || matchesRoute(path, '/api/pedidos') || matchesRoute(path, '/api/inventario')) {
             return salesProxy(req, res, next);
         }
@@ -119,9 +125,10 @@ function createGateway({ catalogUrl, salesUrl }) {
 
 if (require.main === module) {
     const port = Number(process.env.GATEWAY_PORT || 3000);
+    const authUrl = process.env.AUTH_URL || 'http://127.0.0.1:3001';
     const catalogUrl = process.env.CATALOG_URL || 'http://127.0.0.1:3002';
     const salesUrl = process.env.SALES_URL || 'http://127.0.0.1:3003';
-    createGateway({ catalogUrl, salesUrl }).listen(port, '127.0.0.1');
+    createGateway({ authUrl, catalogUrl, salesUrl }).listen(port, '127.0.0.1');
 }
 
 module.exports = { createGateway };
