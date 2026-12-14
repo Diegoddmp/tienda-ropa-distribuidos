@@ -1,10 +1,5 @@
 // NUEVO: servidor de integración aislado. Ejecuta las rutas reales con un pool en memoria.
 // No conecta a PostgreSQL ni modifica datos del proyecto.
-const http = require('node:http');
-const express = require('express');
-const cors = require('cors');
-const { Server } = require('socket.io');
-
 async function createMemoryServer(port = 0, { useSales = false } = {}) {
   const state = { stock: 8, orders: [], details: [], movements: [], log: [], failCommit: false };
   const variant = () => ({ id: 1, variante_id: 1, producto_id: 1, nombre: 'Prenda de integración', producto: 'Prenda de integración', talla: 'M', color: 'Negro', precio: '15.00', stock: state.stock });
@@ -72,6 +67,10 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
     if (useSales) {
       ({ server, io } = require(root + '/server').createSalesServer());
     } else {
+      const http = require('node:http');
+      const express = require('express');
+      const cors = require('cors');
+      const { Server } = require('socket.io');
       const app = express();
       app.use(cors()); app.use(express.json());
       server = http.createServer(app);

@@ -2,17 +2,22 @@ const { createServer, ServerResponse } = require('node:http');
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 
+function allowFrontendOrigin(req, res) {
+    const origin = req.headers.origin;
+    if (origin === 'http://localhost:5173' || origin === 'http://localhost:5174') {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    res.setHeader('Vary', 'Origin');
+}
+
 function sendProxyError(req, res) {
     if (res.writableEnded) return;
     if (res.headersSent) {
         res.destroy();
         return;
     }
-    const origin = req.headers.origin;
-    if (origin === 'http://localhost:5173' || origin === 'http://localhost:5174') {
-        res.setHeader('Access-Control-Allow-Origin', origin);
-    }
-    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Origin' });
+    allowFrontendOrigin(req, res);
+    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ mensaje: 'El backend no está disponible' }));
 }
 
@@ -48,27 +53,41 @@ function isSocketPath(path) {
     return path === '/socket.io/' || path === '/socket.io';
 }
 
-function createGateway({ backendUrl, salesUrl }) {
+function createGateway({ catalogUrl, salesUrl }) {
     const app = express();
     const server = createServer(app);
-    const backendRoot = new URL('/', backendUrl);
+    const catalogHealth = new URL('/health/ready', catalogUrl);
     const salesHealth = new URL('/health/ready', salesUrl);
-    const catalogProxy = createProxy(backendRoot.origin);
+    const catalogProxy = createProxy(catalogHealth.origin);
     const salesProxy = createProxy(salesHealth.origin);
+
+    app.get('/', (req, res) => {
+        allowFrontendOrigin(req, res);
+        res.json({ mensaje: 'API de Tienda Virtual funcionando' });
+    });
+
+    app.options('/', (req, res) => {
+        allowFrontendOrigin(req, res);
+        res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE');
+        res.vary('Access-Control-Request-Headers');
+        const requestedHeaders = req.headers['access-control-request-headers'];
+        if (requestedHeaders) res.setHeader('Access-Control-Allow-Headers', requestedHeaders);
+        res.status(204).set('Content-Length', '0').end();
+    });
 
     app.get('/health', (_req, res) => {
         res.json({ status: 'ok' });
     });
 
     app.get('/health/ready', async (_req, res) => {
-        const [monolith, sales] = await Promise.all([
-            checkDestination(backendRoot),
+        const [catalog, sales] = await Promise.all([
+            checkDestination(catalogHealth),
             checkDestination(salesHealth)
         ]);
-        const ready = monolith === 'ready' && sales === 'ready';
+        const ready = catalog === 'ready' && sales === 'ready';
         res.status(ready ? 200 : 503).json({
             status: ready ? 'ready' : 'unavailable',
-            services: { monolith, sales }
+            services: { catalog, sales }
         });
     });
 
@@ -78,7 +97,7 @@ function createGateway({ backendUrl, salesUrl }) {
         if (isSocketPath(req.path) || matchesRoute(path, '/api/pedidos') || matchesRoute(path, '/api/inventario')) {
             return salesProxy(req, res, next);
         }
-        if (path === '/' || matchesRoute(path, '/api/productos') || matchesRoute(path, '/api/categorias')) {
+        if (matchesRoute(path, '/api/productos') || matchesRoute(path, '/api/categorias')) {
             return catalogProxy(req, res, next);
         }
         next();
@@ -100,9 +119,9 @@ function createGateway({ backendUrl, salesUrl }) {
 
 if (require.main === module) {
     const port = Number(process.env.GATEWAY_PORT || 3000);
-    const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:3004';
+    const catalogUrl = process.env.CATALOG_URL || 'http://127.0.0.1:3002';
     const salesUrl = process.env.SALES_URL || 'http://127.0.0.1:3003';
-    createGateway({ backendUrl, salesUrl }).listen(port, '127.0.0.1');
+    createGateway({ catalogUrl, salesUrl }).listen(port, '127.0.0.1');
 }
 
 module.exports = { createGateway };

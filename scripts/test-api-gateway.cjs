@@ -18,8 +18,8 @@ function close(server) {
 
 test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida', { timeout: 10000 }, async () => {
     let purchaseAttempts = 0;
-    const backend = createServer(async (req, res) => {
-        if (req.url === '/') {
+    const catalog = createServer(async (req, res) => {
+        if (req.url === '/health/ready') {
             res.writeHead(200).end();
             return;
         }
@@ -43,7 +43,7 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         }
         res.writeHead(200, { 'X-Test-Upstream': 'sales' }).end();
     });
-    const gateway = createGateway({ backendUrl: await listen(backend), salesUrl: await listen(sales) });
+    const gateway = createGateway({ catalogUrl: await listen(catalog), salesUrl: await listen(sales) });
     try {
         const url = await listen(gateway);
 
@@ -54,8 +54,23 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         assert.equal(ready.status, 200);
         assert.deepEqual(await ready.json(), {
             status: 'ready',
-            services: { monolith: 'ready', sales: 'ready' }
+            services: { catalog: 'ready', sales: 'ready' }
         });
+
+        const originalRoot = await fetch(url + '/', { headers: { Origin: 'http://localhost:5173' } });
+        assert.equal(originalRoot.status, 200);
+        assert.equal(originalRoot.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+        assert.deepEqual(await originalRoot.json(), { mensaje: 'API de Tienda Virtual funcionando' });
+        const preflight = await fetch(url + '/', {
+            method: 'OPTIONS',
+            headers: {
+                Origin: 'http://localhost:5173',
+                'Access-Control-Request-Method': 'GET',
+                'Access-Control-Request-Headers': 'content-type'
+            }
+        });
+        assert.equal(preflight.status, 204);
+        assert.equal(preflight.headers.get('access-control-allow-headers'), 'content-type');
 
         const route = '/api/productos/15?campo=talla%20M&campo=color';
         for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
@@ -91,7 +106,7 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         assert.equal(unavailable.status, 503);
         assert.deepEqual(await unavailable.json(), {
             status: 'unavailable',
-            services: { monolith: 'ready', sales: 'unavailable' }
+            services: { catalog: 'ready', sales: 'unavailable' }
         });
         assert.equal((await fetch(url + '/health')).status, 200);
         assert.equal((await fetch(url + '/api/productos')).headers.get('x-test-upstream'), 'original');
@@ -101,16 +116,21 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         assert.equal(salesUnavailable.status, 502);
         assert.equal(salesUnavailable.headers.get('access-control-allow-origin'), 'http://localhost:5173');
         assert.equal(typeof (await salesUnavailable.json()).mensaje, 'string');
+
+        await close(catalog);
+        const independentRoot = await fetch(url + '/');
+        assert.equal(independentRoot.status, 200);
+        assert.deepEqual(await independentRoot.json(), { mensaje: 'API de Tienda Virtual funcionando' });
     } finally {
         await close(gateway);
         if (sales.listening) await close(sales);
-        await close(backend);
+        if (catalog.listening) await close(catalog);
     }
 });
 
 test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en memoria', { timeout: 15000 }, async t => {
     const sales = await createMemoryServer(0, { useSales: true });
-    const gateway = createGateway({ backendUrl: 'http://127.0.0.1:1', salesUrl: sales.url });
+    const gateway = createGateway({ catalogUrl: 'http://127.0.0.1:1', salesUrl: sales.url });
     const clients = [];
     const waitForEvent = (emitter, event) => once(emitter, event, { signal: t.signal });
     try {
@@ -166,7 +186,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
         assert.equal(readiness.status, 503);
         assert.deepEqual(await readiness.json(), {
             status: 'unavailable',
-            services: { monolith: 'unavailable', sales: 'ready' }
+            services: { catalog: 'unavailable', sales: 'ready' }
         });
     } finally {
         clients.forEach(socket => socket.disconnect());
