@@ -8,6 +8,7 @@ COPY server.js ./
 COPY lib/ ./lib/
 COPY config/ ./config/
 COPY routes/ ./routes/
+COPY migrations/ ./migrations/
 
 ENV NODE_ENV=production CATALOG_HOST=0.0.0.0
 RUN mkdir -p /app/logs && chown node:node /app/logs

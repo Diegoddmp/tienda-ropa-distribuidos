@@ -1,4 +1,77 @@
+# Separación de una base única restaurada (arquitectura anterior) en las tres bases por servicio.
+# Se usa junto con compose.yaml y solo con el perfil "separacion":
+#
+#   docker compose -p <proyecto> -f compose.yaml -f compose.restore.yaml --profile separacion run --rm separar-bases --dry-run
+#   docker compose -p <proyecto> -f compose.yaml -f compose.restore.yaml --profile separacion run --rm separar-bases
+#
+# legacy-db monta el volumen "<proyecto>_postgres_data" de la arquitectura anterior sin scripts
+# de inicialización. El script solo lo lee (transacción READ ONLY) y no publica puertos.
+# Si el volumen no existe, Compose crea uno vacío y el script se detiene sin copiar nada.
+# Ver docs/SEPARACION_BASES.md antes de usarlo con datos reales.
+
 services:
-  postgres:
-    volumes: !override
+  legacy-db:
+    image: postgres:17-bookworm
+    profiles: ["separacion"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tienda}
+      POSTGRES_DB: ${POSTGRES_DB:-tienda_ropa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD (credencial de la base heredada) en el archivo .env}
+    volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - legacy_data
+    healthcheck:
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+
+  separar-bases:
+    build: ./services/sales
+    profiles: ["separacion"]
+    entrypoint: ["node", "/app/scripts/separar-bases.cjs"]
+    command: []
+    environment:
+      LEGACY_DB_HOST: legacy-db
+      LEGACY_DB_USER: ${POSTGRES_USER:-tienda}
+      LEGACY_DB_NAME: ${POSTGRES_DB:-tienda_ropa}
+      LEGACY_DB_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en el archivo .env}
+      AUTH_DB_HOST: auth-db
+      AUTH_DB_USER: ${AUTH_DB_USER:-auth_user}
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-auth_db}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Configura AUTH_DB_PASSWORD en el archivo .env}
+      CATALOG_DB_HOST: catalog-db
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-catalog_user}
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Configura CATALOG_DB_PASSWORD en el archivo .env}
+      SALES_DB_HOST: sales-db
+      SALES_DB_USER: ${SALES_DB_USER:-sales_user}
+      SALES_DB_NAME: ${SALES_DB_NAME:-sales_db}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Configura SALES_DB_PASSWORD en el archivo .env}
+    volumes:
+      - ./scripts/separar-bases.cjs:/app/scripts/separar-bases.cjs:ro
+      - ./services/auth/migrations:/migraciones/auth:ro
+      - ./services/catalog/migrations:/migraciones/catalog:ro
+    networks:
+      - legacy_data
+      - auth_data
+      - catalog_data
+      - sales_data
+    depends_on:
+      legacy-db:
+        condition: service_healthy
+      auth-db:
+        condition: service_healthy
+      catalog-db:
+        condition: service_healthy
+      sales-db:
+        condition: service_healthy
+
+networks:
+  legacy_data:
+    internal: true
+
+volumes:
+  postgres_data:

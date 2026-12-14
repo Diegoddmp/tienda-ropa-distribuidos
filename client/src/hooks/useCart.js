@@ -1,7 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+// La bolsa se conserva en sessionStorage: sobrevive a recargar la página y al paso por
+// el inicio de sesión antes de pagar, pero no queda guardada al cerrar el navegador.
+const CLAVE = 'tienda.bolsa';
+
+function leerBolsa() {
+  try {
+    const datos = JSON.parse(window.sessionStorage.getItem(CLAVE));
+    if (!Array.isArray(datos)) return [];
+    return datos.filter((item) => Number.isInteger(item?.variante_id) && Number.isInteger(item?.quantity) && item.quantity > 0
+      && Number.isFinite(item.price) && typeof item.name === 'string').slice(0, 25);
+  } catch {
+    return [];
+  }
+}
 
 export function useCart() {
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(leerBolsa);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(CLAVE, JSON.stringify(cart));
+    } catch {
+      // Sin almacenamiento: la bolsa vive solo en memoria.
+    }
+  }, [cart]);
 
   const addToCart = (product, selectedVariant) => {
     if (!selectedVariant) {

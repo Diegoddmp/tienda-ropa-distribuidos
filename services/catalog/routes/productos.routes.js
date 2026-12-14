@@ -6,6 +6,7 @@ const { pool } = require('../config/db');
 const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
 const { logger } = require('../lib/logger');
+const { stockDeVariantes, registrarStockInicial } = require('../lib/inventario');
 
 // Validar identificadores
 function idValido(id) {
@@ -65,8 +66,7 @@ router.get('/', async (req, res) => {
                         json_build_object(
                             'id', v.id,
                             'talla', v.talla,
-                            'color', v.color,
-                            'stock', v.stock
+                            'color', v.color
                         ) ORDER BY v.id
                     )
                     FROM variantes_producto v
@@ -80,6 +80,17 @@ router.get('/', async (req, res) => {
         WHERE p.activo = TRUE
         ORDER BY p.id
     `);
+
+    // El stock vive en Sales. Si Sales no responde, el catálogo se muestra igual con stock null
+    // y el encabezado X-Stock-Disponible: false para que la tienda lo indique.
+    const ids = resultado.rows.flatMap((p) => p.variantes.map((v) => v.id));
+    const stock = await stockDeVariantes(ids);
+    res.setHeader('X-Stock-Disponible', stock ? 'true' : 'false');
+    for (const producto of resultado.rows) {
+        for (const variante of producto.variantes) {
+            variante.stock = stock ? (stock.get(variante.id) ?? 0) : null;
+        }
+    }
 
     res.status(200).json(resultado.rows);
 });
@@ -179,14 +190,22 @@ router.post('/', ...soloAdministrador, async (req, res) => {
         for (const v of variantes) {
             const resultadoVariante = await cliente.query(
                 `INSERT INTO variantes_producto
-                 (producto_id, talla, color, stock)
-                 VALUES ($1, $2, $3, $4)
+                 (producto_id, talla, color)
+                 VALUES ($1, $2, $3)
                  RETURNING *`,
-                [producto.id, v.talla, v.color.trim(), v.stock]
+                [producto.id, v.talla, v.color.trim()]
             );
 
-            variantesCreadas.push(resultadoVariante.rows[0]);
+            variantesCreadas.push({ ...resultadoVariante.rows[0], stock: v.stock });
         }
+
+        // El stock inicial se registra en Sales ANTES del COMMIT de Catalog:
+        // si Sales falla, se revierte el producto y no quedan variantes sin inventario.
+        // Si Catalog fallara después, Sales solo conserva filas de ids que nunca se reutilizan.
+        await registrarStockInicial(
+            variantesCreadas.map((v) => ({ variante_id: v.id, producto_id: producto.id, stock: v.stock })),
+            req.usuario.id
+        );
 
         await cliente.query('COMMIT');
         confirmado = true;

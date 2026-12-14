@@ -8,6 +8,7 @@ COPY server.js ./
 COPY lib/ ./lib/
 COPY config/ ./config/
 COPY routes/ ./routes/
+COPY migrations/ ./migrations/
 COPY scripts/ ./scripts/
 
 ENV NODE_ENV=production AUTH_HOST=0.0.0.0

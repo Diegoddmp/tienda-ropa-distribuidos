@@ -1,4 +1,3 @@
-
 const express = require('express');
 const router = express.Router();
 
@@ -10,9 +9,12 @@ const { logger } = require('../lib/logger');
 const { idPedidoValido } = require('../lib/validation');
 const { requerirAutenticacion, esAdministrador } = require('../lib/auth');
 const { notificarPedido } = require('../sockets/pedidosSocket');
+const { obtenerVariantes } = require('../lib/catalogo');
+const { validarCompra, calcularTotal, bloquearYVerificarStock, registrarPedido } = require('../lib/ventas');
 
-// Transiciones permitidas del ciclo de vida de un pedido.
+// Transiciones permitidas del ciclo de vida (entrega) de un pedido.
 // 'entregado' y 'cancelado' son estados finales: no se puede salir de ellos.
+// El estado del PAGO es independiente y vive en la tabla pagos.
 const TRANSICIONES = Object.freeze({
     pendiente: ['preparando', 'cancelado'],
     preparando: ['enviado', 'cancelado'],
@@ -22,37 +24,46 @@ const TRANSICIONES = Object.freeze({
 });
 const ESTADOS = Object.keys(TRANSICIONES);
 
+// Pago vigente del pedido (aprobado o reembolsado). Pedidos sin pago: 'sin_pago'.
+const COLUMNAS_PAGO = `
+    COALESCE(pg.estado, 'sin_pago') AS estado_pago,
+    pg.referencia AS referencia_pago,
+    pg.metodo AS metodo_pago,
+    pg.marca AS marca_pago,
+    pg.ultimos4 AS ultimos4_pago`;
+const JOIN_PAGO = `
+    LEFT JOIN LATERAL (
+        SELECT estado, referencia, metodo, marca, ultimos4
+        FROM pagos
+        WHERE pagos.pedido_id = p.id AND pagos.estado IN ('aprobado', 'reembolsado')
+        ORDER BY pagos.id DESC
+        LIMIT 1
+    ) pg ON TRUE`;
+
 // Un cliente solo puede ver y cancelar sus propios pedidos.
 function esDueno(usuario, pedido) {
     return pedido.usuario_id !== null && String(pedido.usuario_id) === String(usuario.id);
 }
 
-// Convertir un precio NUMERIC de PostgreSQL a centavos
-function convertirCentavos(precio) {
-    const partes = String(precio).split('.');
-    const entero = partes[0];
-    const decimal = (partes[1] || '').padEnd(2, '0');
-
-    return Number(entero) * 100 + Number(decimal);
-}
-
 // ============================================
-// GET: LISTAR TODOS LOS PEDIDOS
+// GET: LISTAR PEDIDOS
 // ============================================
 router.get('/', requerirAutenticacion, async (req, res) => {
     // El administrador ve todos los pedidos; el cliente, solo los suyos.
     const admin = esAdministrador(req.usuario);
     const resultado = await pool.query(`
         SELECT
-            id,
-            usuario_id,
-            nombre_cliente,
-            total,
-            estado,
-            fecha_pedido
-        FROM pedidos
-        ${admin ? '' : 'WHERE usuario_id = $1'}
-        ORDER BY id DESC
+            p.id,
+            p.usuario_id,
+            p.nombre_cliente,
+            p.total,
+            p.estado,
+            p.fecha_pedido,
+            ${COLUMNAS_PAGO}
+        FROM pedidos p
+        ${JOIN_PAGO}
+        ${admin ? '' : 'WHERE p.usuario_id = $1'}
+        ORDER BY p.id DESC
     `, admin ? [] : [req.usuario.id]);
 
     res.status(200).json(resultado.rows);
@@ -69,7 +80,10 @@ router.get('/:id', requerirAutenticacion, async (req, res) => {
     }
 
     const pedido = await pool.query(
-        'SELECT * FROM pedidos WHERE id = $1',
+        `SELECT p.*, ${COLUMNAS_PAGO}
+         FROM pedidos p
+         ${JOIN_PAGO}
+         WHERE p.id = $1`,
         [id]
     );
 
@@ -83,14 +97,7 @@ router.get('/:id', requerirAutenticacion, async (req, res) => {
     }
 
     const detalles = await pool.query(
-        `SELECT
-            id,
-            variante_id,
-            nombre_producto,
-            talla,
-            color,
-            cantidad,
-            precio_unitario
+        `SELECT id, variante_id, nombre_producto, talla, color, cantidad, precio_unitario
          FROM detalle_pedido
          WHERE pedido_id = $1
          ORDER BY id`,
@@ -104,193 +111,31 @@ router.get('/:id', requerirAutenticacion, async (req, res) => {
 });
 
 // ============================================
-// POST: REGISTRAR UNA COMPRA
+// POST: REGISTRAR UNA COMPRA (sin pago; queda con estado de pago 'sin_pago').
+// El checkout de la tienda usa POST /api/pagos/checkout, que paga y crea el pedido juntos.
 // ============================================
 router.post('/', requerirAutenticacion, async (req, res) => {
     res.locals.transaction = 'place_order';
+    const { nombre, items, ids } = validarCompra(req.body, req.usuario);
 
-    const { items } = req.body ?? {};
-    // El nombre es opcional: si no llega, se usa el del usuario autenticado.
-    const nombre_cliente = req.body?.nombre_cliente ?? req.usuario.nombre;
-
-    // Validar nombre del cliente
-    if (typeof nombre_cliente !== 'string' ||
-        !nombre_cliente.trim() ||
-        [...nombre_cliente.trim()].length > 100) {
-        throw new AppError(400, 'Nombre del cliente inválido');
-    }
-
-    // Validar lista de productos
-    if (!Array.isArray(items) ||
-        items.length === 0 ||
-        items.length > 25) {
-        throw new AppError(400, 'Debe incluir entre 1 y 25 productos');
-    }
-
-    // Validar variantes y cantidades
-    const ids = new Set();
-
-    for (const item of items) {
-
-        if (!item ||
-            !Number.isInteger(item.variante_id) ||
-            item.variante_id <= 0 || item.variante_id > 2147483647 ||
-            !Number.isInteger(item.cantidad) ||
-            item.cantidad <= 0 ||
-            item.cantidad > 1000) {
-
-            throw new AppError(400, 'Datos de productos inválidos');
-        }
-
-        if (ids.has(item.variante_id)) {
-            throw new AppError(400, 'No repitas una variante en el pedido');
-        }
-
-        ids.add(item.variante_id);
-    }
+    // Precios y nombres desde Catalog ANTES de abrir la transacción (no se retienen bloqueos durante HTTP).
+    const catalogo = await obtenerVariantes(ids);
+    const totalCentavos = calcularTotal(items, catalogo);
 
     let cliente;
     let confirmado = false;
     let errorConexion;
 
     try {
-
         cliente = await pool.connect();
-
-        // INICIAR TRANSACCIÓN
         await cliente.query('BEGIN');
 
-        // Consultar variantes bloqueando sus filas.
-        // Evita compras simultáneas de la misma unidad.
-        const variantes = await cliente.query(
-            `SELECT
-                v.id,
-                v.stock,
-                v.talla,
-                v.color,
-                p.nombre,
-                p.precio
-             FROM variantes_producto v
-             INNER JOIN productos p
-                ON p.id = v.producto_id
-             WHERE v.id = ANY($1::integer[])
-               AND p.activo = TRUE
-             ORDER BY v.id
-             FOR UPDATE OF v`,
-            [[...ids].sort((a, b) => a - b)]
-        );
+        // Bloqueo de las filas de inventario: evita vender dos veces la misma unidad.
+        const stock = await bloquearYVerificarStock(cliente, items, ids, catalogo, res);
+        const { pedido, detalles } = await registrarPedido(cliente, {
+            usuario: req.usuario, nombre, items, catalogo, stock, totalCentavos
+        });
 
-        if (variantes.rowCount !== items.length) {
-            throw new AppError(
-                404,
-                'Uno o más productos no existen'
-            );
-        }
-
-        const datos = new Map(
-            variantes.rows.map(v => [v.id, v])
-        );
-
-        let totalCentavos = 0;
-
-        // Verificar stock y calcular total
-        for (const item of items) {
-
-            const variante = datos.get(item.variante_id);
-
-            if (variante.stock < item.cantidad) {
-                res.locals.logEvent = 'stock_insufficient';
-                throw new AppError(
-                    409,
-                    `Stock insuficiente para ${variante.nombre}, talla ${variante.talla}`,
-                    { detail: 'La cantidad solicitada supera el stock disponible.', action: 'Actualice la cantidad e intente nuevamente.' }
-                );
-            }
-
-            totalCentavos +=
-                convertirCentavos(variante.precio) *
-                item.cantidad;
-        }
-
-        // Verificar capacidad del NUMERIC(10,2)
-        if (totalCentavos > 9999999999) {
-            throw new AppError(
-                400,
-                'El total del pedido es demasiado grande'
-            );
-        }
-
-        const total = (totalCentavos / 100).toFixed(2);
-
-        // Registrar el pedido
-        const resultadoPedido = await cliente.query(
-            `INSERT INTO pedidos
-                (nombre_cliente, total, estado, usuario_id)
-             VALUES ($1, $2, 'pendiente', $3)
-             RETURNING *`,
-            [nombre_cliente.trim(), total, req.usuario.id]
-        );
-
-        const pedido = resultadoPedido.rows[0];
-        const detalles = [];
-
-        // Registrar cada prenda comprada
-        for (const item of items) {
-
-            const variante = datos.get(item.variante_id);
-
-            const stockAnterior = variante.stock;
-            const stockNuevo = stockAnterior - item.cantidad;
-
-            // Descontar inventario
-            await cliente.query(
-                `UPDATE variantes_producto
-                 SET stock = $1
-                 WHERE id = $2`,
-                [stockNuevo, variante.id]
-            );
-
-            // Registrar detalle del pedido
-            const detalle = await cliente.query(
-                `INSERT INTO detalle_pedido
-                 (pedido_id, variante_id, cantidad,
-                  precio_unitario, nombre_producto,
-                  talla, color)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)
-                 RETURNING *`,
-                [
-                    pedido.id,
-                    variante.id,
-                    item.cantidad,
-                    variante.precio,
-                    variante.nombre,
-                    variante.talla,
-                    variante.color
-                ]
-            );
-
-            detalles.push(detalle.rows[0]);
-
-            // Registrar movimiento del inventario
-            await cliente.query(
-                `INSERT INTO movimientos_inventario
-                 (variante_id, pedido_id, tipo,
-                  cantidad_delta, stock_anterior,
-                  stock_nuevo, motivo, usuario_id)
-                 VALUES ($1, $2, 'SALIDA', $3, $4, $5, $6, $7)`,
-                [
-                    variante.id,
-                    pedido.id,
-                    -item.cantidad,
-                    stockAnterior,
-                    stockNuevo,
-                    'Venta de producto',
-                    req.usuario.id
-                ]
-            );
-        }
-
-        // Guardar todos los cambios
         await cliente.query('COMMIT');
         confirmado = true;
         logger.debug('Transacción confirmada', { type: 'transaction', event: 'transaction_committed', operation: res.locals.transaction });
@@ -298,23 +143,20 @@ router.post('/', requerirAutenticacion, async (req, res) => {
             type: 'business', event: 'order_created', itemCount: detalles.length, status: 201
         });
 
-        // **** NUEVO: notificar la compra en tiempo real
+        // Notificar después del COMMIT
         const io = req.app.get('io');
-
         if (io) {
             // Solo lo reciben los administradores y el dueño del pedido.
-            notificarPedido(io, 'order:new', pedido, { pedido, detalles });
-
+            notificarPedido(io, 'order:new', pedido, { pedido: { ...pedido, estado_pago: 'sin_pago' }, detalles });
             // El stock no es dato personal: lo reciben todos.
             io.emit('inventory:update');
         }
 
         res.status(201).json({
             mensaje: 'Pedido registrado correctamente',
-            pedido,
+            pedido: { ...pedido, estado_pago: 'sin_pago' },
             detalles
         });
-
     } catch (error) {
         if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);
         throw error;
@@ -327,7 +169,8 @@ router.post('/', requerirAutenticacion, async (req, res) => {
 // PATCH: ACTUALIZAR ESTADO DE UN PEDIDO
 // Administrador: cualquier transición permitida.
 // Cliente: solo cancelar su propio pedido mientras está 'pendiente'.
-// Al cancelar se devuelve el stock en la MISMA transacción.
+// Al cancelar se devuelve el stock y el pago aprobado pasa a 'reembolsado' (simulado),
+// todo en la MISMA transacción.
 // ============================================
 router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
     res.locals.transaction = 'update_order_status';
@@ -356,6 +199,7 @@ router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
     let confirmado = false;
     let errorConexion;
     const devoluciones = [];
+    let pagoReembolsado = null;
 
     try {
         cliente = await pool.connect();
@@ -411,8 +255,8 @@ router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
             [id, estadoAnterior, estado, req.usuario.id, observacion?.trim() || null]
         );
 
-        // Devolución de stock al cancelar
         if (estado === 'cancelado') {
+            // Devolución de stock. Como 'cancelado' es final, no puede ejecutarse dos veces.
             const detalles = await cliente.query(
                 `SELECT variante_id, SUM(cantidad)::integer AS cantidad
                  FROM detalle_pedido
@@ -422,28 +266,29 @@ router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
                 [id]
             );
 
-            // Bloquear las variantes en orden de id, igual que la compra,
+            // Bloquear el inventario en orden de id, igual que la compra,
             // para no generar interbloqueos con compras concurrentes.
-            const variantes = await cliente.query(
-                `SELECT id, stock
-                 FROM variantes_producto
-                 WHERE id = ANY($1::integer[])
-                 ORDER BY id
+            const inventario = await cliente.query(
+                `SELECT variante_id, stock
+                 FROM inventario
+                 WHERE variante_id = ANY($1::integer[])
+                 ORDER BY variante_id
                  FOR UPDATE`,
                 [detalles.rows.map((d) => d.variante_id)]
             );
-            const stockPorVariante = new Map(variantes.rows.map((v) => [v.id, v.stock]));
+            const stockPorVariante = new Map(inventario.rows.map((v) => [v.variante_id, v.stock]));
 
             for (const detalle of detalles.rows) {
-                const stockAnterior = stockPorVariante.get(detalle.variante_id);
-                if (stockAnterior === undefined) {
-                    throw new Error(`La variante ${detalle.variante_id} del pedido ya no existe`);
-                }
+                const stockAnterior = stockPorVariante.get(detalle.variante_id) ?? 0;
                 const stockNuevo = stockAnterior + detalle.cantidad;
 
+                // Si la fila de inventario no existiera (dato histórico), se crea con lo devuelto;
+                // producto_id 0 marca que el producto se completa luego desde Catalog.
                 await cliente.query(
-                    'UPDATE variantes_producto SET stock = $1 WHERE id = $2',
-                    [stockNuevo, detalle.variante_id]
+                    `INSERT INTO inventario (variante_id, producto_id, stock)
+                     VALUES ($1, 0, $2)
+                     ON CONFLICT (variante_id) DO UPDATE SET stock = EXCLUDED.stock, actualizado_en = NOW()`,
+                    [detalle.variante_id, stockNuevo]
                 );
 
                 await cliente.query(
@@ -464,7 +309,23 @@ router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
 
                 devoluciones.push({ variante_id: detalle.variante_id, cantidad: detalle.cantidad, stock_nuevo: stockNuevo });
             }
+
+            // Reembolso SIMULADO del pago aprobado (no mueve dinero real).
+            const reembolso = await cliente.query(
+                `UPDATE pagos
+                 SET estado = 'reembolsado', motivo = 'Reembolso simulado por cancelación del pedido', actualizado_en = NOW()
+                 WHERE pedido_id = $1 AND estado = 'aprobado'
+                 RETURNING referencia, estado`,
+                [id]
+            );
+            pagoReembolsado = reembolso.rows[0] || null;
         }
+
+        // Estado de pago del pedido, leído dentro de la misma transacción.
+        const pagoActual = await cliente.query(
+            `SELECT ${COLUMNAS_PAGO} FROM pedidos p ${JOIN_PAGO} WHERE p.id = $1`,
+            [id]
+        );
 
         await cliente.query('COMMIT');
         confirmado = true;
@@ -472,8 +333,13 @@ router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
         logger.info('Estado de pedido actualizado', {
             type: 'business', event: 'order_status_updated', orderStatus: estado, status: 200
         });
+        if (pagoReembolsado) {
+            logger.info('Pago simulado reembolsado por cancelación', {
+                type: 'business', event: 'payment_refunded', status: 200
+            });
+        }
 
-        const pedidoActualizado = resultado.rows[0];
+        const pedidoActualizado = { ...resultado.rows[0], ...(pagoActual.rows[0] || {}) };
 
         // Los eventos se emiten después del COMMIT.
         const io = req.app.get('io');
@@ -484,10 +350,13 @@ router.patch('/:id/estado', requerirAutenticacion, async (req, res) => {
 
         res.status(200).json({
             mensaje: estado === 'cancelado'
-                ? 'Pedido cancelado y stock devuelto correctamente'
+                ? (pagoReembolsado
+                    ? 'Pedido cancelado, stock devuelto y pago reembolsado (simulado)'
+                    : 'Pedido cancelado y stock devuelto correctamente')
                 : 'Estado actualizado correctamente',
             pedido: pedidoActualizado,
-            devoluciones
+            devoluciones,
+            pago: pagoReembolsado
         });
     } catch (error) {
         if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);

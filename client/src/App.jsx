@@ -6,15 +6,15 @@ import RutaProtegida from './auth/RutaProtegida';
 import Login from './pages/Login';
 import Registro from './pages/Registro';
 import MisPedidos from './pages/MisPedidos';
-import { apiFetch } from './services/api';
 import ProductCatalog from './components/ProductCatalog';
 import ProductDetail from './pages/productDetail';
 import AdminPanel from './components/AdminPanel';
 import { ShoppingCart } from './components/ShoppingCart';
 import CartDrawer from './components/CartDrawer';
 import OrderTracking from './pages/OrderTracking';
+import Checkout from './pages/Checkout';
+import Observabilidad from './pages/Observabilidad';
 import { readTrackedOrder, rememberTrackedOrder } from './services/orderTracking';
-import { readApiError } from './services/apiError';
 import { useCart } from './hooks/useCart';
 import './App.css';
 import './Storefront.css';
@@ -37,7 +37,6 @@ function StorefrontLayout() {
   } = useCart();
 
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [orderConfirmation, setOrderConfirmation] = useState(null);
   // NUEVO: referencia local, obtenida únicamente de la respuesta de una compra exitosa.
   const [trackingOrderId, setTrackingOrderId] = useState(readTrackedOrder);
 
@@ -45,24 +44,18 @@ function StorefrontLayout() {
     if (!location.hash) window.scrollTo(0, 0);
   }, [location.pathname, location.hash]);
 
-  const handleConfirmOrder = async (orderPayload) => {
-    // El token viaja en Authorization: el backend asocia el pedido al usuario.
-    const response = await apiFetch('/api/pedidos', {
-      method: 'POST',
-      body: orderPayload,
-    });
+  // El pago confirmado en /checkout habilita el seguimiento de ese pedido.
+  const handleOrderPaid = (pedido) => {
+    if (pedido?.id) setTrackingOrderId(rememberTrackedOrder(pedido.id));
+  };
 
-    if (!response.ok) {
-      throw await readApiError(response, 'Error al registrar el pedido');
-    }
-    const data = await response.json();
-
-    setOrderConfirmation(data.pedido);
-    // NUEVO: habilita la demostración de seguimiento de este pedido, sin guardar datos personales.
-    setTrackingOrderId(rememberTrackedOrder(data.pedido.id));
-
-    clearCart();
+  const goToCheckout = () => {
     setIsCartOpen(false);
+    if (!usuario) {
+      navigate('/login', { state: { desde: '/checkout' } });
+      return;
+    }
+    navigate('/checkout');
   };
 
   return (
@@ -103,29 +96,15 @@ function StorefrontLayout() {
             totalItemsCount={totalItemsCount}
             onUpdateQuantity={updateQuantity}
             onRemoveFromCart={removeFromCart}
-            onConfirmOrder={handleConfirmOrder}
+            onCheckout={goToCheckout}
             onContinueShopping={() => { setIsCartOpen(false); navigate('/'); }}
-            onLoginRequired={() => { setIsCartOpen(false); navigate('/login', { state: { desde: location.pathname } }); }}
           />
         </CartDrawer>
       )}
 
-      {orderConfirmation && (
-        <div className="fashion-order-confirmation" role="status" aria-atomic="true">
-          <span className="fashion-order-check" aria-hidden="true">✓</span>
-          <div>
-            <span className="fashion-eyebrow">Gracias por tu compra</span>
-            <h2>Pedido #{orderConfirmation.id} confirmado.</h2>
-            <p>{orderConfirmation.nombre_cliente} · ${parseFloat(orderConfirmation.total).toFixed(2)}</p>
-            {trackingOrderId && <Link className="fashion-order-tracking-link" to={`/seguimiento/${trackingOrderId}`} onClick={() => setOrderConfirmation(null)}>Ver estado del pedido ↗</Link>}
-          </div>
-          <button type="button" className="fashion-cart-close" onClick={() => setOrderConfirmation(null)} aria-label="Cerrar confirmación del pedido">×</button>
-        </div>
-      )}
-
       {/* Contenido principal con acceso a la función addToCart para las rutas hijas */}
       <main className="fashion-main">
-        <Outlet context={{ addToCart, openCart: () => setIsCartOpen(true), trackingOrderId }} />
+        <Outlet context={{ addToCart, openCart: () => setIsCartOpen(true), trackingOrderId, cart, totalAmount, totalItemsCount, clearCart, onOrderPaid: handleOrderPaid }} />
       </main>
       <footer className="fashion-footer">
         <Link to="/" className="fashion-footer-brand">TIENDA DE ROPA</Link>
@@ -148,6 +127,8 @@ export default function App() {
           <Route path="/registro" element={<Registro />} />
           {/* Rutas protegidas: sin sesión redirigen a /login; /admin además exige rol. */}
           <Route path="/admin" element={<RutaProtegida rol="administrador"><AdminPanel /></RutaProtegida>} />
+          <Route path="/admin/observabilidad" element={<RutaProtegida rol="administrador"><Observabilidad /></RutaProtegida>} />
+          <Route path="/checkout" element={<RutaProtegida><Checkout /></RutaProtegida>} />
           <Route path="/mis-pedidos" element={<RutaProtegida><MisPedidos /></RutaProtegida>} />
           <Route path="/seguimiento/:id" element={<RutaProtegida><OrderTracking /></RutaProtegida>} />
         </Route>

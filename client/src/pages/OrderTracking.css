@@ -27,3 +27,6 @@
   .fashion-store .fashion-tracking-steps li:last-child { border-bottom: 0; }
   .fashion-store .fashion-tracking-step-number { margin-bottom: 12px; }
 }
+.fashion-store .fashion-tracking-payment { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding: 7px 12px; border: 1px solid var(--fashion-line); font-size: 11px; color: var(--fashion-muted); }
+.fashion-store .fashion-tracking-payment span { text-transform: uppercase; letter-spacing: 1.4px; font-size: 9px; align-self: center; }
+.fashion-store .fashion-tracking-payment.is-aprobado { color: var(--fashion-success); border-color: #dbe4d5; background: #eef2ea; }

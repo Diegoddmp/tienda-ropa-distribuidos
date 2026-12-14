@@ -132,3 +132,12 @@
   .admin-panel .admin-panel__section-header { flex-wrap: wrap; gap: 14px; }
   .admin-panel .admin-panel__count { padding: 4px 10px; }
 }
+/* Pestañas de administración y estado de pago */
+.admin-panel .admin-panel__tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.admin-panel .admin-panel__tabs a { padding: 8px 14px; border: 1px solid var(--admin-line); color: var(--admin-muted); font-size: 10px; letter-spacing: 1.3px; text-decoration: none; text-transform: uppercase; }
+.admin-panel .admin-panel__tabs a:hover { border-color: var(--admin-ink); color: var(--admin-ink); }
+.admin-panel .admin-panel__tabs a[aria-current='page'] { border-color: var(--admin-ink); background: var(--admin-ink); color: #fff; }
+.admin-panel .admin-panel__badge--pago-aprobado { background: #e9eee5; color: #536b50; border-color: #dbe4d5; }
+.admin-panel .admin-panel__badge--pago-reembolsado { background: #eeece5; color: #696354; border-color: #e2dfd4; }
+.admin-panel .admin-panel__badge--pago-sin_pago { background: transparent; color: var(--admin-muted); border: 1px dashed #cac7bb; }
+.admin-panel .admin-panel__table--orders { min-width: 960px; }

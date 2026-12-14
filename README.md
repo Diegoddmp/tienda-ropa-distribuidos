@@ -1,6 +1,14 @@
 # Tienda Virtual de Ropa · Sistemas Distribuidos
 
-React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los tres servicios usan la misma base PostgreSQL en `5432`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
+React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`, y `/api/logs` a Observability en `3004`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
+
+**Una base de datos por servicio:** Auth usa `auth-db`, Catalog usa `catalog-db` y Sales usa `sales-db`. Cada una es un contenedor PostgreSQL 17 propio, con volumen, usuario, contraseña y red privada propios. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles y migración de datos: [Una base de datos por servicio](docs/SEPARACION_BASES.md).
+
+| Funcionalidad | Documento |
+|---|---|
+| Checkout con tarjeta simulada, idempotencia y reembolsos | [Pagos simulados](docs/PAGOS_SIMULADOS.md) |
+| Panel de observabilidad para administradores | [Observabilidad](docs/OBSERVABILIDAD.md) |
+| Separación de una base única restaurada | [Una base de datos por servicio](docs/SEPARACION_BASES.md) |
 
 > **Seguridad:** el `.env` de la raíz necesita `JWT_SECRET` (mínimo 32 caracteres) y `GOOGLE_CLIENT_ID`. Crear un administrador, la matriz de permisos y las transacciones de pedidos están en [Seguridad y transacciones](docs/SEGURIDAD.md).
 
@@ -13,7 +21,7 @@ git clone --branch feature/arquitectura https://github.com/Diegoddmp/tienda-ropa
 Set-Location tienda-ropa-distribuidos
 ```
 
-Abre Docker Desktop con el motor de contenedores Linux y ejecuta los comandos desde la raíz del repositorio. Para inicializar una base nueva de Compose, crea el `.env` raíz si aún no existe y completa `POSTGRES_PASSWORD` con una contraseña exclusiva de tu entorno. En cada equipo, el proyecto predeterminado crea su propio volumen con el esquema y las categorías iniciales del repositorio. Los productos, variantes, inventario y pedidos de desarrollo deben ser ficticios. Si ya existe un volumen local de esa copia, Compose lo conserva y vuelve a usar.
+Abre Docker Desktop con el motor de contenedores Linux y ejecuta los comandos desde la raíz del repositorio. Crea el `.env` raíz si aún no existe y completa `AUTH_DB_PASSWORD`, `CATALOG_DB_PASSWORD`, `SALES_DB_PASSWORD`, `INTERNAL_TOKEN` y `JWT_SECRET` con valores exclusivos de tu entorno (el comando para generarlos está en `.env.example`). En cada equipo, el proyecto predeterminado crea tres volúmenes de base; cada servicio aplica sus migraciones al arrancar y siembra los roles y las categorías iniciales. Los productos, variantes, inventario y pedidos de desarrollo deben ser ficticios. Si ya existe un volumen local de esa copia, Compose lo conserva y vuelve a usar.
 
 ```powershell
 if (-not (Test-Path -LiteralPath '.env')) {
@@ -21,19 +29,18 @@ if (-not (Test-Path -LiteralPath '.env')) {
 }
 notepad.exe .env
 docker compose config --quiet
-docker compose build
-docker compose up -d --wait
+docker compose up -d --build --wait
 docker compose ps
 ```
 
-Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog` y `sales` en la red privada `internal`. PostgreSQL escucha en `postgres:5432` dentro de esa misma red. La red `edge` conecta frontend y Gateway con sus puertos publicados.
+Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `observability` en la red privada `internal`. Cada base escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. La red `edge` conecta frontend y Gateway con sus puertos publicados.
 
-Los cinco Dockerfiles instalan dependencias con `npm ci`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. PostgreSQL 17 usa el volumen `postgres_data` del proyecto. En un volumen nuevo, el contenedor aplica `database/schema_final.sql` y luego `database/seed.sql`. El seed crea categorías. La base de la tienda que ya existe en Windows conserva su propio puerto y sus datos.
+Los seis Dockerfiles instalan dependencias con `npm ci`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data` y `sales_db_data`. Las migraciones están en `services/<servicio>/migrations/`; `database/schema_final.sql` y `database/seed.sql` quedan como referencia del esquema anterior. La base de la tienda que ya existe en Windows conserva su propio puerto y sus datos.
 
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health/ready'
 Invoke-RestMethod 'http://localhost:3000/api/auth/health'
-docker compose logs --tail 100 frontend api-gateway auth catalog sales postgres
+docker compose logs --tail 100 frontend api-gateway auth catalog sales observability auth-db catalog-db sales-db
 docker compose stop
 ```
 
@@ -41,7 +48,7 @@ docker compose stop
 
 La [guía de logs](docs/LOGS.md) explica cómo ver los registros en Docker Desktop y PowerShell, configurar niveles y contar registros por nivel.
 
-La tienda migrada de la máquina original se inicia con el proyecto separado `tienda-ropa-migrada`. Sus [comandos de arranque y reversión](docs/OPERACION_MIGRADA.md) se aplican en la máquina que contiene el volumen restaurado. Para desarrollo en otras máquinas, usa el arranque anterior con un volumen propio.
+La tienda migrada de la máquina original se inicia con el proyecto separado `tienda-ropa-migrada`. Su volumen tiene la base única anterior: antes de arrancarla con esta versión hay que [separar sus datos](docs/SEPARACION_BASES.md) en las tres bases. Sus [comandos de arranque y reversión](docs/OPERACION_MIGRADA.md) se aplican en la máquina que contiene el volumen restaurado. Para desarrollo en otras máquinas, usa el arranque anterior con un volumen propio.
 
 El [mapa de trabajo colaborativo](docs/TRABAJO_COLABORATIVO.md) identifica dónde continuar seguridad, transacciones, manejo de errores y observabilidad, y documenta el resultado de `npm audit`.
 
@@ -57,7 +64,7 @@ npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
 ```
 
-Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Si ya tienes `backend/.env`, puedes reutilizar ese archivo con `AUTH_ENV_FILE`, `CATALOG_ENV_FILE` y `SALES_ENV_FILE`. También puedes copiar los respectivos `.env.example` a `.env` dentro de cada servicio, completar las variables localmente y omitir las variables que apuntan al archivo compartido. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
+Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su propia base (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) y crea sus tablas al arrancar. Catalog y Sales necesitan además el mismo `INTERNAL_TOKEN` (mínimo 32 caracteres), y `SALES_URL=http://127.0.0.1:3003` y `CATALOG_URL=http://127.0.0.1:3002` respectivamente. Para observabilidad local, arranca `services/observability` con `LOG_SOURCES` apuntando a las carpetas `logs/` de cada servicio. Docker Compose ya configura todo esto. Si ya tienes `backend/.env`, puedes reutilizar ese archivo con `AUTH_ENV_FILE`, `CATALOG_ENV_FILE` y `SALES_ENV_FILE`. También puedes copiar los respectivos `.env.example` a `.env` dentro de cada servicio, completar las variables localmente y omitir las variables que apuntan al archivo compartido. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
 
 ### Arranque local
 
@@ -111,7 +118,17 @@ Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://l
 Las pruebas de abajo cubren los contratos REST, el formato de errores, la disponibilidad, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria. El [contrato de errores](docs/ERRORES_HTTP.md) incluye instrucciones para PowerShell y Postman.
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs
+node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+npm.cmd run lint --prefix client
+npm.cmd run build --prefix client
+```
+
+La prueba de punta a punta usa un proyecto Docker de prueba ya levantado, con datos ficticios y un administrador creado para ella. Recorre login, producto, checkout aprobado, rechazado, repetido e idempotente, último stock, cancelación con reembolso, permisos y observabilidad.
+
+```powershell
+$env:ADMIN_CORREO = 'admin@tienda.test'
+$env:ADMIN_PASSWORD = Read-Host 'Contraseña del administrador de prueba'
+node scripts/e2e-docker.mjs
 ```
 
 Con los procesos arrancados, comprueba el Gateway y las rutas de lectura.

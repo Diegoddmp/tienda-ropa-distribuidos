@@ -1,5 +1,7 @@
 # Operación local de la tienda migrada
 
+> **Arquitectura de una base por servicio.** Desde la rama `dario`, Compose ya no usa el servicio `postgres`: Auth, Catalog y Sales tienen cada uno su base (`auth-db`, `catalog-db`, `sales-db`). El volumen `tienda-ropa-migrada_postgres_data` contiene la base única anterior y **no se modifica**. Antes de arrancar la tienda migrada con esta versión, respalda ese volumen y ejecuta la [separación de bases](SEPARACION_BASES.md) en el proyecto `tienda-ropa-migrada`; si no, la tienda arranca con tres bases vacías (los datos siguen intactos en el volumen anterior y la separación se puede hacer después, mientras no se registren usuarios, productos ni compras nuevos en las bases vacías). Los comandos de abajo corresponden a la versión anterior (base única) y siguen sirviendo para revertir con el código de `main`.
+
 La copia restaurada usa el proyecto `tienda-ropa-migrada` y el volumen `tienda-ropa-migrada_postgres_data`. El proyecto previo `tienda-ropa` queda detenido con su volumen `tienda-ropa_postgres_data`. Ambos proyectos publican los mismos puertos locales y se ejecutan por turnos.
 
 ## Arrancar la tienda restaurada

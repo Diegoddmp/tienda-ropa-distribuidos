@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import socket from '../services/socket';
 import { readApiError, publicErrorMessage } from '../services/apiError';
 import { apiFetch } from '../services/api';
+import { etiquetaPago } from '../services/estadoPago';
 import './OrderTracking.css';
 
 const STEPS = [
@@ -36,7 +37,14 @@ export default function OrderTracking() {
         throw new Error('La respuesta del pedido no es válida.');
       }
       // Solo se conserva lo necesario para mostrar el seguimiento, sin información personal.
-      setOrder({ id: Number(data.pedido.id), estado: data.pedido.estado });
+      setOrder({
+        id: Number(data.pedido.id),
+        estado: data.pedido.estado,
+        estadoPago: data.pedido.estado_pago || 'sin_pago',
+        marcaPago: data.pedido.marca_pago || null,
+        ultimos4: data.pedido.ultimos4_pago || null,
+        total: data.pedido.total,
+      });
       setError('');
     }).catch((err) => {
       if (requestId === requests.sequence) {
@@ -87,7 +95,7 @@ export default function OrderTracking() {
       {error && <div className="fashion-feedback fashion-feedback-error" role="alert"><p>{error}{currentOrder ? ' Se muestra el último estado recibido.' : ''}</p><button type="button" className="fashion-btn-outline" onClick={fetchOrder}>Volver a intentar</button></div>}
       {currentOrder && (
         <>
-          <div className="fashion-tracking-current" role="status" aria-live="polite" aria-atomic="true"><span className="fashion-eyebrow">Estado actual{!connected || error ? ' · última información recibida' : ''}</span><h2>{cancelled ? 'Pedido cancelado' : STEPS[activeStep].label}</h2><p>{cancelled ? 'Este pedido ha sido cancelado.' : STEPS[activeStep].description}</p></div>
+          <div className="fashion-tracking-current" role="status" aria-live="polite" aria-atomic="true"><span className="fashion-eyebrow">Estado actual{!connected || error ? ' · última información recibida' : ''}</span><h2>{cancelled ? 'Pedido cancelado' : STEPS[activeStep].label}</h2><p>{cancelled ? 'Este pedido ha sido cancelado.' : STEPS[activeStep].description}</p><p className={`fashion-tracking-payment is-${currentOrder.estadoPago}`}><span>Pago</span> {etiquetaPago(currentOrder.estadoPago)}{currentOrder.ultimos4 ? ` · tarjeta •••• ${currentOrder.ultimos4}` : ''}{currentOrder.total ? ` · ${Number(currentOrder.total).toFixed(2)}` : ''}</p></div>
           {!cancelled && <ol className="fashion-tracking-steps" aria-label="Progreso del pedido">{STEPS.map((step, index) => <li key={step.value} className={index <= activeStep ? 'is-complete' : ''} aria-current={index === activeStep ? 'step' : undefined}><span className="fashion-tracking-step-number" aria-hidden="true">{index < activeStep ? '✓' : String(index + 1).padStart(2, '0')}</span><strong>{step.label}</strong><p>{index > activeStep ? 'Aún pendiente.' : step.description}</p></li>)}</ol>}
         </>
       )}

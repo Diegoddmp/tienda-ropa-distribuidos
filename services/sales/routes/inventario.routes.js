@@ -1,4 +1,3 @@
-
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
@@ -7,27 +6,36 @@ const { rollback } = require('../lib/rollback');
 const { logger } = require('../lib/logger');
 const { idEnteroValido } = require('../lib/validation');
 const { soloAdministrador } = require('../lib/auth');
+const { obtenerVariantes } = require('../lib/catalogo');
+
+// Une las filas de inventario (sales_db) con nombre, talla y color de Catalog.
+// Solo se muestran variantes de productos activos.
+async function conDatosDeCatalogo(filas) {
+    const catalogo = await obtenerVariantes(filas.map((f) => f.variante_id));
+    return filas
+        .map((fila) => {
+            const variante = catalogo.get(fila.variante_id);
+            if (!variante || variante.activo === false) return null;
+            return {
+                variante_id: fila.variante_id,
+                producto: variante.nombre,
+                talla: variante.talla,
+                color: variante.color,
+                stock: fila.stock
+            };
+        })
+        .filter(Boolean);
+}
 
 // ============================================
-// **** NUEVO: GET - CONSULTAR TODO EL INVENTARIO
+// GET - CONSULTAR TODO EL INVENTARIO
 // ============================================
-router.get('/', async (req, res) => {
-
-    const resultado = await pool.query(`
-        SELECT
-            v.id AS variante_id,
-            p.nombre AS producto,
-            v.talla,
-            v.color,
-            v.stock
-        FROM variantes_producto v
-        INNER JOIN productos p
-            ON v.producto_id = p.id
-        WHERE p.activo = TRUE
-        ORDER BY p.nombre, v.talla, v.color
-    `);
-
-    res.status(200).json(resultado.rows);
+router.get('/', async (_req, res) => {
+    const resultado = await pool.query('SELECT variante_id, stock FROM inventario ORDER BY variante_id');
+    const filas = await conDatosDeCatalogo(resultado.rows);
+    filas.sort((a, b) =>
+        a.producto.localeCompare(b.producto) || a.talla.localeCompare(b.talla) || a.color.localeCompare(b.color));
+    res.status(200).json(filas);
 });
 
 // GET: Consultar inventario de un producto
@@ -35,21 +43,11 @@ router.get('/producto/:id', async (req, res) => {
     const { id } = req.params;
     if (!idEnteroValido(id)) throw new AppError(400, 'ID de producto inválido');
 
-    const resultado = await pool.query(`
-        SELECT
-            v.id AS variante_id,
-            p.nombre AS producto,
-            v.talla,
-            v.color,
-            v.stock
-        FROM variantes_producto v
-        INNER JOIN productos p
-            ON v.producto_id = p.id
-        WHERE p.id = $1
-        ORDER BY v.id
-    `, [id]);
-
-    res.status(200).json(resultado.rows);
+    const resultado = await pool.query(
+        'SELECT variante_id, stock FROM inventario WHERE producto_id = $1 ORDER BY variante_id',
+        [id]
+    );
+    res.status(200).json(await conDatosDeCatalogo(resultado.rows));
 });
 
 // PATCH: Actualizar stock de una variante
@@ -67,8 +65,8 @@ router.patch('/variante/:id', ...soloAdministrador, async (req, res) => {
     }
 
     if (stock > 2147483647) throw new AppError(400, 'El stock está fuera del rango permitido');
-    if (motivo != null && typeof motivo !== 'string') {
-        throw new AppError(400, 'El motivo debe ser texto');
+    if (motivo != null && (typeof motivo !== 'string' || [...motivo].length > 300)) {
+        throw new AppError(400, 'El motivo debe ser texto de hasta 300 caracteres');
     }
 
     let cliente;
@@ -81,9 +79,9 @@ router.patch('/variante/:id', ...soloAdministrador, async (req, res) => {
 
         // Bloquear la variante para evitar cambios simultáneos
         const actual = await cliente.query(
-            `SELECT id, stock
-             FROM variantes_producto
-             WHERE id = $1
+            `SELECT variante_id, producto_id, stock
+             FROM inventario
+             WHERE variante_id = $1
              FOR UPDATE`,
             [id]
         );
@@ -96,10 +94,10 @@ router.patch('/variante/:id', ...soloAdministrador, async (req, res) => {
         const diferencia = stock - stockAnterior;
 
         const resultado = await cliente.query(
-            `UPDATE variantes_producto
-             SET stock = $1
-             WHERE id = $2
-             RETURNING *`,
+            `UPDATE inventario
+             SET stock = $1, actualizado_en = NOW()
+             WHERE variante_id = $2
+             RETURNING variante_id AS id, producto_id, stock`,
             [stock, id]
         );
 
@@ -125,7 +123,7 @@ router.patch('/variante/:id', ...soloAdministrador, async (req, res) => {
         confirmado = true;
         logger.debug('Transacción confirmada', { type: 'transaction', event: 'transaction_committed', operation: res.locals.transaction });
         logger.info('Ajuste de inventario confirmado', {
-            type: 'business', event: 'inventory_adjusted', variantId: actual.rows[0].id,
+            type: 'business', event: 'inventory_adjusted', variantId: actual.rows[0].variante_id,
             changed: diferencia !== 0, status: 200
         });
         const io = req.app.get('io');

@@ -2,6 +2,7 @@ const { mkdirSync } = require('node:fs');
 const { resolve } = require('node:path');
 const winston = require('winston');
 const DailyRotateFile = require('winston-daily-rotate-file');
+const { requestIdActual } = require('./request-context');
 
 const service = 'sales';
 const levels = { error: 0, warn: 1, info: 2, http: 3, debug: 4 };
@@ -39,11 +40,20 @@ function dailyFile(name, fileLevel) {
     return transport;
 }
 
+// Agrega el Request ID de la petición en curso, si existe y el registro no trae uno propio.
+const conRequestId = winston.format((info) => {
+    if (!info.requestId) {
+        const requestId = requestIdActual();
+        if (requestId) info.requestId = requestId;
+    }
+    return info;
+});
+
 const logger = winston.createLogger({
     levels,
     level,
     defaultMeta: { service },
-    format: winston.format.combine(winston.format.timestamp(), winston.format.json()),
+    format: winston.format.combine(conRequestId(), winston.format.timestamp(), winston.format.json()),
     transports: [
         new winston.transports.Console(),
         dailyFile('application', level),

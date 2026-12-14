@@ -18,6 +18,14 @@ const routes = [
     [/^\/api\/inventario\/?$/i, '/api/inventario'],
     [/^\/api\/inventario\/producto\/[^/]+\/?$/i, '/api/inventario/producto/:id'],
     [/^\/api\/inventario\/variante\/[^/]+\/?$/i, '/api/inventario/variante/:id'],
+    [/^\/api\/pagos\/?$/i, '/api/pagos'],
+    [/^\/api\/pagos\/checkout\/?$/i, '/api/pagos/checkout'],
+    [/^\/api\/pagos\/tarjetas-prueba\/?$/i, '/api/pagos/tarjetas-prueba'],
+    [/^\/api\/pagos\/[^/]+\/?$/i, '/api/pagos/:referencia'],
+    [/^\/api\/logs\/?$/i, '/api/logs'],
+    [/^\/api\/logs\/resumen\/?$/i, '/api/logs/resumen'],
+    [/^\/internal\/variantes\/?$/i, '/internal/variantes'],
+    [/^\/internal\/inventario\/?$/i, '/internal/inventario'],
     [/^\/socket\.io\/?$/, '/socket.io/']
 ];
 

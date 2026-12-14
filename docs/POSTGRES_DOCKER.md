@@ -2,7 +2,7 @@
 
 La base de Windows es el origen y permanece separada de Compose. Para ensayar el procedimiento, usa un respaldo con datos de prueba y un proyecto Compose nuevo. La copia activada en la etapa 7 tiene sus propios [comandos de arranque y reversión](OPERACION_MIGRADA.md).
 
-En una base nueva, la imagen oficial ejecuta el esquema y el seed al inicializar el volumen vacío. Para restaurar, usa `compose.restore.yaml` junto con `compose.yaml`. La variante de restauración conserva el volumen y suprime los dos scripts de inicialización, de modo que PostgreSQL crea una base vacía y `pg_restore` es quien crea los objetos de la tienda. [Inicialización de la imagen oficial](https://github.com/docker-library/docs/blob/master/postgres/README.md) · [Fusión de archivos Compose](https://docs.docker.com/reference/compose-file/merge/)
+En una instalación nueva no hace falta restaurar nada: cada servicio crea sus tablas con sus migraciones. Para restaurar, usa `compose.restore.yaml` junto con `compose.yaml`. Con el perfil `separacion`, la variante de restauración agrega el servicio `legacy-db`, que usa el volumen `postgres_data` sin scripts de inicialización: PostgreSQL crea una base vacía y `pg_restore` es quien crea los objetos de la tienda. Este procedimiento respalda y restaura la **base única** de la arquitectura anterior; después, sus datos se pasan a las tres bases por servicio con la [separación de bases](SEPARACION_BASES.md). Las bases por servicio (`auth-db`, `catalog-db`, `sales-db`) se respaldan igual, cada una con su usuario y su base. [Inicialización de la imagen oficial](https://github.com/docker-library/docs/blob/master/postgres/README.md) · [Fusión de archivos Compose](https://docs.docker.com/reference/compose-file/merge/)
 
 ## 1. Generar el respaldo con PostgreSQL 17
 
@@ -44,19 +44,19 @@ Ten un `.env` de Compose preparado y usa el mismo usuario y base de destino que 
 $destinoUsuario = Read-Host 'POSTGRES_USER del .env de Compose'
 $destinoBase = Read-Host 'POSTGRES_DB del .env de Compose'
 $proyecto = 'tienda-restore-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
-$restauracion = @('compose', '--env-file', (Resolve-Path '.env').Path, '-p', $proyecto, '-f', 'compose.yaml', '-f', 'compose.restore.yaml')
+$restauracion = @('compose', '--env-file', (Resolve-Path '.env').Path, '-p', $proyecto, '-f', 'compose.yaml', '-f', 'compose.restore.yaml', '--profile', 'separacion')
 
 docker @restauracion config --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Configuración de restauración inválida.' }
-docker @restauracion up -d --wait postgres
-if ($LASTEXITCODE -ne 0) { throw 'El PostgreSQL de destino no está listo.' }
+docker @restauracion up -d --wait legacy-db
+if ($LASTEXITCODE -ne 0) { throw 'El PostgreSQL heredado de destino no está listo.' }
 
-$objetos = docker @restauracion exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U $destinoUsuario -d $destinoBase -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'"
+$objetos = docker @restauracion exec -T legacy-db psql -X -qAt -v ON_ERROR_STOP=1 -U $destinoUsuario -d $destinoBase -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'"
 if ($LASTEXITCODE -ne 0 -or "$objetos" -ne '0') { throw 'El destino debe tener el esquema public vacío.' }
 
-docker @restauracion cp $respaldo 'postgres:/tmp/tienda-restauracion.dump'
+docker @restauracion cp $respaldo 'legacy-db:/tmp/tienda-restauracion.dump'
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar el respaldo al destino.' }
-docker @restauracion exec -T postgres pg_restore -U $destinoUsuario -d $destinoBase --single-transaction --exit-on-error --no-owner --no-privileges /tmp/tienda-restauracion.dump
+docker @restauracion exec -T legacy-db pg_restore -U $destinoUsuario -d $destinoBase --single-transaction --exit-on-error --no-owner --no-privileges /tmp/tienda-restauracion.dump
 if ($LASTEXITCODE -ne 0) { throw 'Falló la restauración. Revisa el error antes de continuar.' }
 ```
 
@@ -67,9 +67,9 @@ La restauración se ejecuta en una transacción. Los objetos adoptan el propieta
 La consulta de verificación compara conteos por tabla, definiciones de claves foráneas, posiciones de las secuencias y el stock de cada variante. Para confirmar también el contenido de la aplicación, revisa productos, inventario y pedidos con la API del proyecto restaurado usando datos de prueba. Los puertos `5173` y `3000` deben estar libres para levantar una segunda copia completa.
 
 ```powershell
-docker @restauracion cp $verificacion 'postgres:/tmp/verificar_restauracion.sql'
+docker @restauracion cp $verificacion 'legacy-db:/tmp/verificar_restauracion.sql'
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar la consulta de verificación.' }
-$restaurado = docker @restauracion exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U $destinoUsuario -d $destinoBase -f /tmp/verificar_restauracion.sql
+$restaurado = docker @restauracion exec -T legacy-db psql -X -qAt -v ON_ERROR_STOP=1 -U $destinoUsuario -d $destinoBase -f /tmp/verificar_restauracion.sql
 if ($LASTEXITCODE -ne 0) { throw 'La verificación del destino falló.' }
 $diferencias = Compare-Object (Get-Content -Encoding UTF8 -LiteralPath $referencia) $restaurado
 if ($diferencias) {
@@ -78,9 +78,11 @@ if ($diferencias) {
 }
 ```
 
-Con los puertos publicados libres, inicia el ensayo completo y verifica la API con el mismo proyecto y el mismo volumen restaurado.
+Con los puertos publicados libres, separa los datos en las tres bases ([separación de bases](SEPARACION_BASES.md)) y luego inicia el ensayo completo y verifica la API con el mismo proyecto.
 
 ```powershell
+docker @restauracion run --rm --build separar-bases
+if ($LASTEXITCODE -ne 0) { throw 'La separación falló.' }
 docker @restauracion up -d --build --wait
 if ($LASTEXITCODE -ne 0) { throw 'El proyecto restaurado no quedó listo.' }
 Invoke-RestMethod 'http://localhost:3000/health/ready'

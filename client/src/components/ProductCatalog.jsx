@@ -13,6 +13,8 @@ const ProductCatalog = () => {
   const [error, setError] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('TODAS');
   const [searchTerm, setSearchTerm] = useState('');
+  // El stock vive en Sales: si no responde, Catalog avisa con X-Stock-Disponible: false.
+  const [stockDisponible, setStockDisponible] = useState(true);
 
   useEffect(() => {
     if (!loading && !error && hash === '#catalogo') {
@@ -29,6 +31,7 @@ const ProductCatalog = () => {
       }
 
       const data = await response.json();
+      setStockDisponible(response.headers.get('X-Stock-Disponible') !== 'false');
       setProducts(data);
 
       // Seleccionar por defecto la primera variante con stock de cada producto
@@ -126,6 +129,11 @@ const ProductCatalog = () => {
           <a href="#catalogo">Explorar la colección <span aria-hidden="true">↓</span></a>
         </div>
       </section>
+      {!stockDisponible && (
+        <div className="fashion-feedback fashion-feedback-error" role="status">
+          La disponibilidad no se puede confirmar en este momento. Puedes ver la colección; vuelve a intentar en unos segundos para comprar.
+        </div>
+      )}
       <section id="catalogo" className="fashion-collection" aria-label="Catálogo de productos">
         <div className="fashion-collection-heading">
           <h2>La colección</h2>

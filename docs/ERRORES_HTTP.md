@@ -50,9 +50,11 @@ services:
     ports: !override ["127.0.0.1:13000:3000"]
 '@ | Set-Content -Encoding ascii -LiteralPath $overrideErrores
 @(
-    'POSTGRES_USER=tienda_prueba',
-    'POSTGRES_DB=tienda_prueba',
-    ('POSTGRES_PASSWORD=' + [guid]::NewGuid().ToString('N'))
+    ('AUTH_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
+    ('CATALOG_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
+    ('SALES_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
+    ('INTERNAL_TOKEN=' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')),
+    ('JWT_SECRET=' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
 ) | Set-Content -Encoding ascii -LiteralPath $envErrores
 $composeErrores = @('compose', '--env-file', $envErrores, '-p', $proyectoErrores, '-f', 'compose.yaml', '-f', $overrideErrores)
 docker @composeErrores up -d --build --wait
