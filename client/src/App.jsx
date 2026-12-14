@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import AuthProvider from './auth/AuthProvider';
 import { useAuth } from './auth/AuthContext';
@@ -14,7 +14,7 @@ import CartDrawer from './components/CartDrawer';
 import OrderTracking from './pages/OrderTracking';
 import Checkout from './pages/Checkout';
 import Observabilidad from './pages/Observabilidad';
-import { readTrackedOrder, rememberTrackedOrder } from './services/orderTracking';
+import { forgetTrackedOrder, readTrackedOrder, rememberTrackedOrder } from './services/orderTracking';
 import { useCart } from './hooks/useCart';
 import './App.css';
 import './Storefront.css';
@@ -39,6 +39,20 @@ function StorefrontLayout() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   // NUEVO: referencia local, obtenida únicamente de la respuesta de una compra exitosa.
   const [trackingOrderId, setTrackingOrderId] = useState(readTrackedOrder);
+
+  // La bolsa y el último pedido pertenecen a quien tenía la sesión: se descartan al cerrar
+  // sesión (también si vence) o al entrar otra cuenta. Lo agregado sin sesión se conserva
+  // al iniciar sesión. Se ajusta durante el render, sin efecto, al cambiar el usuario.
+  const usuarioId = usuario?.id ?? null;
+  const [usuarioAnterior, setUsuarioAnterior] = useState(usuarioId);
+  if (usuarioId !== usuarioAnterior) {
+    setUsuarioAnterior(usuarioId);
+    if (usuarioAnterior !== null) {
+      clearCart();
+      setIsCartOpen(false);
+      setTrackingOrderId(forgetTrackedOrder());
+    }
+  }
 
   useEffect(() => {
     if (!location.hash) window.scrollTo(0, 0);
@@ -76,7 +90,14 @@ function StorefrontLayout() {
             <div className="fashion-user">
               <span className="fashion-user-name" title={usuario.correo}>Hola, {usuario.nombre}</span>
               {esAdmin && <span className="fashion-user-role">Admin</span>}
-              <button type="button" className="fashion-link-button" onClick={() => { cerrarSesion(); setIsCartOpen(false); navigate('/'); }}>Cerrar sesión</button>
+              <button type="button" className="fashion-link-button" onClick={() => {
+                // Navegar y cerrar sesión en la misma transición: así la ruta protegida actual
+                // no alcanza a redirigir al login (React Router 7 navega dentro de una transición).
+                startTransition(() => {
+                  navigate('/', { replace: true });
+                  cerrarSesion();
+                });
+              }}>Cerrar sesión</button>
             </div>
           ) : (
             <Link to="/login" state={{ desde: location.pathname }} className="fashion-admin-link">Iniciar sesión</Link>
