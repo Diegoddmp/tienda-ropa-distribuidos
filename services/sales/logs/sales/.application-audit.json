@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "C:\\Users\\User\\Desktop\\DISTRIBUIDAS PROYECTO\\tienda-ropa-distribuidos\\services\\sales\\logs\\sales\\.application-audit.json",
+    "files": [
+        {
+            "date": 1797219026828,
+            "name": "C:\\Users\\User\\Desktop\\DISTRIBUIDAS PROYECTO\\tienda-ropa-distribuidos\\services\\sales\\logs\\sales\\application-2026-12-14.log",
+            "hash": "8a884fa4449e8a6300437dac768257a898c293ca50e19bb2ce143f527970fa32"
+        }
+    ],
+    "hashType": "sha256"
+}

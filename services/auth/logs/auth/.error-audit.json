@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "C:\\Users\\User\\Desktop\\DISTRIBUIDAS PROYECTO\\tienda-ropa-distribuidos\\services\\auth\\logs\\auth\\.error-audit.json",
+    "files": [
+        {
+            "date": 1797219027209,
+            "name": "C:\\Users\\User\\Desktop\\DISTRIBUIDAS PROYECTO\\tienda-ropa-distribuidos\\services\\auth\\logs\\auth\\error-2026-12-14.log",
+            "hash": "85e43adc8cbb508544c0ced74d00a7e1c9b8f45fae7d9b71a6f5162435d68353"
+        }
+    ],
+    "hashType": "sha256"
+}
