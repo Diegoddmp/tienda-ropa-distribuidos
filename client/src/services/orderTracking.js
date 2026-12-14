@@ -10,6 +10,16 @@ export function readTrackedOrder() {
   }
 }
 
+// Al cerrar sesión o cambiar de usuario, el último pedido no debe pasar a la siguiente persona.
+export function forgetTrackedOrder() {
+  try {
+    window.sessionStorage.removeItem(TRACKING_KEY);
+  } catch {
+    // Sin almacenamiento no hay nada que olvidar.
+  }
+  return null;
+}
+
 export function rememberTrackedOrder(value) {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
