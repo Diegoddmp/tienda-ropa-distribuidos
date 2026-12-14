@@ -8,15 +8,19 @@ const cors = require('cors');
 const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 const { logger, createAvailabilityLogger } = require('./lib/logger');
 const { httpLogger } = require('./lib/http-logger');
+const { requestIdMiddleware } = require('./lib/request-context');
+const { migrarAlIniciar } = require('./lib/migrate');
 
 function createCatalogServer() {
     const { pool } = require('./config/db');
     const productosRoutes = require('./routes/productos.routes');
     const categoriasRoutes = require('./routes/categorias.routes');
+    const internalRoutes = require('./routes/internal.routes');
     const app = express();
     const logAvailability = createAvailabilityLogger();
+    app.use(requestIdMiddleware());
     app.use(httpLogger);
-    app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:5174'] }));
+    app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:5174'], exposedHeaders: ['X-Request-ID', 'X-Stock-Disponible'] }));
     app.use(express.json());
 
     app.get('/health', (_req, res) => {
@@ -36,6 +40,7 @@ function createCatalogServer() {
 
     app.use('/api/productos', productosRoutes);
     app.use('/api/categorias', categoriasRoutes);
+    app.use('/internal', internalRoutes);
     app.use(notFound);
     app.use(errorHandler);
 
@@ -45,8 +50,17 @@ function createCatalogServer() {
 if (require.main === module) {
     const port = Number(process.env.CATALOG_PORT || 3002);
     const host = process.env.CATALOG_HOST || '127.0.0.1';
-    createCatalogServer().listen(port, host, () => {
-        logger.info('Servicio iniciado', { type: 'application', event: 'service_started', port });
+    require('./lib/auth').secretoJwt();
+    require('./lib/internal').tokenInterno();
+    const { pool } = require('./config/db');
+    // Primero se aplican las migraciones pendientes de catalog_db; luego se aceptan peticiones.
+    migrarAlIniciar(pool, resolve(__dirname, 'migrations'), logger).then(() => {
+        createCatalogServer().listen(port, host, () => {
+            logger.info('Servicio iniciado', { type: 'application', event: 'service_started', port });
+        });
+    }, (error) => {
+        logger.error('No se pudo preparar la base de datos', { type: 'application', event: 'startup_failed', code: error.code });
+        process.exit(1);
     });
 }
 

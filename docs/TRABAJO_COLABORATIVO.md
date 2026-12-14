@@ -13,7 +13,7 @@ Cada equipo puede arrancar su propia base de desarrollo siguiendo el README. El 
 
 | Línea de trabajo | Archivos que conviene revisar al empezar |
 |---|---|
-| Seguridad | `services/auth/routes/auth.routes.js` y `services/auth/server.js` para identidad. `services/api-gateway/server.js` y los routers de Catalog y Sales para definir acceso. `services/sales/sockets/pedidosSocket.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `database/schema_final.sql` describen usuarios y roles. |
+| Seguridad | `services/auth/routes/auth.routes.js` y `services/auth/server.js` para identidad. `services/api-gateway/server.js` y los routers de Catalog y Sales para definir acceso. `services/sales/sockets/pedidosSocket.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `services/auth/migrations/` describen usuarios y roles. |
 | Transacciones | `services/sales/routes/pedidos.routes.js` y `services/sales/routes/inventario.routes.js` para la compra, los bloqueos y el stock. `services/catalog/routes/productos.routes.js` para el alta atómica con variantes. `backend/test/realtime.test.cjs` cubre confirmación y reversión simuladas. |
 | Errores | `services/api-gateway/server.js` para fallos del proxy. Los `server.js` y `config/db.js` de cada servicio para disponibilidad de PostgreSQL. Los routers de Catalog y Sales para validaciones y fallos de negocio. |
 | Observabilidad | Los `server.js` del Gateway y de cada servicio como entradas HTTP. `services/sales/sockets/pedidosSocket.js` como entrada de conexiones en tiempo real. `compose.yaml` define los procesos y las comprobaciones de salud. |
@@ -34,4 +34,6 @@ Para una retirada posterior, traslada las dos pruebas y su soporte fuera de `bac
 | Altos · `engine.io-client@6.6.7` y `ws@8.21.3` | La cadena del cliente proviene de `socket.io-client`. Su transporte de Node.js usa `ws` y el empaquetado del navegador selecciona el transporte WebSocket nativo. El contenedor de Sales usa `ws@8.23.2`. Para el cliente, buscar una versión compatible de Socket.IO o Engine.IO que resuelva `ws` a `8.23.0` o superior y verificar polling, upgrade y reconexión. [Aviso de ws](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) |
 | Moderados · `minimatch@10.2.6`, `@eslint/config-array` y `eslint` | Cadena de herramientas de desarrollo. Revisar una liberación de ESLint y su configuración con una versión compatible de `minimatch` que cubra ambos avisos. El aviso de `escape()` indica `11.0.8` como versión corregida. [Aviso de patrones](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [Aviso de escape](https://github.com/advisories/GHSA-c859-jr93-m5j4) |
 
-Esta etapa inspeccionó el árbol bloqueado. Las actualizaciones quedan para cambios dirigidos, con una auditoría nueva y pruebas al validar cada resolución.
+**Actualización (rama `dario`):** `npm audit fix` sin `--force` actualizó solo `client/package-lock.json` dentro de los rangos declarados (`cross-spawn@7.1.2`, `minimatch@11.0.13`, `ws@8.23.2`). `npm audit` reporta 0 vulnerabilidades en `client`, Gateway, Auth, Catalog, Sales y Observability; lint, build, pruebas y la prueba de punta a punta en Docker pasaron después del cambio.
+
+La etapa anterior inspeccionó el árbol bloqueado. Las actualizaciones quedan para cambios dirigidos, con una auditoría nueva y pruebas al validar cada resolución.

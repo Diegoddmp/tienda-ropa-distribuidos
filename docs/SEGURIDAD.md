@@ -74,9 +74,9 @@ El cliente envía el token en el handshake: `io(url, { auth: { token } })`.
 
 ## Transacciones (Tema 6)
 
-### Compra (`POST /api/pedidos`)
+### Compra con pago (`POST /api/pagos/checkout`) y sin pago (`POST /api/pedidos`)
 
-En una sola transacción: `BEGIN` → `SELECT … FOR UPDATE` de las variantes en orden de id → validación de stock → `INSERT` del pedido con `usuario_id` → descuento de stock → `detalle_pedido` → `movimientos_inventario` (`SALIDA`, con usuario) → `COMMIT`. Ante cualquier error se hace `ROLLBACK`. Los eventos se emiten después del `COMMIT`.
+Sales pide antes a Catalog los precios vigentes (`/internal/variantes`) y calcula el total en el servidor. Luego, en una sola transacción de `sales_db`: `BEGIN` → (checkout: reserva de la `Idempotency-Key` en `pagos`) → `SELECT … FOR UPDATE` de `inventario` en orden de `variante_id` → validación de stock → `INSERT` del pedido con `usuario_id` → descuento de stock → `detalle_pedido` → `movimientos_inventario` (`SALIDA`, con usuario) → (checkout: pago `aprobado` con el id del pedido) → `COMMIT`. Detalles del pago en [Pagos simulados](PAGOS_SIMULADOS.md). Ante cualquier error se hace `ROLLBACK`. Los eventos se emiten después del `COMMIT`.
 
 ### Cambio de estado y cancelación (`PATCH /api/pedidos/:id/estado`)
 
@@ -88,7 +88,7 @@ pendiente ──▶ preparando ──▶ enviado ──▶ entregado
     └──▶ cancelado ◀┘          (entregado y cancelado son finales)
 ```
 
-En una sola transacción: `SELECT … FOR UPDATE` del pedido → validación de permisos y de la transición (`409` si no se permite) → `UPDATE` del estado y de `actualizado_en` → `historial_estado_pedido` (quién y cuándo). Si el nuevo estado es `cancelado`, además: `FOR UPDATE` de las variantes en orden de id → devolución de stock → `movimientos_inventario` (`DEVOLUCION`) → `COMMIT`.
+En una sola transacción: `SELECT … FOR UPDATE` del pedido → validación de permisos y de la transición (`409` si no se permite) → `UPDATE` del estado y de `actualizado_en` → `historial_estado_pedido` (quién y cuándo). Si el nuevo estado es `cancelado`, además: `FOR UPDATE` de `inventario` en orden de `variante_id` → devolución de stock → `movimientos_inventario` (`DEVOLUCION`) → pago aprobado a `reembolsado` → `COMMIT`.
 
 - **Atomicidad:** si falla cualquier paso, `ROLLBACK` deja el pedido y el stock como estaban.
 - **Aislamiento y concurrencia:** el bloqueo del pedido serializa dos cancelaciones simultáneas. La segunda ve `cancelado` y recibe `409`, así que el stock no se devuelve dos veces.

@@ -1,5 +1,3 @@
-import { useState } from 'react';
-import { publicErrorMessage } from '../services/apiError';
 import { useAuth } from '../auth/AuthContext';
 
 export function ShoppingCart({
@@ -8,50 +6,16 @@ export function ShoppingCart({
   totalItemsCount,
   onUpdateQuantity,
   onRemoveFromCart,
-  onConfirmOrder,
+  onCheckout,
   onContinueShopping,
-  onLoginRequired,
 }) {
   const { usuario } = useAuth();
-  // Con sesión, el nombre se completa con el de la cuenta (se puede editar).
-  const [nombreCliente, setNombreCliente] = useState(() => (usuario ? `${usuario.nombre} ${usuario.apellido || ''}`.trim() : ''));
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleCheckout = async (e) => {
+  // El pago (simulado) y la confirmación del pedido ocurren en /checkout.
+  const handleCheckout = (e) => {
     e.preventDefault();
     if (cart.length === 0) return;
-    // Autenticación obligatoria antes de confirmar una compra.
-    if (!usuario) {
-      onLoginRequired?.();
-      return;
-    }
-
-    if (!nombreCliente.trim()) {
-      setErrorMsg('Por favor ingresa tu nombre para registrar el pedido.');
-      return;
-    }
-
-    setErrorMsg('');
-    setLoading(true);
-
-    // Estructura exacta requerida por POST /api/pedidos en el backend
-    const orderPayload = {
-      nombre_cliente: nombreCliente.trim(),
-      items: cart.map((item) => ({
-        variante_id: item.variante_id,
-        cantidad: item.quantity,
-      })),
-    };
-
-    try {
-      await onConfirmOrder(orderPayload);
-      setNombreCliente('');
-    } catch (err) {
-      setErrorMsg(publicErrorMessage(err, 'No se pudo procesar el pedido. Vuelve a intentarlo.'));
-    } finally {
-      setLoading(false);
-    }
+    onCheckout?.();
   };
 
   return (
@@ -69,7 +33,7 @@ export function ShoppingCart({
           <button type="button" className="fashion-btn-primary" onClick={onContinueShopping}>Explorar la colección <span aria-hidden="true">↗</span></button>
         </div>
       ) : (
-        <form onSubmit={handleCheckout} className="fashion-cart-form" aria-busy={loading}>
+        <form onSubmit={handleCheckout} className="fashion-cart-form">
           <div className="fashion-cart-items" aria-label="Prendas en tu bolsa">
             {cart.map((item) => (
               <article key={item.variante_id} className="fashion-cart-item">
@@ -97,19 +61,14 @@ export function ShoppingCart({
             <h3>Completa tu pedido</h3>
             {!usuario && (
               <div className="fashion-login-required" role="note">
-                Para confirmar tu compra necesitas iniciar sesión. Tu bolsa se conserva.
-                <button type="button" className="fashion-btn-primary" onClick={onLoginRequired}>Iniciar sesión o crear cuenta <span aria-hidden="true">↗</span></button>
+                Para pagar necesitas iniciar sesión. Tu bolsa se conserva.
               </div>
             )}
-            <p className="fashion-cart-help" id="fashion-checkout-help">{usuario ? 'Confirma el nombre de quien recibe el pedido.' : 'Ingresa tu nombre para registrar la compra.'}</p>
-            <label htmlFor="nombre-cliente-input" className="fashion-field-label">Nombre del cliente <span aria-hidden="true">*</span></label>
-            <input id="nombre-cliente-input" className="fashion-field" type="text" autoComplete="name" aria-required="true" aria-invalid={Boolean(errorMsg && !nombreCliente.trim())} aria-describedby={errorMsg ? 'fashion-checkout-help fashion-checkout-error' : 'fashion-checkout-help'} placeholder="Tu nombre completo" value={nombreCliente} onChange={(e) => setNombreCliente(e.target.value)} maxLength={100} />
-
-            {errorMsg && <div id="fashion-checkout-error" className="fashion-feedback fashion-feedback-error" role="alert">{errorMsg}</div>}
+            <p className="fashion-cart-help">Pago con tarjeta de prueba: no se realiza ningún cobro real.</p>
 
             <div className="fashion-cart-total"><span>Total</span><strong>${totalAmount.toFixed(2)}</strong></div>
-            <button type="submit" className="fashion-btn-primary fashion-cart-submit" disabled={loading || !usuario}>
-              {loading ? 'Procesando compra…' : 'Confirmar pedido'}<span aria-hidden="true">{loading ? '…' : '↗'}</span>
+            <button type="submit" className="fashion-btn-primary fashion-cart-submit">
+              {usuario ? 'Continuar al pago' : 'Iniciar sesión para pagar'}<span aria-hidden="true">↗</span>
             </button>
             <button type="button" className="fashion-cart-continue" onClick={onContinueShopping}>← Seguir explorando</button>
           </div>

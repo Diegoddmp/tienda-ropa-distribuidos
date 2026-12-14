@@ -9,7 +9,8 @@ const httpLogger = morgan((tokens, req, res) => {
         method: tokens.method(req, res),
         path: routeLabel(req),
         status: status ? Number(status) : null,
-        durationMs: duration ? Number(duration) : null
+        durationMs: duration ? Number(duration) : null,
+        requestId: req.id || undefined
     });
 }, {
     skip(req) {

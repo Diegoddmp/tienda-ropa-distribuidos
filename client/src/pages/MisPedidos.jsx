@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import socket from '../services/socket';
 import { apiFetch } from '../services/api';
 import { readApiError, publicErrorMessage } from '../services/apiError';
+import { etiquetaPago } from '../services/estadoPago';
 import './Auth.css';
 
 const ETIQUETAS = {
@@ -48,7 +49,7 @@ export default function MisPedidos() {
   }, [cargar]);
 
   const cancelar = async (pedido) => {
-    if (!window.confirm(`¿Cancelar el pedido #${pedido.id}? Las prendas vuelven al inventario.`)) return;
+    if (!window.confirm(`¿Cancelar el pedido #${pedido.id}? Las prendas vuelven al inventario${pedido.estado_pago === 'aprobado' ? ' y el pago se reembolsa (simulado)' : ''}.`)) return;
     setCancelando(pedido.id);
     setAviso('');
     setError('');
@@ -58,7 +59,8 @@ export default function MisPedidos() {
         body: { estado: 'cancelado', observacion: 'Cancelado por el cliente' },
       });
       if (!respuesta.ok) throw await readApiError(respuesta, 'No se pudo cancelar el pedido.');
-      setAviso(`El pedido #${pedido.id} fue cancelado y las prendas volvieron al inventario.`);
+      const datos = await respuesta.json().catch(() => null);
+      setAviso(datos?.mensaje ? `Pedido #${pedido.id}: ${datos.mensaje}.` : `El pedido #${pedido.id} fue cancelado y las prendas volvieron al inventario.`);
       await cargar();
     } catch (err) {
       setError(publicErrorMessage(err, 'No se pudo cancelar el pedido.'));
@@ -88,6 +90,7 @@ export default function MisPedidos() {
                 <h2>
                   Pedido #{pedido.id}
                   <span className={`my-orders-status is-${pedido.estado}`}>{ETIQUETAS[pedido.estado] || pedido.estado}</span>
+                  <span className={`my-orders-status is-pago-${pedido.estado_pago || 'sin_pago'}`}>{etiquetaPago(pedido.estado_pago)}</span>
                 </h2>
                 <p className="my-orders-meta">
                   {new Date(pedido.fecha_pedido).toLocaleString()} · ${Number(pedido.total).toFixed(2)}

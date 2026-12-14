@@ -48,3 +48,6 @@
   .fashion-store .my-orders-actions { justify-content: flex-start; }
   .fashion-store .fashion-user-name { display: none; }
 }
+.fashion-store .my-orders-status.is-pago-aprobado { color: var(--fashion-success); border-color: #dbe4d5; background: #eef2ea; }
+.fashion-store .my-orders-status.is-pago-reembolsado { color: #6f6a5c; background: #f1efe8; }
+.fashion-store .my-orders-status.is-pago-sin_pago { color: var(--fashion-muted); border-style: dashed; }

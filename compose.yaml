@@ -1,20 +1,32 @@
 name: tienda-ropa
 
-x-db-environment: &db-environment
-  DB_HOST: postgres
-  DB_PORT: "5432"
-  DB_USER: ${POSTGRES_USER:-tienda}
-  DB_NAME: ${POSTGRES_DB:-tienda_ropa}
-  DB_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en el archivo .env}
+# Arquitectura distribuida con una base de datos por servicio:
+#   auth      → auth-db    (usuarios, roles, direcciones, auditoría)
+#   catalog   → catalog-db (categorías, productos, variantes)
+#   sales     → sales-db   (inventario, pedidos, pagos simulados, movimientos)
+# Cada base tiene su propio contenedor, volumen, usuario y contraseña, y vive en una red
+# privada que solo comparte con su servicio: ningún otro servicio puede conectarse a ella.
+# Los servicios se comunican entre sí por HTTP en la red "internal" (DNS de Compose).
+# Solo frontend (5173) y Gateway (3000) se publican, y únicamente en 127.0.0.1.
 
 x-jwt-environment: &jwt-environment
   JWT_SECRET: ${JWT_SECRET:?Configura JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
+
+x-internal-environment: &internal-environment
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Configura INTERNAL_TOKEN en el archivo .env (mínimo 32 caracteres)}
 
 x-healthcheck: &healthcheck
   interval: 5s
   timeout: 4s
   retries: 10
   start_period: 5s
+
+x-db-healthcheck: &db-healthcheck
+  interval: 5s
+  timeout: 4s
+  retries: 12
+  start_period: 15s
+  test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
 
 x-log-environment: &log-environment
   LOG_LEVEL: ${LOG_LEVEL:-http}
@@ -27,6 +39,7 @@ services:
       context: ./client
       args:
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5173:5173"
     networks:
@@ -41,12 +54,14 @@ services:
   api-gateway:
     build: ./services/api-gateway
     init: true
+    restart: unless-stopped
     environment:
       <<: *log-environment
       GATEWAY_PORT: "3000"
       AUTH_URL: http://auth:3001
       CATALOG_URL: http://catalog:3002
       SALES_URL: http://sales:3003
+      OBSERVABILITY_URL: http://observability:3004
     ports:
       - "127.0.0.1:3000:3000"
     networks:
@@ -61,88 +76,172 @@ services:
         condition: service_started
       sales:
         condition: service_started
+      observability:
+        condition: service_started
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
+  # ---------------- Auth + auth-db ----------------
   auth:
     build: ./services/auth
     init: true
+    restart: unless-stopped
     environment:
-      <<: [*db-environment, *log-environment, *jwt-environment]
+      <<: [*log-environment, *jwt-environment]
       AUTH_PORT: "3001"
+      DB_HOST: auth-db
+      DB_PORT: "5432"
+      DB_USER: ${AUTH_DB_USER:-auth_user}
+      DB_NAME: ${AUTH_DB_NAME:-auth_db}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Configura AUTH_DB_PASSWORD en el archivo .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-2h}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     networks:
       - internal
+      - auth_data
     volumes:
       - auth_logs:/app/logs
     depends_on:
-      postgres:
+      auth-db:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
+      start_period: 20s
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
+  auth-db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${AUTH_DB_USER:-auth_user}
+      POSTGRES_DB: ${AUTH_DB_NAME:-auth_db}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Configura AUTH_DB_PASSWORD en el archivo .env}
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    networks:
+      - auth_data
+    healthcheck: *db-healthcheck
+
+  # ---------------- Catalog + catalog-db ----------------
   catalog:
     build: ./services/catalog
     init: true
+    restart: unless-stopped
     environment:
-      <<: [*db-environment, *log-environment, *jwt-environment]
+      <<: [*log-environment, *jwt-environment, *internal-environment]
       CATALOG_PORT: "3002"
+      DB_HOST: catalog-db
+      DB_PORT: "5432"
+      DB_USER: ${CATALOG_DB_USER:-catalog_user}
+      DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
+      DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Configura CATALOG_DB_PASSWORD en el archivo .env}
+      SALES_URL: http://sales:3003
     networks:
       - internal
+      - catalog_data
     volumes:
       - catalog_logs:/app/logs
     depends_on:
-      postgres:
+      catalog-db:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
+      start_period: 20s
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
+  catalog-db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${CATALOG_DB_USER:-catalog_user}
+      POSTGRES_DB: ${CATALOG_DB_NAME:-catalog_db}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?Configura CATALOG_DB_PASSWORD en el archivo .env}
+    volumes:
+      - catalog_db_data:/var/lib/postgresql/data
+    networks:
+      - catalog_data
+    healthcheck: *db-healthcheck
+
+  # ---------------- Sales + sales-db ----------------
   sales:
     build: ./services/sales
     init: true
+    restart: unless-stopped
     environment:
-      <<: [*db-environment, *log-environment, *jwt-environment]
+      <<: [*log-environment, *jwt-environment, *internal-environment]
       SALES_PORT: "3003"
+      DB_HOST: sales-db
+      DB_PORT: "5432"
+      DB_USER: ${SALES_DB_USER:-sales_user}
+      DB_NAME: ${SALES_DB_NAME:-sales_db}
+      DB_PASSWORD: ${SALES_DB_PASSWORD:?Configura SALES_DB_PASSWORD en el archivo .env}
+      CATALOG_URL: http://catalog:3002
     networks:
       - internal
+      - sales_data
     volumes:
       - sales_logs:/app/logs
     depends_on:
-      postgres:
+      sales-db:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
+      start_period: 20s
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
-  postgres:
+  sales-db:
     image: postgres:17-bookworm
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-tienda}
-      POSTGRES_DB: ${POSTGRES_DB:-tienda_ropa}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD en el archivo .env}
+      POSTGRES_USER: ${SALES_DB_USER:-sales_user}
+      POSTGRES_DB: ${SALES_DB_NAME:-sales_db}
+      POSTGRES_PASSWORD: ${SALES_DB_PASSWORD:?Configura SALES_DB_PASSWORD en el archivo .env}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./database/schema_final.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - sales_db_data:/var/lib/postgresql/data
+    networks:
+      - sales_data
+    healthcheck: *db-healthcheck
+
+  # ---------------- Observabilidad (lee logs en solo lectura) ----------------
+  observability:
+    build: ./services/observability
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: [*log-environment, *jwt-environment]
+      OBSERVABILITY_PORT: "3004"
+      LOG_ROOT: /logs
+      LOG_SOURCES: api-gateway=/logs/gateway/api-gateway,auth=/logs/auth/auth,catalog=/logs/catalog/catalog,sales=/logs/sales/sales
     networks:
       - internal
+    volumes:
+      - observability_logs:/app/logs
+      - gateway_logs:/logs/gateway:ro
+      - auth_logs:/logs/auth:ro
+      - catalog_logs:/logs/catalog:ro
+      - sales_logs:/logs/sales:ro
     healthcheck:
       <<: *healthcheck
-      start_period: 15s
-      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3004/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 networks:
   edge:
   internal:
     internal: true
+  auth_data:
+    internal: true
+  catalog_data:
+    internal: true
+  sales_data:
+    internal: true
 
 volumes:
-  postgres_data:
+  auth_db_data:
+  catalog_db_data:
+  sales_db_data:
   gateway_logs:
   auth_logs:
   catalog_logs:
   sales_logs:
+  observability_logs:

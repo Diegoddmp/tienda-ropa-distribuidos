@@ -8,6 +8,7 @@ COPY server.js ./
 COPY lib/ ./lib/
 COPY config/ ./config/
 COPY routes/ ./routes/
+COPY migrations/ ./migrations/
 COPY sockets/ ./sockets/
 
 ENV NODE_ENV=production SALES_HOST=0.0.0.0

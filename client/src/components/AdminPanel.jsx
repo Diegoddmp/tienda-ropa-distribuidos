@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import socket from "../services/socket";
 import { readApiError, publicErrorMessage } from "../services/apiError";
 import { apiFetch } from "../services/api";
+import { etiquetaPago } from "../services/estadoPago";
 
 // Mismas transiciones que valida Sales: solo se ofrecen los cambios permitidos.
 const TRANSICIONES = {
@@ -133,7 +134,7 @@ function AdminPanel() {
   // Actualizar el estado de los pedidos en PostgreSQL
   const cambiarEstado = async (id, nuevoEstado) => {
     setErrorEstado("");
-    if (nuevoEstado === "cancelado" && !window.confirm(`¿Cancelar el pedido #${id}? El stock se devolverá al inventario.`)) return;
+    if (nuevoEstado === "cancelado" && !window.confirm(`¿Cancelar el pedido #${id}? El stock se devolverá al inventario y un pago aprobado pasará a reembolsado (simulado).`)) return;
     try {
       const respuesta = await apiFetch(`/api/pedidos/${id}/estado`, {
         method: "PATCH",
@@ -222,6 +223,10 @@ function AdminPanel() {
           <p className="admin-panel__eyebrow"><Link to="/">← VOLVER A LA TIENDA</Link> / ADMINISTRACIÓN</p>
           <h1 className="admin-panel__title">Panel de Administración</h1>
           <p className="admin-panel__subtitle">Gestión de pedidos e inventario de la tienda</p>
+          <nav className="admin-panel__tabs" aria-label="Secciones de administración">
+            <Link to="/admin" aria-current="page">Pedidos e inventario</Link>
+            <Link to="/admin/observabilidad">Observabilidad</Link>
+          </nav>
         </div>
         <div className={`admin-panel__connection ${conectado ? "admin-panel__connection--online" : "admin-panel__connection--offline"}`} role="status">
           <span className="admin-panel__connection-dot" aria-hidden="true" />
@@ -287,14 +292,15 @@ function AdminPanel() {
         </div>
         <div className="admin-panel__table-scroll" role="region" aria-label="Tabla de pedidos; desplaza horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="admin-panel__table admin-panel__table--orders">
-            <thead><tr><th scope="col">ID</th><th scope="col">Cliente</th><th scope="col">Total</th><th scope="col">Estado</th><th scope="col">Fecha</th><th scope="col">Acción</th></tr></thead>
+            <thead><tr><th scope="col">ID</th><th scope="col">Cliente</th><th scope="col">Total</th><th scope="col">Pago</th><th scope="col">Estado</th><th scope="col">Fecha</th><th scope="col">Acción</th></tr></thead>
             <tbody>
-              {pedidos.length === 0 && (<tr><td colSpan={6} className="admin-panel__empty"><strong>Aún no hay pedidos</strong><span>Las nuevas compras aparecerán aquí automáticamente.</span></td></tr>)}
+              {pedidos.length === 0 && (<tr><td colSpan={7} className="admin-panel__empty"><strong>Aún no hay pedidos</strong><span>Las nuevas compras aparecerán aquí automáticamente.</span></td></tr>)}
               {pedidos.map((pedido) => (
                 <tr key={pedido.id}>
                   <td className="admin-panel__order-id">#{pedido.id}</td>
                   <td className="admin-panel__primary-cell">{pedido.nombre_cliente}</td>
                   <td className="admin-panel__money">${pedido.total}</td>
+                  <td><span className={`admin-panel__badge admin-panel__badge--pago-${pedido.estado_pago || "sin_pago"}`} title={pedido.referencia_pago || undefined}>{etiquetaPago(pedido.estado_pago)}{pedido.ultimos4_pago ? ` · •••• ${pedido.ultimos4_pago}` : ""}</span></td>
                   <td><span className={`admin-panel__badge admin-panel__badge--${pedido.estado}`}>{pedido.estado}</span></td>
                   <td className="admin-panel__date">{new Date(pedido.fecha_pedido).toLocaleString()}</td>
                   <td>

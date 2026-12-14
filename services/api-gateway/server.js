@@ -4,11 +4,13 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 const { logger, createAvailabilityLogger } = require('./lib/logger');
 const { httpLogger } = require('./lib/http-logger');
+const { requestIdMiddleware } = require('./lib/request-context');
 
 function allowFrontendOrigin(req, res) {
     const origin = req.headers.origin;
     if (origin === 'http://localhost:5173' || origin === 'http://localhost:5174') {
         res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Expose-Headers', 'X-Request-ID');
     }
     res.setHeader('Vary', 'Origin');
 }
@@ -87,9 +89,11 @@ function isSocketPath(path) {
     return path === '/socket.io/' || path === '/socket.io';
 }
 
-function createGateway({ authUrl, catalogUrl, salesUrl, responseTimeout = 15000 }) {
+function createGateway({ authUrl, catalogUrl, salesUrl, observabilityUrl, responseTimeout = 15000 }) {
     const app = express();
     const logAvailability = createAvailabilityLogger();
+    // Cada petición externa recibe un Request ID nuevo generado aquí (no se confía en el del navegador).
+    app.use(requestIdMiddleware({ confiarEntrante: false }));
     app.use(httpLogger);
     const server = createServer(app);
     const authHealth = new URL('/health/ready', authUrl);
@@ -98,6 +102,10 @@ function createGateway({ authUrl, catalogUrl, salesUrl, responseTimeout = 15000 
     const authProxy = createProxy(authHealth.origin, responseTimeout, 'auth');
     const catalogProxy = createProxy(catalogHealth.origin, responseTimeout, 'catalog');
     const salesProxy = createProxy(salesHealth.origin, responseTimeout, 'sales');
+    // Observabilidad es opcional: si no está configurada, /api/logs responde 404.
+    const observabilityProxy = observabilityUrl
+        ? createProxy(new URL('/health/ready', observabilityUrl).origin, responseTimeout, 'observability')
+        : null;
 
     app.get('/', (req, res) => {
         allowFrontendOrigin(req, res);
@@ -138,11 +146,15 @@ function createGateway({ authUrl, catalogUrl, salesUrl, responseTimeout = 15000 
         if (matchesRoute(path, '/api/auth')) {
             return authProxy(req, res, next);
         }
-        if (isSocketPath(req.path) || matchesRoute(path, '/api/pedidos') || matchesRoute(path, '/api/inventario')) {
+        if (isSocketPath(req.path) || matchesRoute(path, '/api/pedidos') || matchesRoute(path, '/api/inventario') ||
+            matchesRoute(path, '/api/pagos')) {
             return salesProxy(req, res, next);
         }
         if (matchesRoute(path, '/api/productos') || matchesRoute(path, '/api/categorias')) {
             return catalogProxy(req, res, next);
+        }
+        if (observabilityProxy && matchesRoute(path, '/api/logs')) {
+            return observabilityProxy(req, res, next);
         }
         next();
     });
@@ -168,7 +180,8 @@ if (require.main === module) {
     const authUrl = process.env.AUTH_URL || 'http://127.0.0.1:3001';
     const catalogUrl = process.env.CATALOG_URL || 'http://127.0.0.1:3002';
     const salesUrl = process.env.SALES_URL || 'http://127.0.0.1:3003';
-    createGateway({ authUrl, catalogUrl, salesUrl }).listen(port, host, () => {
+    const observabilityUrl = process.env.OBSERVABILITY_URL || undefined;
+    createGateway({ authUrl, catalogUrl, salesUrl, observabilityUrl }).listen(port, host, () => {
         logger.info('Servicio iniciado', { type: 'application', event: 'service_started', port });
     });
 }
