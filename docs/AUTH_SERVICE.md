@@ -1,0 +1,37 @@
+# Auth Service
+
+Auth escucha por defecto en `127.0.0.1:3001`. `AUTH_HOST` y `AUTH_PORT` configuran dónde escucha. `AUTH_ENV_FILE` permite indicar el archivo de variables de entorno de PostgreSQL. El Gateway usa `AUTH_URL` para reenviar `/api/auth` y sus subrutas, que se concentran en `services/auth/routes/auth.routes.js`.
+
+| Ruta | Respuesta |
+|---|---|
+| `GET /health` en Auth | `200` con `{"status":"ok"}` mientras el proceso responde. |
+| `GET /health/ready` en Auth | Ejecuta `SELECT NOW()`. Devuelve `200` con `{"status":"ready"}` si PostgreSQL responde y `503` con `{"status":"unavailable"}` si falla. |
+| `GET /api/auth/health` en el Gateway | Reenvía a Auth y conserva su respuesta de salud. Devuelve `502` si el proceso de Auth está detenido. |
+
+## Esquema observado en PostgreSQL
+
+La inspección de metadatos se ejecutó con `BEGIN READ ONLY` sobre PostgreSQL 17.4. Se confirmaron las tablas `public.roles` y `public.usuarios`.
+
+### `public.roles`
+
+| Columna | Tipo | Restricciones y valor predeterminado |
+|---|---|---|
+| `id` | `smallint` | Clave primaria con secuencia. |
+| `nombre` | `varchar(40)` | Obligatorio y único. |
+| `descripcion` | `text` | Admite nulos. |
+
+### `public.usuarios`
+
+| Columna | Tipo | Restricciones y valor predeterminado |
+|---|---|---|
+| `id` | `bigint` | Clave primaria con secuencia. |
+| `rol_id` | `smallint` | Obligatorio. Referencia a `public.roles(id)`. |
+| `nombre` | `varchar(100)` | Obligatorio. |
+| `apellido` | `varchar(100)` | Obligatorio. Cadena vacía por defecto. |
+| `correo` | `varchar(180)` | Obligatorio. El índice único `uq_usuarios_correo_insensible` aplica `lower(correo)`. |
+| `password_hash` | `text` | Obligatorio. |
+| `telefono` | `varchar(25)` | Admite nulos. |
+| `activo` | `boolean` | Obligatorio. `true` por defecto. |
+| `creado_en`, `actualizado_en` | `timestamp with time zone` | Obligatorios. `now()` por defecto. |
+
+El alcance de Auth en esta etapa se limita a arranque, enrutamiento y salud. Catalog y Sales siguen atendiendo sus operaciones sin consultar Auth.

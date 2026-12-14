@@ -17,7 +17,7 @@ const pedidosRoutes = require('./routes/pedidos.routes');
 const categoriasRoutes = require('./routes/categorias.routes');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3004;
 
 // Configuración de middlewares
 app.use(cors({
