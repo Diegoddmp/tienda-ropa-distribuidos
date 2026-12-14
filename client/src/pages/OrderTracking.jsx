@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import socket from '../services/socket';
+import { readApiError, publicErrorMessage } from '../services/apiError';
 import './OrderTracking.css';
 
 const STEPS = [
@@ -27,7 +28,7 @@ export default function OrderTracking() {
     const requests = requestRef.current;
     const requestId = ++requests.sequence;
     return fetch(`http://localhost:3000/api/pedidos/${id}`).then(async (response) => {
-      if (!response.ok) throw new Error('No pudimos consultar el pedido. Vuelve a intentarlo.');
+      if (!response.ok) throw await readApiError(response, 'No pudimos consultar el pedido. Vuelve a intentarlo.');
       const data = await response.json();
       if (requestId !== requests.sequence) return;
       if (Number(data.pedido?.id) !== Number(id) || !ALLOWED_STATUSES.includes(data.pedido?.estado)) {
@@ -37,7 +38,9 @@ export default function OrderTracking() {
       setOrder({ id: Number(data.pedido.id), estado: data.pedido.estado });
       setError('');
     }).catch((err) => {
-      if (requestId === requests.sequence) setError(err.message);
+      if (requestId === requests.sequence) {
+        setError(publicErrorMessage(err, 'No pudimos consultar el pedido. Vuelve a intentarlo.'));
+      }
     }).finally(() => {
       if (requestId === requests.sequence) setLoading(false);
     });

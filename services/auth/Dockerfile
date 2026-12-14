@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY server.js ./
+COPY lib/ ./lib/
 COPY config/ ./config/
 COPY routes/ ./routes/
 

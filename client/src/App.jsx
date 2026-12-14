@@ -7,6 +7,7 @@ import { ShoppingCart } from './components/ShoppingCart';
 import CartDrawer from './components/CartDrawer';
 import OrderTracking from './pages/OrderTracking';
 import { readTrackedOrder, rememberTrackedOrder } from './services/orderTracking';
+import { readApiError } from './services/apiError';
 import { useCart } from './hooks/useCart';
 import './App.css';
 import './Storefront.css';
@@ -44,11 +45,10 @@ function StorefrontLayout() {
       body: JSON.stringify(orderPayload),
     });
 
-    const data = await response.json();
-
     if (!response.ok) {
-      throw new Error(data.mensaje || 'Error al registrar el pedido');
+      throw await readApiError(response, 'Error al registrar el pedido');
     }
+    const data = await response.json();
 
     setOrderConfirmation(data.pedido);
     // NUEVO: habilita la demostración de seguimiento de este pedido, sin guardar datos personales.

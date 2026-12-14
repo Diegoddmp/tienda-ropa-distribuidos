@@ -2,10 +2,12 @@
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
+const { AppError } = require('../lib/http-errors');
+const { rollback } = require('../lib/rollback');
 
 // Validar identificadores
 function idValido(id) {
-    return Number.isInteger(Number(id)) && Number(id) > 0;
+    return /^\d+$/.test(String(id)) && Number(id) > 0 && Number(id) <= 2147483647;
 }
 
 // Validar datos de un producto
@@ -19,12 +21,26 @@ function validarProducto(datos) {
         return 'El nombre es obligatorio';
     }
 
-    if (datos.precio === undefined ||
-        datos.precio === null ||
-        datos.precio === '' ||
+    if ([...datos.nombre.trim()].length > 120) {
+        return 'El nombre no puede superar 120 caracteres';
+    }
+
+    if (datos.descripcion != null &&
+        (typeof datos.descripcion !== 'string' || [...datos.descripcion].length > 1000)) {
+        return 'La descripción debe ser un texto de hasta 1000 caracteres';
+    }
+    if (datos.imagen_url != null &&
+        (typeof datos.imagen_url !== 'string' || [...datos.imagen_url].length > 800)) {
+        return 'La URL de imagen debe ser un texto de hasta 800 caracteres';
+    }
+    if ((typeof datos.precio !== 'number' && typeof datos.precio !== 'string') ||
         !Number.isFinite(Number(datos.precio)) ||
         Number(datos.precio) <= 0) {
         return 'El precio debe ser mayor a cero';
+    }
+
+    if (Number(datos.precio) < 0.005 || Number(datos.precio) >= 99999999.995) {
+        return 'El precio está fuera del rango permitido';
     }
 
     return null;
@@ -32,82 +48,64 @@ function validarProducto(datos) {
 
 // GET: Listar productos disponibles
 router.get('/', async (req, res) => {
-    try {
-        const resultado = await pool.query(`
-            SELECT
-                p.id,
-                p.categoria_id,
-                p.nombre,
-                p.descripcion,
-                p.precio,
-                p.imagen_url,
-                c.nombre AS categoria,
-                COALESCE(
-                    (
-                        SELECT json_agg(
-                            json_build_object(
-                                'id', v.id,
-                                'talla', v.talla,
-                                'color', v.color,
-                                'stock', v.stock
-                            ) ORDER BY v.id
-                        )
-                        FROM variantes_producto v
-                        WHERE v.producto_id = p.id
-                    ),
-                    '[]'::json
-                ) AS variantes
-            FROM productos p
-            JOIN categorias c
-                ON p.categoria_id = c.id
-            WHERE p.activo = TRUE
-            ORDER BY p.id
-        `);
+    const resultado = await pool.query(`
+        SELECT
+            p.id,
+            p.categoria_id,
+            p.nombre,
+            p.descripcion,
+            p.precio,
+            p.imagen_url,
+            c.nombre AS categoria,
+            COALESCE(
+                (
+                    SELECT json_agg(
+                        json_build_object(
+                            'id', v.id,
+                            'talla', v.talla,
+                            'color', v.color,
+                            'stock', v.stock
+                        ) ORDER BY v.id
+                    )
+                    FROM variantes_producto v
+                    WHERE v.producto_id = p.id
+                ),
+                '[]'::json
+            ) AS variantes
+        FROM productos p
+        JOIN categorias c
+            ON p.categoria_id = c.id
+        WHERE p.activo = TRUE
+        ORDER BY p.id
+    `);
 
-        res.status(200).json(resultado.rows);
-
-    } catch (error) {
-        console.error(error.message);
-        res.status(500).json({
-            mensaje: 'Error al listar productos'
-        });
-    }
+    res.status(200).json(resultado.rows);
 });
 
 // GET: Buscar un producto por ID
 router.get('/:id', async (req, res) => {
-    try {
-        if (!idValido(req.params.id)) {
-            return res.status(400).json({
-                mensaje: 'ID inválido'
-            });
-        }
-
-        const resultado = await pool.query(
-            `SELECT * FROM productos
-             WHERE id = $1 AND activo = TRUE`,
-            [req.params.id]
-        );
-
-        if (resultado.rows.length === 0) {
-            return res.status(404).json({
-                mensaje: 'Producto no encontrado'
-            });
-        }
-
-        res.status(200).json(resultado.rows[0]);
-
-    } catch (error) {
-        console.error(error.message);
-        res.status(500).json({
-            mensaje: 'Error al buscar producto'
-        });
+    if (!idValido(req.params.id)) {
+        throw new AppError(400, 'ID inválido');
     }
+
+    const resultado = await pool.query(
+        `SELECT * FROM productos
+         WHERE id = $1 AND activo = TRUE`,
+        [req.params.id]
+    );
+
+    if (resultado.rows.length === 0) {
+        throw new AppError(404, 'Producto no encontrado');
+    }
+
+    res.status(200).json(resultado.rows[0]);
 });
 
 // POST: Registrar producto con sus variantes
 router.post('/', async (req, res) => {
     let cliente;
+    let confirmado = false;
+    let errorConexion;
 
     try {
         const {
@@ -117,19 +115,17 @@ router.post('/', async (req, res) => {
             precio,
             imagen_url,
             variantes
-        } = req.body;
+        } = (req.body ?? {});
 
-        const error = validarProducto(req.body);
+        const error = validarProducto((req.body ?? {}));
 
         if (error) {
-            return res.status(400).json({ mensaje: error });
+            throw new AppError(400, error);
         }
 
         if (!Array.isArray(variantes) ||
             variantes.length === 0) {
-            return res.status(400).json({
-                mensaje: 'Debe incluir al menos una variante'
-            });
+            throw new AppError(400, 'Debe incluir al menos una variante');
         }
 
         const tallas = ['XS', 'S', 'M', 'L', 'XL', 'UNICA'];
@@ -140,18 +136,18 @@ router.post('/', async (req, res) => {
                 typeof v.color !== 'string' ||
                 !v.color.trim() ||
                 !Number.isInteger(v.stock) ||
-                v.stock < 0) {
-                return res.status(400).json({
-                    mensaje: 'Variante inválida'
-                });
+                v.stock < 0 || v.stock > 2147483647) {
+                throw new AppError(400, 'Variante inválida');
+            }
+
+            if ([...v.color.trim()].length > 50) {
+                throw new AppError(400, 'El color no puede superar 50 caracteres');
             }
 
             const clave = `${v.talla}:${v.color.trim().toLowerCase()}`;
 
             if (combinaciones.has(clave)) {
-                return res.status(400).json({
-                    mensaje: 'Existen variantes repetidas'
-                });
+                throw new AppError(400, 'Existen variantes repetidas');
             }
 
             combinaciones.add(clave);
@@ -190,6 +186,7 @@ router.post('/', async (req, res) => {
         }
 
         await cliente.query('COMMIT');
+        confirmado = true;
 
         res.status(201).json({
             mensaje: 'Producto registrado correctamente',
@@ -198,125 +195,84 @@ router.post('/', async (req, res) => {
         });
 
     } catch (error) {
-        if (cliente) await cliente.query('ROLLBACK');
-
-        console.error(error.message);
-
-        const estado =
-            error.code === '23503' ? 400 :
-            error.code === '23505' ? 409 : 500;
-
-        res.status(estado).json({
-            mensaje: estado === 400
-                ? 'La categoría no existe'
-                : estado === 409
-                ? 'Producto con variante duplicada'
-                : 'Error al registrar producto'
-        });
-
+        if (cliente && !confirmado) errorConexion = await rollback(cliente);
+        throw error;
     } finally {
-        if (cliente) cliente.release();
+        if (cliente) cliente.release(errorConexion);
     }
 });
 
 // PUT: Modificar información general del producto
 router.put('/:id', async (req, res) => {
-    try {
-        if (!idValido(req.params.id)) {
-            return res.status(400).json({
-                mensaje: 'ID inválido'
-            });
-        }
-
-        const error = validarProducto(req.body);
-
-        if (error) {
-            return res.status(400).json({ mensaje: error });
-        }
-
-        const {
-            categoria_id,
-            nombre,
-            descripcion,
-            precio,
-            imagen_url
-        } = req.body;
-
-        const resultado = await pool.query(
-            `UPDATE productos SET
-                categoria_id = $1,
-                nombre = $2,
-                descripcion = $3,
-                precio = $4,
-                imagen_url = $5
-             WHERE id = $6 AND activo = TRUE
-             RETURNING *`,
-            [
-                categoria_id,
-                nombre.trim(),
-                descripcion || '',
-                precio,
-                imagen_url || null,
-                req.params.id
-            ]
-        );
-
-        if (resultado.rowCount === 0) {
-            return res.status(404).json({
-                mensaje: 'Producto no encontrado'
-            });
-        }
-
-        res.status(200).json({
-            mensaje: 'Producto actualizado',
-            producto: resultado.rows[0]
-        });
-
-    } catch (error) {
-        console.error(error.message);
-
-        res.status(error.code === '23503' ? 400 : 500).json({
-            mensaje: error.code === '23503'
-                ? 'La categoría no existe'
-                : 'Error al actualizar producto'
-        });
+    if (!idValido(req.params.id)) {
+        throw new AppError(400, 'ID inválido');
     }
+
+    const error = validarProducto((req.body ?? {}));
+
+    if (error) {
+        throw new AppError(400, error);
+    }
+
+    const {
+        categoria_id,
+        nombre,
+        descripcion,
+        precio,
+        imagen_url
+    } = (req.body ?? {});
+
+    const resultado = await pool.query(
+        `UPDATE productos SET
+            categoria_id = $1,
+            nombre = $2,
+            descripcion = $3,
+            precio = $4,
+            imagen_url = $5
+         WHERE id = $6 AND activo = TRUE
+         RETURNING *`,
+        [
+            categoria_id,
+            nombre.trim(),
+            descripcion || '',
+            precio,
+            imagen_url || null,
+            req.params.id
+        ]
+    );
+
+    if (resultado.rowCount === 0) {
+        throw new AppError(404, 'Producto no encontrado');
+    }
+
+    res.status(200).json({
+        mensaje: 'Producto actualizado',
+        producto: resultado.rows[0]
+    });
 });
 
 // DELETE: Desactivar producto (eliminación lógica)
 router.delete('/:id', async (req, res) => {
-    try {
-        if (!idValido(req.params.id)) {
-            return res.status(400).json({
-                mensaje: 'ID inválido'
-            });
-        }
-
-        const resultado = await pool.query(
-            `UPDATE productos
-             SET activo = FALSE
-             WHERE id = $1 AND activo = TRUE
-             RETURNING id, nombre`,
-            [req.params.id]
-        );
-
-        if (resultado.rowCount === 0) {
-            return res.status(404).json({
-                mensaje: 'Producto no encontrado'
-            });
-        }
-
-        res.status(200).json({
-            mensaje: 'Producto desactivado correctamente',
-            producto: resultado.rows[0]
-        });
-
-    } catch (error) {
-        console.error(error.message);
-        res.status(500).json({
-            mensaje: 'Error al eliminar producto'
-        });
+    if (!idValido(req.params.id)) {
+        throw new AppError(400, 'ID inválido');
     }
+
+    const resultado = await pool.query(
+        `UPDATE productos
+         SET activo = FALSE
+         WHERE id = $1 AND activo = TRUE
+         RETURNING id, nombre`,
+        [req.params.id]
+    );
+
+    if (resultado.rowCount === 0) {
+        throw new AppError(404, 'Producto no encontrado');
+    }
+
+    res.status(200).json({
+        mensaje: 'Producto desactivado correctamente',
+        producto: resultado.rows[0]
+    });
 });
 
 module.exports = router;

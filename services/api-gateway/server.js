@@ -1,6 +1,7 @@
 const { createServer, ServerResponse } = require('node:http');
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
+const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 
 function allowFrontendOrigin(req, res) {
     const origin = req.headers.origin;
@@ -10,15 +11,9 @@ function allowFrontendOrigin(req, res) {
     res.setHeader('Vary', 'Origin');
 }
 
-function sendProxyError(req, res) {
-    if (res.writableEnded) return;
-    if (res.headersSent) {
-        res.destroy();
-        return;
-    }
-    allowFrontendOrigin(req, res);
-    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ mensaje: 'El backend no está disponible' }));
+function handleGatewayError(error, req, res, next) {
+    if (!res.headersSent && !res.destroyed) allowFrontendOrigin(req, res);
+    errorHandler(error, req, res, next);
 }
 
 async function checkDestination(url) {
@@ -37,10 +32,10 @@ async function checkDestination(url) {
 
 function limitConnectionTime(proxyRequest) {
     const socket = proxyRequest.socket;
-    if (!socket.connecting) return;
+    if (!socket?.connecting) return;
 
     const timer = setTimeout(() => {
-        proxyRequest.destroy(new Error('Tiempo agotado al conectar con el servicio'));
+        proxyRequest.destroy(new AppError(504));
     }, 4000);
 
     const clearConnectionTimer = () => {
@@ -52,16 +47,24 @@ function limitConnectionTime(proxyRequest) {
     proxyRequest.once('close', clearConnectionTimer);
 }
 
-function createProxy(target) {
+function createProxy(target, responseTimeout) {
     return createProxyMiddleware({
         target,
         // Cada conexión consulta el destino actual tras un reinicio de Compose.
         agent: false,
         upgradeTimeout: 4000,
         on: {
-            proxyReq: limitConnectionTime,
-            error(_error, req, res) {
-                if (res instanceof ServerResponse) sendProxyError(req, res);
+            proxyReq(proxyRequest, req) {
+                limitConnectionTime(proxyRequest);
+                // El polling de Socket.IO mantiene abierta la petición cuando no hay eventos.
+                if (!isSocketPath(req.path)) {
+                    proxyRequest.setTimeout(responseTimeout, () => proxyRequest.destroy(new AppError(504)));
+                }
+            },
+            error(error, req, res) {
+                if (!(res instanceof ServerResponse)) return;
+                const status = error.status === 504 || error.code === 'ETIMEDOUT' ? 504 : 502;
+                handleGatewayError(new AppError(status), req, res);
             }
         }
     });
@@ -75,15 +78,15 @@ function isSocketPath(path) {
     return path === '/socket.io/' || path === '/socket.io';
 }
 
-function createGateway({ authUrl, catalogUrl, salesUrl }) {
+function createGateway({ authUrl, catalogUrl, salesUrl, responseTimeout = 15000 }) {
     const app = express();
     const server = createServer(app);
     const authHealth = new URL('/health/ready', authUrl);
     const catalogHealth = new URL('/health/ready', catalogUrl);
     const salesHealth = new URL('/health/ready', salesUrl);
-    const authProxy = createProxy(authHealth.origin);
-    const catalogProxy = createProxy(catalogHealth.origin);
-    const salesProxy = createProxy(salesHealth.origin);
+    const authProxy = createProxy(authHealth.origin, responseTimeout);
+    const catalogProxy = createProxy(catalogHealth.origin, responseTimeout);
+    const salesProxy = createProxy(salesHealth.origin, responseTimeout);
 
     app.get('/', (req, res) => {
         allowFrontendOrigin(req, res);
@@ -110,10 +113,9 @@ function createGateway({ authUrl, catalogUrl, salesUrl }) {
             checkDestination(salesHealth)
         ]);
         const ready = auth === 'ready' && catalog === 'ready' && sales === 'ready';
-        res.status(ready ? 200 : 503).json({
-            status: ready ? 'ready' : 'unavailable',
-            services: { auth, catalog, sales }
-        });
+        const services = { auth, catalog, sales };
+        if (!ready) throw new AppError(503, 'Uno o más servicios no están disponibles', { services });
+        res.json({ status: 'ready', services });
     });
 
     // Elegir el destino sin desmontar prefijos ni consumir el cuerpo de la petición.
@@ -130,7 +132,8 @@ function createGateway({ authUrl, catalogUrl, salesUrl }) {
         }
         next();
     });
-    app.use((_error, req, res, _next) => sendProxyError(req, res));
+    app.use(notFound);
+    app.use(handleGatewayError);
 
     // Registrar el upgrade desde el arranque permite conexiones WebSocket directas.
     server.on('upgrade', (req, socket, head) => {

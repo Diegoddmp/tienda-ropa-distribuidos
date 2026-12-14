@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { publicErrorMessage } from '../services/apiError';
 
 export function ShoppingCart({
   cart,
@@ -38,7 +39,7 @@ export function ShoppingCart({
       await onConfirmOrder(orderPayload);
       setNombreCliente('');
     } catch (err) {
-      setErrorMsg(err.message || 'No se pudo procesar el pedido.');
+      setErrorMsg(publicErrorMessage(err, 'No se pudo procesar el pedido. Vuelve a intentarlo.'));
     } finally {
       setLoading(false);
     }

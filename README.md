@@ -104,10 +104,10 @@ Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://l
 
 ## Comprobaciones
 
-Las pruebas de abajo cubren los contratos REST, el manejo de fallos del proxy, el enrutamiento y la disponibilidad de Auth, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria.
+Las pruebas de abajo cubren los contratos REST, el formato de errores, la disponibilidad, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria. El [contrato de errores](docs/ERRORES_HTTP.md) incluye instrucciones para PowerShell y Postman.
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js scripts/test-api-gateway.cjs
+node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs
 ```
 
 Con los procesos arrancados, comprueba el Gateway y las rutas de lectura.
@@ -128,4 +128,4 @@ foreach ($ruta in $rutas) {
 }
 ```
 
-`/health` comprueba cada proceso. La disponibilidad de Auth, Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en los tres servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Si Auth se detiene, su ruta devuelve `502` y Catalog, Sales y Socket.IO siguen disponibles. Ante un fallo de conexión al reenviar una petición, el Gateway devuelve `502` sin reintentar la solicitud.
+`/health` comprueba cada proceso. La disponibilidad de Auth, Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en los tres servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.

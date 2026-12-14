@@ -2,6 +2,7 @@ const { createServer } = require('node:http');
 const { resolve } = require('node:path');
 const express = require('express');
 const cors = require('cors');
+const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 const { Server } = require('socket.io');
 const configurarPedidosSocket = require('./sockets/pedidosSocket');
 
@@ -28,12 +29,14 @@ function createSalesServer() {
             await pool.query({ text: 'SELECT NOW()', query_timeout: 1500 });
             res.json({ status: 'ready' });
         } catch {
-            res.status(503).json({ status: 'unavailable' });
+            throw new AppError(503, 'La base de datos no está disponible');
         }
     });
 
     app.use('/api/pedidos', pedidosRoutes);
     app.use('/api/inventario', inventarioRoutes);
+    app.use(notFound);
+    app.use(errorHandler);
 
     return { server, io };
 }

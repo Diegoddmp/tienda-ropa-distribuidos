@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { io } = require('../../client/node_modules/socket.io-client');
 const { createMemoryServer } = require('./support/memory-server.cjs');
+const { assertHttpError } = require('../../scripts/assert-http-error.cjs');
 
 test('inventario y pedidos: transacciones y eventos hacia dos clientes', { timeout: 15000 }, async (t) => {
   const server = await createMemoryServer(0, { useSales: true });
@@ -72,5 +73,23 @@ test('inventario y pedidos: transacciones y eventos hacia dos clientes', { timeo
       assert.equal((await (await request('/pedidos/1')).json()).pedido.estado, estado);
     }
     assert.equal((await request('/pedidos/1/estado', 'PATCH', { estado: 'inexistente' })).status, 400);
+  });
+
+  await t.test('Sales devuelve errores controlados y descarta la conexión si falla el rollback', async () => {
+    await assertHttpError(await request('/pedidos/999'), 404);
+    await assertHttpError(await request('/pedidos/9999999999999999999'), 400);
+    await assertHttpError(await request('/inventario/producto/invalido'), 400);
+    const body = { nombre_cliente: 'Prueba', items: [{ variante_id: 1, cantidad: 1000 }] };
+    const stockError = await assertHttpError(await request('/pedidos', 'POST', body), 409);
+    assert.equal(stockError.detail, 'La cantidad solicitada supera el stock disponible.');
+    assert.equal(server.state.releases.at(-1), undefined);
+
+    server.state.failCommit = true;
+    server.state.failRollback = true;
+    const response = await assertHttpError(await request('/inventario/variante/1', 'PATCH', { stock: 2 }), 500);
+    assert.doesNotMatch(JSON.stringify(response), /simulado|ROLLBACK|COMMIT/);
+    assert.equal(server.state.log.at(-1), 'ROLLBACK');
+    assert.match(server.state.releases.at(-1).message, /ROLLBACK/);
+    assert.equal(emissions.at(-1).event, 'order:status');
   });
 });

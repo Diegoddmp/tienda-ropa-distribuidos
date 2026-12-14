@@ -2,6 +2,7 @@ const { createServer } = require('node:http');
 const { resolve } = require('node:path');
 const express = require('express');
 const cors = require('cors');
+const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 
 function createCatalogServer() {
     const { pool } = require('./config/db');
@@ -20,12 +21,14 @@ function createCatalogServer() {
             await pool.query({ text: 'SELECT NOW()', query_timeout: 1500 });
             res.json({ status: 'ready' });
         } catch {
-            res.status(503).json({ status: 'unavailable' });
+            throw new AppError(503, 'La base de datos no está disponible');
         }
     });
 
     app.use('/api/productos', productosRoutes);
     app.use('/api/categorias', categoriasRoutes);
+    app.use(notFound);
+    app.use(errorHandler);
 
     return createServer(app);
 }
@@ -36,3 +39,5 @@ if (require.main === module) {
     const host = process.env.CATALOG_HOST || '127.0.0.1';
     createCatalogServer().listen(port, host);
 }
+
+module.exports = { createCatalogServer };

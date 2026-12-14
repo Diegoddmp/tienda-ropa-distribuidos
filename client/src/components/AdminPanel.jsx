@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import socket from "../services/socket";
+import { readApiError, publicErrorMessage } from "../services/apiError";
 import "./AdminPanel.css";
 
 function AdminPanel() {
@@ -107,13 +108,15 @@ function AdminPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ stock, motivo: "Ajuste manual desde el panel de administración" }),
       });
-      const datos = await respuesta.json();
-      if (!respuesta.ok) throw new Error(datos.mensaje || "No se pudo ajustar el inventario.");
+      if (!respuesta.ok) throw await readApiError(respuesta, "No se pudo ajustar el inventario.");
       setStockDrafts((prev) => { const next = { ...prev }; delete next[varianteId]; return next; });
       setStockFeedback((prev) => ({ ...prev, [varianteId]: { error: false, mensaje: "Stock actualizado correctamente." } }));
       await obtenerInventario();
     } catch (error) {
-      setStockFeedback((prev) => ({ ...prev, [varianteId]: { error: true, mensaje: error.message } }));
+      setStockFeedback((prev) => ({
+        ...prev,
+        [varianteId]: { error: true, mensaje: publicErrorMessage(error, "No se pudo ajustar el inventario.") },
+      }));
     } finally {
       setSavingStock((prev) => ({ ...prev, [varianteId]: false }));
     }
@@ -137,14 +140,14 @@ function AdminPanel() {
       );
 
       if (!respuesta.ok) {
-        throw new Error("No se pudo actualizar el estado");
+        throw await readApiError(respuesta, "No se pudo actualizar el estado del pedido.");
       }
 
       await obtenerPedidos();
 
     } catch (error) {
       console.error("Error al cambiar estado:", error);
-      setErrorEstado("No se pudo actualizar el estado del pedido. Vuelve a intentarlo.");
+      setErrorEstado(publicErrorMessage(error, "No se pudo actualizar el estado del pedido. Vuelve a intentarlo."));
     }
   };
 

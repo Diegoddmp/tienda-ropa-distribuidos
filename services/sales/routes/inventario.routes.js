@@ -2,87 +2,75 @@
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
+const { AppError } = require('../lib/http-errors');
+const { rollback } = require('../lib/rollback');
+const { idEnteroValido } = require('../lib/validation');
 
 // ============================================
 // **** NUEVO: GET - CONSULTAR TODO EL INVENTARIO
 // ============================================
 router.get('/', async (req, res) => {
-    try {
 
-        const resultado = await pool.query(`
-            SELECT
-                v.id AS variante_id,
-                p.nombre AS producto,
-                v.talla,
-                v.color,
-                v.stock
-            FROM variantes_producto v
-            INNER JOIN productos p
-                ON v.producto_id = p.id
-            WHERE p.activo = TRUE
-            ORDER BY p.nombre, v.talla, v.color
-        `);
+    const resultado = await pool.query(`
+        SELECT
+            v.id AS variante_id,
+            p.nombre AS producto,
+            v.talla,
+            v.color,
+            v.stock
+        FROM variantes_producto v
+        INNER JOIN productos p
+            ON v.producto_id = p.id
+        WHERE p.activo = TRUE
+        ORDER BY p.nombre, v.talla, v.color
+    `);
 
-        res.status(200).json(resultado.rows);
-
-    } catch (error) {
-
-        console.error(error.message);
-
-        res.status(500).json({
-            mensaje: 'Error al consultar el inventario'
-        });
-
-    }
+    res.status(200).json(resultado.rows);
 });
 
 // GET: Consultar inventario de un producto
 router.get('/producto/:id', async (req, res) => {
-    try {
-        const { id } = req.params;
+    const { id } = req.params;
+    if (!idEnteroValido(id)) throw new AppError(400, 'ID de producto inválido');
 
-        const resultado = await pool.query(`
-            SELECT
-                v.id AS variante_id,
-                p.nombre AS producto,
-                v.talla,
-                v.color,
-                v.stock
-            FROM variantes_producto v
-            INNER JOIN productos p
-                ON v.producto_id = p.id
-            WHERE p.id = $1
-            ORDER BY v.id
-        `, [id]);
+    const resultado = await pool.query(`
+        SELECT
+            v.id AS variante_id,
+            p.nombre AS producto,
+            v.talla,
+            v.color,
+            v.stock
+        FROM variantes_producto v
+        INNER JOIN productos p
+            ON v.producto_id = p.id
+        WHERE p.id = $1
+        ORDER BY v.id
+    `, [id]);
 
-        res.status(200).json(resultado.rows);
-
-    } catch (error) {
-        console.error(error.message);
-        res.status(500).json({
-            mensaje: 'Error al consultar inventario'
-        });
-    }
+    res.status(200).json(resultado.rows);
 });
 
 // PATCH: Actualizar stock de una variante
 router.patch('/variante/:id', async (req, res) => {
     const { id } = req.params;
-    const { stock, motivo } = req.body;
+    const { stock, motivo } = req.body ?? {};
 
-    if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) {
-        return res.status(400).json({
-            mensaje: 'ID de variante inválido'
-        });
+    if (!idEnteroValido(id)) {
+        throw new AppError(400, 'ID de variante inválido');
     }
 
     if (!Number.isInteger(stock) || stock < 0) {
-        return res.status(400).json({
-            mensaje: 'El stock debe ser un entero mayor o igual a cero'
-        });
+        throw new AppError(400, 'El stock debe ser un entero mayor o igual a cero');
+    }
+
+    if (stock > 2147483647) throw new AppError(400, 'El stock está fuera del rango permitido');
+    if (motivo != null && typeof motivo !== 'string') {
+        throw new AppError(400, 'El motivo debe ser texto');
     }
 
     let cliente;
+    let confirmado = false;
+    let errorConexion;
 
     try {
         cliente = await pool.connect();
@@ -98,10 +86,7 @@ router.patch('/variante/:id', async (req, res) => {
         );
 
         if (actual.rowCount === 0) {
-            await cliente.query('ROLLBACK');
-            return res.status(404).json({
-                mensaje: 'Variante no encontrada'
-            });
+            throw new AppError(404, 'Variante no encontrada');
         }
 
         const stockAnterior = actual.rows[0].stock;
@@ -133,6 +118,7 @@ router.patch('/variante/:id', async (req, res) => {
         }
 
         await cliente.query('COMMIT');
+        confirmado = true;
         const io = req.app.get('io');
         if (io) io.emit('inventory:update');
 
@@ -142,17 +128,10 @@ router.patch('/variante/:id', async (req, res) => {
         });
 
     } catch (error) {
-        if (cliente) {
-            await cliente.query('ROLLBACK');
-        }
-
-        console.error(error.message);
-        res.status(500).json({
-            mensaje: 'Error al actualizar inventario'
-        });
-
+        if (cliente && !confirmado) errorConexion = await rollback(cliente);
+        throw error;
     } finally {
-        if (cliente) cliente.release();
+        if (cliente) cliente.release(errorConexion);
     }
 });
 

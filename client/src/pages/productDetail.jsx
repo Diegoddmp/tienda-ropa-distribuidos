@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import ProductImage from "../components/ProductImage";
 import { useParams, Link, useOutletContext } from "react-router-dom";
 import socket from "../services/socket";
+import { readApiError, publicErrorMessage } from "../services/apiError";
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -20,7 +21,7 @@ const ProductDetail = () => {
       ]);
 
       if (!prodRes.ok) {
-        throw new Error("Producto no encontrado");
+        throw await readApiError(prodRes, "No se pudo consultar el producto.");
       }
 
       const prodData = await prodRes.json();
@@ -37,7 +38,7 @@ const ProductDetail = () => {
         return invData.find((v) => v.stock > 0) || invData[0] || null;
       });
     } catch (err) {
-      setError(err.message);
+      setError(publicErrorMessage(err, "No se pudo consultar el producto."));
     } finally {
       setLoading(false);
     }
@@ -70,7 +71,7 @@ const ProductDetail = () => {
       <div className="fashion-status" role="alert">
         <span className="fashion-eyebrow">La colección</span>
         <h1>No encontramos esta prenda.</h1>
-        <p>Explora el catálogo para descubrir las prendas disponibles.</p>
+        <p>{error || 'Explora el catálogo para descubrir las prendas disponibles.'}</p>
         <Link to="/" className="fashion-btn-outline">← Volver al catálogo</Link>
       </div>
     );

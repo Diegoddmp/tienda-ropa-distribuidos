@@ -4,12 +4,9 @@ const router = express.Router();
 
 const { pool } = require('../config/db');
 
-// Función para devolver errores controlados
-function errorHttp(estado, mensaje) {
-    const error = new Error(mensaje);
-    error.estado = estado;
-    return error;
-}
+const { AppError } = require('../lib/http-errors');
+const { rollback } = require('../lib/rollback');
+const { idPedidoValido } = require('../lib/validation');
 
 // Convertir un precio NUMERIC de PostgreSQL a centavos
 function convertirCentavos(precio) {
@@ -24,80 +21,58 @@ function convertirCentavos(precio) {
 // GET: LISTAR TODOS LOS PEDIDOS
 // ============================================
 router.get('/', async (req, res) => {
-    try {
-        const resultado = await pool.query(`
-            SELECT
-                id,
-                nombre_cliente,
-                total,
-                estado,
-                fecha_pedido
-            FROM pedidos
-            ORDER BY id DESC
-        `);
+    const resultado = await pool.query(`
+        SELECT
+            id,
+            nombre_cliente,
+            total,
+            estado,
+            fecha_pedido
+        FROM pedidos
+        ORDER BY id DESC
+    `);
 
-        res.status(200).json(resultado.rows);
-
-    } catch (error) {
-        console.error(error.message);
-
-        res.status(500).json({
-            mensaje: 'Error al listar pedidos'
-        });
-    }
+    res.status(200).json(resultado.rows);
 });
 
 // ============================================
 // GET: CONSULTAR PEDIDO POR ID
 // ============================================
 router.get('/:id', async (req, res) => {
-    try {
-        const { id } = req.params;
+    const { id } = req.params;
 
-        if (!/^[1-9]\d*$/.test(id)) {
-            return res.status(400).json({
-                mensaje: 'ID inválido'
-            });
-        }
-
-        const pedido = await pool.query(
-            'SELECT * FROM pedidos WHERE id = $1',
-            [id]
-        );
-
-        if (pedido.rowCount === 0) {
-            return res.status(404).json({
-                mensaje: 'Pedido no encontrado'
-            });
-        }
-
-        const detalles = await pool.query(
-            `SELECT
-                id,
-                variante_id,
-                nombre_producto,
-                talla,
-                color,
-                cantidad,
-                precio_unitario
-             FROM detalle_pedido
-             WHERE pedido_id = $1
-             ORDER BY id`,
-            [id]
-        );
-
-        res.status(200).json({
-            pedido: pedido.rows[0],
-            detalles: detalles.rows
-        });
-
-    } catch (error) {
-        console.error(error.message);
-
-        res.status(500).json({
-            mensaje: 'Error al consultar pedido'
-        });
+    if (!idPedidoValido(id)) {
+        throw new AppError(400, 'ID inválido');
     }
+
+    const pedido = await pool.query(
+        'SELECT * FROM pedidos WHERE id = $1',
+        [id]
+    );
+
+    if (pedido.rowCount === 0) {
+        throw new AppError(404, 'Pedido no encontrado');
+    }
+
+    const detalles = await pool.query(
+        `SELECT
+            id,
+            variante_id,
+            nombre_producto,
+            talla,
+            color,
+            cantidad,
+            precio_unitario
+         FROM detalle_pedido
+         WHERE pedido_id = $1
+         ORDER BY id`,
+        [id]
+    );
+
+    res.status(200).json({
+        pedido: pedido.rows[0],
+        detalles: detalles.rows
+    });
 });
 
 // ============================================
@@ -105,24 +80,20 @@ router.get('/:id', async (req, res) => {
 // ============================================
 router.post('/', async (req, res) => {
 
-    const { nombre_cliente, items } = req.body;
+    const { nombre_cliente, items } = req.body ?? {};
 
     // Validar nombre del cliente
     if (typeof nombre_cliente !== 'string' ||
         !nombre_cliente.trim() ||
-        nombre_cliente.trim().length > 100) {
-        return res.status(400).json({
-            mensaje: 'Nombre del cliente inválido'
-        });
+        [...nombre_cliente.trim()].length > 100) {
+        throw new AppError(400, 'Nombre del cliente inválido');
     }
 
     // Validar lista de productos
     if (!Array.isArray(items) ||
         items.length === 0 ||
         items.length > 25) {
-        return res.status(400).json({
-            mensaje: 'Debe incluir entre 1 y 25 productos'
-        });
+        throw new AppError(400, 'Debe incluir entre 1 y 25 productos');
     }
 
     // Validar variantes y cantidades
@@ -132,26 +103,24 @@ router.post('/', async (req, res) => {
 
         if (!item ||
             !Number.isInteger(item.variante_id) ||
-            item.variante_id <= 0 ||
+            item.variante_id <= 0 || item.variante_id > 2147483647 ||
             !Number.isInteger(item.cantidad) ||
             item.cantidad <= 0 ||
             item.cantidad > 1000) {
 
-            return res.status(400).json({
-                mensaje: 'Datos de productos inválidos'
-            });
+            throw new AppError(400, 'Datos de productos inválidos');
         }
 
         if (ids.has(item.variante_id)) {
-            return res.status(400).json({
-                mensaje: 'No repitas una variante en el pedido'
-            });
+            throw new AppError(400, 'No repitas una variante en el pedido');
         }
 
         ids.add(item.variante_id);
     }
 
     let cliente;
+    let confirmado = false;
+    let errorConexion;
 
     try {
 
@@ -181,7 +150,7 @@ router.post('/', async (req, res) => {
         );
 
         if (variantes.rowCount !== items.length) {
-            throw errorHttp(
+            throw new AppError(
                 404,
                 'Uno o más productos no existen'
             );
@@ -199,9 +168,10 @@ router.post('/', async (req, res) => {
             const variante = datos.get(item.variante_id);
 
             if (variante.stock < item.cantidad) {
-                throw errorHttp(
+                throw new AppError(
                     409,
-                    `Stock insuficiente para ${variante.nombre}, talla ${variante.talla}`
+                    `Stock insuficiente para ${variante.nombre}, talla ${variante.talla}`,
+                    { detail: 'La cantidad solicitada supera el stock disponible.', action: 'Actualice la cantidad e intente nuevamente.' }
                 );
             }
 
@@ -212,7 +182,7 @@ router.post('/', async (req, res) => {
 
         // Verificar capacidad del NUMERIC(10,2)
         if (totalCentavos > 9999999999) {
-            throw errorHttp(
+            throw new AppError(
                 400,
                 'El total del pedido es demasiado grande'
             );
@@ -289,6 +259,7 @@ router.post('/', async (req, res) => {
 
         // Guardar todos los cambios
         await cliente.query('COMMIT');
+        confirmado = true;
 
         // **** NUEVO: notificar la compra en tiempo real
         const io = req.app.get('io');
@@ -310,27 +281,10 @@ router.post('/', async (req, res) => {
         });
 
     } catch (error) {
-
-        // Deshacer cambios si algo falla
-        if (cliente) {
-            await cliente.query('ROLLBACK')
-                .catch(console.error);
-        }
-
-        console.error(error.message);
-
-        res.status(error.estado || 500).json({
-            mensaje: error.estado
-                ? error.message
-                : 'Error al registrar pedido'
-        });
-
+        if (cliente && !confirmado) errorConexion = await rollback(cliente);
+        throw error;
     } finally {
-
-        // Liberar la conexión
-        if (cliente) {
-            cliente.release();
-        }
+        if (cliente) cliente.release(errorConexion);
     }
 });
 
@@ -343,13 +297,11 @@ module.exports = router;
 router.patch('/:id/estado', async (req, res) => {
 
     const { id } = req.params;
-    const { estado } = req.body;
+    const { estado } = req.body ?? {};
 
     // **** NUEVO: validar ID
-    if (!/^[1-9]\d*$/.test(id)) {
-        return res.status(400).json({
-            mensaje: 'ID de pedido inválido'
-        });
+    if (!idPedidoValido(id)) {
+        throw new AppError(400, 'ID de pedido inválido');
     }
 
     // **** NUEVO: validar estados permitidos
@@ -362,48 +314,33 @@ router.patch('/:id/estado', async (req, res) => {
     ];
 
     if (!estadosPermitidos.includes(estado)) {
-        return res.status(400).json({
-            mensaje: 'Estado no permitido'
-        });
+        throw new AppError(400, 'Estado no permitido');
     }
 
-    try {
+    // **** NUEVO: actualizar en PostgreSQL
+    const resultado = await pool.query(
+        `UPDATE pedidos
+         SET estado = $1
+         WHERE id = $2
+         RETURNING *`,
+        [estado, id]
+    );
 
-        // **** NUEVO: actualizar en PostgreSQL
-        const resultado = await pool.query(
-            `UPDATE pedidos
-             SET estado = $1
-             WHERE id = $2
-             RETURNING *`,
-            [estado, id]
-        );
-
-        if (resultado.rowCount === 0) {
-            return res.status(404).json({
-                mensaje: 'Pedido no encontrado'
-            });
-        }
-
-        const pedidoActualizado = resultado.rows[0];
-
-        // **** NUEVO: notificar mediante Socket.IO
-        const io = req.app.get('io');
-
-        if (io) {
-            io.emit('order:status', pedidoActualizado);
-        }
-
-        res.status(200).json({
-            mensaje: 'Estado actualizado correctamente',
-            pedido: pedidoActualizado
-        });
-
-    } catch (error) {
-
-        console.error(error.message);
-
-        res.status(500).json({
-            mensaje: 'Error al actualizar el estado'
-        });
+    if (resultado.rowCount === 0) {
+        throw new AppError(404, 'Pedido no encontrado');
     }
+
+    const pedidoActualizado = resultado.rows[0];
+
+    // **** NUEVO: notificar mediante Socket.IO
+    const io = req.app.get('io');
+
+    if (io) {
+        io.emit('order:status', pedidoActualizado);
+    }
+
+    res.status(200).json({
+        mensaje: 'Estado actualizado correctamente',
+        pedido: pedidoActualizado
+    });
 });

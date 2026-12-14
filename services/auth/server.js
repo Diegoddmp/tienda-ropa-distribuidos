@@ -2,6 +2,7 @@ const { createServer } = require('node:http');
 const { resolve } = require('node:path');
 const express = require('express');
 const cors = require('cors');
+const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 const { authRoutes, health } = require('./routes/auth.routes');
 
 function createAuthServer(pool = require('./config/db').pool) {
@@ -15,11 +16,13 @@ function createAuthServer(pool = require('./config/db').pool) {
             await pool.query({ text: 'SELECT NOW()', query_timeout: 1500 });
             res.json({ status: 'ready' });
         } catch {
-            res.status(503).json({ status: 'unavailable' });
+            throw new AppError(503, 'La base de datos no está disponible');
         }
     });
 
     app.use('/api/auth', authRoutes);
+    app.use(notFound);
+    app.use(errorHandler);
 
     return createServer(app);
 }

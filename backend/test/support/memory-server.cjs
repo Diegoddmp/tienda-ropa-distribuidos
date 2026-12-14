@@ -1,7 +1,7 @@
 // NUEVO: servidor de integración aislado. Ejecuta las rutas reales con un pool en memoria.
 // No conecta a PostgreSQL ni modifica datos del proyecto.
 async function createMemoryServer(port = 0, { useSales = false } = {}) {
-  const state = { stock: 8, orders: [], details: [], movements: [], log: [], failCommit: false };
+  const state = { stock: 8, orders: [], details: [], movements: [], log: [], releases: [], failCommit: false, failRollback: false };
   const variant = () => ({ id: 1, variante_id: 1, producto_id: 1, nombre: 'Prenda de integración', producto: 'Prenda de integración', talla: 'M', color: 'Negro', precio: '15.00', stock: state.stock });
   const product = () => ({ id: 1, nombre: variant().nombre, descripcion: 'Producto exclusivo del servidor de pruebas en memoria.', precio: '15.00', categoria: 'Camisetas', imagen_url: null, variantes: [{ id: 1, talla: 'M', color: 'Negro', stock: state.stock }] });
   const rows = (items) => ({ rows: items, rowCount: items.length });
@@ -43,10 +43,15 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
         async query(sql, params) {
           if (sql === 'BEGIN') { snapshot = structuredClone({ stock: state.stock, orders: state.orders, details: state.details, movements: state.movements }); state.log.push('BEGIN'); return rows([]); }
           if (sql === 'COMMIT') { if (state.failCommit) throw new Error('Fallo de COMMIT simulado'); state.log.push('COMMIT'); return rows([]); }
-          if (sql === 'ROLLBACK') { if (snapshot) Object.assign(state, snapshot); state.log.push('ROLLBACK'); return rows([]); }
+          if (sql === 'ROLLBACK') {
+            state.log.push('ROLLBACK');
+            if (state.failRollback) throw new Error('Fallo de ROLLBACK simulado');
+            if (snapshot) Object.assign(state, snapshot);
+            return rows([]);
+          }
           return query(sql, params);
         },
-        release() {},
+        release(error) { state.releases.push(error); },
       };
     },
   };
