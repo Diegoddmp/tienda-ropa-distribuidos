@@ -18,21 +18,14 @@ function close(server) {
 
 test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida', { timeout: 10000 }, async () => {
     let purchaseAttempts = 0;
-    let backendAvailable = true;
     const backend = createServer(async (req, res) => {
         if (req.url === '/') {
-            res.writeHead(backendAvailable ? 200 : 503).end();
+            res.writeHead(200).end();
             return;
         }
 
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
-        if (req.url === '/api/pedidos' && req.method === 'POST') {
-            purchaseAttempts++;
-            req.socket.destroy();
-            return;
-        }
-
         res.writeHead(409, { 'Content-Type': 'application/json', 'X-Test-Upstream': 'original' });
         res.end(JSON.stringify({
             method: req.method,
@@ -41,7 +34,16 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
             body: Buffer.concat(chunks).toString()
         }));
     });
-    const gateway = createGateway(await listen(backend));
+    const sales = createServer(async (req, res) => {
+        if (req.url === '/api/pedidos' && req.method === 'POST') {
+            for await (const _chunk of req) { /* Simula el fallo después de recibir la compra. */ }
+            purchaseAttempts++;
+            req.socket.destroy();
+            return;
+        }
+        res.writeHead(200, { 'X-Test-Upstream': 'sales' }).end();
+    });
+    const gateway = createGateway({ backendUrl: await listen(backend), salesUrl: await listen(sales) });
     try {
         const url = await listen(gateway);
 
@@ -50,7 +52,10 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         assert.deepEqual(await health.json(), { status: 'ok' });
         const ready = await fetch(url + '/health/ready');
         assert.equal(ready.status, 200);
-        assert.deepEqual(await ready.json(), { status: 'ready' });
+        assert.deepEqual(await ready.json(), {
+            status: 'ready',
+            services: { monolith: 'ready', sales: 'ready' }
+        });
 
         const route = '/api/productos/15?campo=talla%20M&campo=color';
         for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
@@ -75,20 +80,37 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         assert.equal(typeof (await purchase.json()).mensaje, 'string');
         assert.equal(purchaseAttempts, 1);
 
-        backendAvailable = false;
+        for (const path of ['/api/pedidos/1', '/api/inventario', '/socket.io/?EIO=4&transport=polling']) {
+            const response = await fetch(url + path);
+            assert.equal(response.headers.get('x-test-upstream'), 'sales');
+        }
+        assert.equal((await fetch(url + '/api/pedidos-extra')).status, 404);
+
+        await close(sales);
         const unavailable = await fetch(url + '/health/ready');
         assert.equal(unavailable.status, 503);
-        assert.deepEqual(await unavailable.json(), { status: 'unavailable' });
+        assert.deepEqual(await unavailable.json(), {
+            status: 'unavailable',
+            services: { monolith: 'ready', sales: 'unavailable' }
+        });
         assert.equal((await fetch(url + '/health')).status, 200);
+        assert.equal((await fetch(url + '/api/productos')).headers.get('x-test-upstream'), 'original');
+        const salesUnavailable = await fetch(url + '/api/pedidos', {
+            headers: { Origin: 'http://localhost:5173' }
+        });
+        assert.equal(salesUnavailable.status, 502);
+        assert.equal(salesUnavailable.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+        assert.equal(typeof (await salesUnavailable.json()).mensaje, 'string');
     } finally {
         await close(gateway);
+        if (sales.listening) await close(sales);
         await close(backend);
     }
 });
 
 test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en memoria', { timeout: 15000 }, async t => {
-    const backend = await createMemoryServer();
-    const gateway = createGateway(backend.url);
+    const sales = await createMemoryServer(0, { useSales: true });
+    const gateway = createGateway({ backendUrl: 'http://127.0.0.1:1', salesUrl: sales.url });
     const clients = [];
     const waitForEvent = (emitter, event) => once(emitter, event, { signal: t.signal });
     try {
@@ -133,15 +155,22 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
         const { pedido, detalles } = await purchase.json();
         for (const [event] of await Promise.all(orderEvents)) assert.deepEqual(event, { pedido, detalles });
         await Promise.all(stockEvents);
-        assert.equal(backend.state.stock, 3);
+        assert.equal(sales.state.stock, 3);
 
         const stateEvents = clients.map(socket => waitForEvent(socket, 'order:status'));
         const updated = await request('/pedidos/' + pedido.id + '/estado', 'PATCH', { estado: 'enviado' });
         assert.equal(updated.status, 200);
         for (const [event] of await Promise.all(stateEvents)) assert.equal(event.estado, 'enviado');
+
+        const readiness = await fetch(url + '/health/ready');
+        assert.equal(readiness.status, 503);
+        assert.deepEqual(await readiness.json(), {
+            status: 'unavailable',
+            services: { monolith: 'unavailable', sales: 'ready' }
+        });
     } finally {
         clients.forEach(socket => socket.disconnect());
-        await backend.close();
+        await sales.close();
         await close(gateway);
     }
 });

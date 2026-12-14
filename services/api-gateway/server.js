@@ -2,57 +2,94 @@ const { createServer, ServerResponse } = require('node:http');
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 
-function sendProxyError(res) {
+function sendProxyError(req, res) {
     if (res.writableEnded) return;
     if (res.headersSent) {
         res.destroy();
         return;
     }
-    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+    const origin = req.headers.origin;
+    if (origin === 'http://localhost:5173' || origin === 'http://localhost:5174') {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Origin' });
     res.end(JSON.stringify({ mensaje: 'El backend no está disponible' }));
 }
 
-function createGateway(backendUrl) {
+async function checkDestination(url) {
+    try {
+        const response = await fetch(url, {
+            redirect: 'manual',
+            signal: AbortSignal.timeout(2500)
+        });
+        await response.body?.cancel();
+        return response.ok ? 'ready' : 'unavailable';
+    } catch {
+        return 'unavailable';
+    }
+}
+
+function createProxy(target) {
+    return createProxyMiddleware({
+        target,
+        on: {
+            error(_error, req, res) {
+                if (res instanceof ServerResponse) sendProxyError(req, res);
+            }
+        }
+    });
+}
+
+function matchesRoute(path, prefix) {
+    return path === prefix || path.startsWith(prefix + '/');
+}
+
+function isSocketPath(path) {
+    return path === '/socket.io/' || path === '/socket.io';
+}
+
+function createGateway({ backendUrl, salesUrl }) {
     const app = express();
     const server = createServer(app);
     const backendRoot = new URL('/', backendUrl);
+    const salesHealth = new URL('/health/ready', salesUrl);
+    const catalogProxy = createProxy(backendRoot.origin);
+    const salesProxy = createProxy(salesHealth.origin);
 
     app.get('/health', (_req, res) => {
         res.json({ status: 'ok' });
     });
 
     app.get('/health/ready', async (_req, res) => {
-        try {
-            const response = await fetch(backendRoot, {
-                redirect: 'manual',
-                signal: AbortSignal.timeout(2000)
-            });
-            await response.body?.cancel();
-            if (response.ok) return res.json({ status: 'ready' });
-        } catch {
-            // Un fallo de conexión o un timeout deja el Gateway sin upstream.
-        }
-        res.status(503).json({ status: 'unavailable' });
+        const [monolith, sales] = await Promise.all([
+            checkDestination(backendRoot),
+            checkDestination(salesHealth)
+        ]);
+        const ready = monolith === 'ready' && sales === 'ready';
+        res.status(ready ? 200 : 503).json({
+            status: ready ? 'ready' : 'unavailable',
+            services: { monolith, sales }
+        });
     });
 
-    const proxy = createProxyMiddleware({
-        target: backendRoot.origin,
-        on: {
-            error(_error, _req, res) {
-                if (res instanceof ServerResponse) sendProxyError(res);
-            }
+    // Elegir el destino sin desmontar prefijos ni consumir el cuerpo de la petición.
+    app.use((req, res, next) => {
+        const path = req.path.toLowerCase();
+        if (isSocketPath(req.path) || matchesRoute(path, '/api/pedidos') || matchesRoute(path, '/api/inventario')) {
+            return salesProxy(req, res, next);
         }
+        if (path === '/' || matchesRoute(path, '/api/productos') || matchesRoute(path, '/api/categorias')) {
+            return catalogProxy(req, res, next);
+        }
+        next();
     });
-
-    // El proxy recibe la URL completa y el cuerpo original, incluido el polling de Socket.IO.
-    app.use(proxy);
-    app.use((_error, _req, res, _next) => sendProxyError(res));
+    app.use((_error, req, res, _next) => sendProxyError(req, res));
 
     // Registrar el upgrade desde el arranque permite conexiones WebSocket directas.
     server.on('upgrade', (req, socket, head) => {
         const [path] = req.url.split('?');
-        if (path === '/socket.io/' || path === '/socket.io') {
-            proxy.upgrade(req, socket, head);
+        if (isSocketPath(path)) {
+            salesProxy.upgrade(req, socket, head);
             return;
         }
         socket.destroy();
@@ -63,8 +100,9 @@ function createGateway(backendUrl) {
 
 if (require.main === module) {
     const port = Number(process.env.GATEWAY_PORT || 3000);
-    const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:3003';
-    createGateway(backendUrl).listen(port, '127.0.0.1');
+    const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:3004';
+    const salesUrl = process.env.SALES_URL || 'http://127.0.0.1:3003';
+    createGateway({ backendUrl, salesUrl }).listen(port, '127.0.0.1');
 }
 
 module.exports = { createGateway };

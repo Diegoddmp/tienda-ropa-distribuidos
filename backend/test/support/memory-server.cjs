@@ -5,15 +5,16 @@ const express = require('express');
 const cors = require('cors');
 const { Server } = require('socket.io');
 
-async function createMemoryServer(port = 0) {
+async function createMemoryServer(port = 0, { useSales = false } = {}) {
   const state = { stock: 8, orders: [], details: [], movements: [], log: [], failCommit: false };
   const variant = () => ({ id: 1, variante_id: 1, producto_id: 1, nombre: 'Prenda de integración', producto: 'Prenda de integración', talla: 'M', color: 'Negro', precio: '15.00', stock: state.stock });
   const product = () => ({ id: 1, nombre: variant().nombre, descripcion: 'Producto exclusivo del servidor de pruebas en memoria.', precio: '15.00', categoria: 'Camisetas', imagen_url: null, variantes: [{ id: 1, talla: 'M', color: 'Negro', stock: state.stock }] });
   const rows = (items) => ({ rows: items, rowCount: items.length });
 
   async function query(sql, params = []) {
-    const text = sql.replace(/\s+/g, ' ').trim();
+    const text = (typeof sql === 'string' ? sql : sql.text).replace(/\s+/g, ' ').trim();
     state.log.push(text.split(' ').slice(0, 3).join(' '));
+    if (text === 'SELECT NOW()') return rows([{ now: new Date() }]);
     if (text.includes('FROM variantes_producto') && text.includes('ANY(')) return rows(params[0].includes(1) ? [variant()] : []);
     if (text.includes('FROM variantes_producto') && text.startsWith('SELECT')) {
       if (text.includes('WHERE id = $1') && Number(params[0]) !== 1) return rows([]);
@@ -56,25 +57,37 @@ async function createMemoryServer(port = 0) {
   };
 
   // Inyecta la dependencia antes de cargar las rutas; no requiere cambios en su código.
-  const dbPath = require.resolve('../../config/db');
-  const previousDb = require.cache[dbPath];
+  const root = useSales ? '../../../services/sales' : '../..';
+  const dbPath = require.resolve(root + '/config/db');
+  const inventoryPath = require.resolve(root + '/routes/inventario.routes');
+  const ordersPath = require.resolve(root + '/routes/pedidos.routes');
+  const modules = [dbPath, inventoryPath, ordersPath];
+  const previousModules = modules.map(path => require.cache[path]);
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { pool } };
-  const inventoryPath = require.resolve('../../routes/inventario.routes');
-  const ordersPath = require.resolve('../../routes/pedidos.routes');
   delete require.cache[inventoryPath]; delete require.cache[ordersPath];
-  const inventoryRouter = require(inventoryPath);
-  const ordersRouter = require(ordersPath);
-  if (previousDb) require.cache[dbPath] = previousDb; else delete require.cache[dbPath];
 
-  const app = express();
-  app.use(cors()); app.use(express.json());
-  const server = http.createServer(app);
-  const io = new Server(server, { cors: { origin: '*' } });
-  app.set('io', io);
-  app.use('/api/inventario', inventoryRouter);
-  app.use('/api/pedidos', ordersRouter);
-  app.get('/api/productos', (_req, res) => res.json([product()]));
-  app.get('/api/productos/:id', (req, res) => Number(req.params.id) === 1 ? res.json(product()) : res.sendStatus(404));
+  let server;
+  let io;
+  try {
+    if (useSales) {
+      ({ server, io } = require(root + '/server').createSalesServer());
+    } else {
+      const app = express();
+      app.use(cors()); app.use(express.json());
+      server = http.createServer(app);
+      io = new Server(server, { cors: { origin: '*' } });
+      app.set('io', io);
+      app.use('/api/inventario', require(inventoryPath));
+      app.use('/api/pedidos', require(ordersPath));
+      app.get('/api/productos', (_req, res) => res.json([product()]));
+      app.get('/api/productos/:id', (req, res) => Number(req.params.id) === 1 ? res.json(product()) : res.sendStatus(404));
+    }
+  } finally {
+    modules.forEach((path, index) => {
+      if (previousModules[index]) require.cache[path] = previousModules[index];
+      else delete require.cache[path];
+    });
+  }
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
   return { state, io, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => io.close(resolve)) };
 }
