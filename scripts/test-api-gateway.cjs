@@ -6,6 +6,7 @@ const { createGateway } = require('../services/api-gateway/server');
 const { createAuthServer } = require('../services/auth/server');
 const { assertHttpError } = require('./assert-http-error.cjs');
 const { createMemoryServer } = require('../backend/test/support/memory-server.cjs');
+const { tokens, authHeader } = require('./test-tokens.cjs');
 const { io } = require('../client/node_modules/socket.io-client');
 
 async function listen(server) {
@@ -145,7 +146,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
     try {
         const url = await listen(gateway);
         for (const transport of ['websocket', 'polling']) {
-            const socket = io(url, { autoConnect: false, transports: [transport], reconnectionDelay: 50 });
+            const socket = io(url, { autoConnect: false, transports: [transport], reconnectionDelay: 50, auth: { token: tokens.admin } });
             clients.push(socket);
             const connected = waitForEvent(socket, 'connect');
             socket.connect();
@@ -157,7 +158,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
             assert.notEqual(socket.id, originalId);
         }
 
-        const upgraded = io(url, { autoConnect: false });
+        const upgraded = io(url, { autoConnect: false, auth: { token: tokens.admin } });
         clients.push(upgraded);
         const connected = waitForEvent(upgraded, 'connect');
         upgraded.connect();
@@ -167,7 +168,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
 
         const request = (path, method, body) => fetch(url + '/api' + path, {
             method,
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeader('admin') },
             body: JSON.stringify(body)
         });
         const adjustmentEvents = clients.map(socket => waitForEvent(socket, 'inventory:update'));
@@ -187,9 +188,9 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
         assert.equal(sales.state.stock, 3);
 
         const stateEvents = clients.map(socket => waitForEvent(socket, 'order:status'));
-        const updated = await request('/pedidos/' + pedido.id + '/estado', 'PATCH', { estado: 'enviado' });
+        const updated = await request('/pedidos/' + pedido.id + '/estado', 'PATCH', { estado: 'preparando' });
         assert.equal(updated.status, 200);
-        for (const [event] of await Promise.all(stateEvents)) assert.equal(event.estado, 'enviado');
+        for (const [event] of await Promise.all(stateEvents)) assert.equal(event.estado, 'preparando');
 
         const readiness = await fetch(url + '/health/ready');
         assert.equal(readiness.status, 503);

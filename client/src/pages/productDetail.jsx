@@ -45,7 +45,9 @@ const ProductDetail = () => {
   }, [id]);
 
   useEffect(() => {
-    fetchProductAndInventory();
+    // La primera carga se agenda fuera del cuerpo del efecto: así el estado
+    // se actualiza cuando llega la respuesta y no durante el render (regla react-hooks).
+    Promise.resolve().then(fetchProductAndInventory);
 
     socket.on("inventory:update", fetchProductAndInventory);
     if (!socket.connected) {

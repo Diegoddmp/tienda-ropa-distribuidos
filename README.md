@@ -2,6 +2,8 @@
 
 React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los tres servicios usan la misma base PostgreSQL en `5432`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
 
+> **Seguridad:** el `.env` de la raíz necesita `JWT_SECRET` (mínimo 32 caracteres) y `GOOGLE_CLIENT_ID`. Crear un administrador, la matriz de permisos y las transacciones de pedidos están en [Seguridad y transacciones](docs/SEGURIDAD.md).
+
 ## Desarrollo con Docker Compose
 
 En cada equipo, clona el repositorio y trabaja con la rama de arquitectura una vez que incluya los cambios publicados por el equipo.
@@ -109,7 +111,7 @@ Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://l
 Las pruebas de abajo cubren los contratos REST, el formato de errores, la disponibilidad, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria. El [contrato de errores](docs/ERRORES_HTTP.md) incluye instrucciones para PowerShell y Postman.
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs
+node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs
 ```
 
 Con los procesos arrancados, comprueba el Gateway y las rutas de lectura.

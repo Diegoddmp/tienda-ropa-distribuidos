@@ -14,6 +14,8 @@ process.env.LOG_DIR = logRoot;
 process.env.LOG_LEVEL = 'debug';
 process.env.LOG_HTTP_HEALTH = 'false';
 process.env.LOG_HTTP_SOCKET = 'false';
+// Después de LOG_DIR: este módulo carga el logger de Auth.
+const { tokens, authHeader } = require('./test-tokens.cjs');
 
 const { createAuthServer } = require('../services/auth/server');
 const { createGateway } = require('../services/api-gateway/server');
@@ -58,8 +60,9 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
         const secretPath = '/api/auth/LOG_SENTINEL_PATH?token=LOG_SENTINEL_QUERY';
         await assertHttpError(await fetch(authUrl + secretPath, { headers }), 404);
 
+        // Sales necesita un JWT real; se comprueba más abajo que tampoco aparezca en los logs.
         const request = (path, method, body) => fetch(sales.url + path, {
-            method, headers, body: JSON.stringify(body)
+            method, headers: { ...headers, ...authHeader('admin') }, body: JSON.stringify(body)
         });
         const purchase = { nombre_cliente: 'LOG_SENTINEL_NAME', items: [{ variante_id: 1, cantidad: 9 }] };
         await assertHttpError(await request('/api/pedidos', 'POST', purchase), 409);
@@ -107,6 +110,7 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
             const entries = readLogs(service);
             assert.ok(entries.every(e => e.service === service && e.timestamp === new Date(e.timestamp).toISOString()));
             assert.doesNotMatch(JSON.stringify(entries), /LOG_SENTINEL|password=ficticio|\bSELECT\b|Error: /);
+            assert.ok(!JSON.stringify(entries).includes(tokens.admin), 'el JWT no se registra en los logs');
         }
     } finally {
         await sales.close();

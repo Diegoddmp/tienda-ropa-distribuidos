@@ -1,6 +1,7 @@
 
 const express = require('express');
 const router = express.Router();
+const { soloAdministrador } = require('../lib/auth');
 const { pool } = require('../config/db');
 const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
@@ -103,7 +104,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST: Registrar producto con sus variantes
-router.post('/', async (req, res) => {
+router.post('/', ...soloAdministrador, async (req, res) => {
     res.locals.transaction = 'create_product';
     let cliente;
     let confirmado = false;
@@ -209,7 +210,7 @@ router.post('/', async (req, res) => {
 });
 
 // PUT: Modificar información general del producto
-router.put('/:id', async (req, res) => {
+router.put('/:id', ...soloAdministrador, async (req, res) => {
     if (!idValido(req.params.id)) {
         throw new AppError(400, 'ID inválido');
     }
@@ -261,7 +262,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // DELETE: Desactivar producto (eliminación lógica)
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', ...soloAdministrador, async (req, res) => {
     if (!idValido(req.params.id)) {
         throw new AppError(400, 'ID inválido');
     }

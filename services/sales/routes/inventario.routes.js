@@ -6,6 +6,7 @@ const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
 const { logger } = require('../lib/logger');
 const { idEnteroValido } = require('../lib/validation');
+const { soloAdministrador } = require('../lib/auth');
 
 // ============================================
 // **** NUEVO: GET - CONSULTAR TODO EL INVENTARIO
@@ -52,7 +53,7 @@ router.get('/producto/:id', async (req, res) => {
 });
 
 // PATCH: Actualizar stock de una variante
-router.patch('/variante/:id', async (req, res) => {
+router.patch('/variante/:id', ...soloAdministrador, async (req, res) => {
     res.locals.transaction = 'adjust_inventory';
     const { id } = req.params;
     const { stock, motivo } = req.body ?? {};
@@ -107,14 +108,15 @@ router.patch('/variante/:id', async (req, res) => {
             await cliente.query(
                 `INSERT INTO movimientos_inventario
                  (variante_id, tipo, cantidad_delta,
-                  stock_anterior, stock_nuevo, motivo)
-                 VALUES ($1, 'AJUSTE', $2, $3, $4, $5)`,
+                  stock_anterior, stock_nuevo, motivo, usuario_id)
+                 VALUES ($1, 'AJUSTE', $2, $3, $4, $5, $6)`,
                 [
                     id,
                     diferencia,
                     stockAnterior,
                     stock,
-                    motivo || 'Actualización manual de inventario'
+                    motivo || 'Actualización manual de inventario',
+                    req.usuario.id // administrador que hizo el ajuste (trazabilidad)
                 ]
             );
         }

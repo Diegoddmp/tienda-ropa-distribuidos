@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createCatalogServer } = require('../services/catalog/server');
 const { assertHttpError } = require('./assert-http-error.cjs');
+const { authHeader } = require('./test-tokens.cjs');
 
 test('Catalog valida antes de BEGIN y traduce errores PostgreSQL sin exponer datos internos', { timeout: 5000 }, async () => {
     const files = [
@@ -49,9 +50,9 @@ test('Catalog valida antes de BEGIN y traduce errores PostgreSQL sin exponer dat
 
     try {
         const url = 'http://127.0.0.1:' + server.address().port;
-        const post = body => fetch(url + '/api/productos', {
+        const post = (body, rol = 'admin') => fetch(url + '/api/productos', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeader(rol) },
             body
         });
         const payload = {
@@ -60,6 +61,8 @@ test('Catalog valida antes de BEGIN y traduce errores PostgreSQL sin exponer dat
             precio: '20.50',
             variantes: [{ talla: 'M', color: 'a'.repeat(51), stock: 1 }]
         };
+        await assertHttpError(await post('{}', null), 401);
+        await assertHttpError(await post('{}', 'cliente'), 403);
         const tooLong = await assertHttpError(await post(JSON.stringify(payload)), 400);
         assert.match(tooLong.message, /color.*50/);
         await assertHttpError(await post('{"password":"ficticio"'), 400);

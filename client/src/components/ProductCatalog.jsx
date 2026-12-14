@@ -60,7 +60,9 @@ const ProductCatalog = () => {
   }, []);
 
   useEffect(() => {
-    fetchProducts();
+    // La primera carga se agenda fuera del cuerpo del efecto: así el estado
+    // se actualiza cuando llega la respuesta y no durante el render (regla react-hooks).
+    Promise.resolve().then(fetchProducts);
 
     // Escuchar actualizaciones de inventario en tiempo real
     socket.on('inventory:update', fetchProducts);

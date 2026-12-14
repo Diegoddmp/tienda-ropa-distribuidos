@@ -8,9 +8,9 @@ const cors = require('cors');
 const { AppError, notFound, errorHandler } = require('./lib/http-errors');
 const { logger, createAvailabilityLogger } = require('./lib/logger');
 const { httpLogger } = require('./lib/http-logger');
-const { authRoutes, health } = require('./routes/auth.routes');
+const { crearAuthRoutes, health } = require('./routes/auth.routes');
 
-function createAuthServer(pool = require('./config/db').pool) {
+function createAuthServer(pool = require('./config/db').pool, opciones = {}) {
     const app = express();
     const logAvailability = createAvailabilityLogger();
     app.use(httpLogger);
@@ -29,7 +29,7 @@ function createAuthServer(pool = require('./config/db').pool) {
         }
     });
 
-    app.use('/api/auth', authRoutes);
+    app.use('/api/auth', crearAuthRoutes(pool, opciones));
     app.use(notFound);
     app.use(errorHandler);
 
@@ -37,6 +37,8 @@ function createAuthServer(pool = require('./config/db').pool) {
 }
 
 if (require.main === module) {
+    // Falla al arrancar si falta el secreto, en vez de fallar en el primer login.
+    require('./lib/auth').secretoJwt();
     const port = Number(process.env.AUTH_PORT || 3001);
     const host = process.env.AUTH_HOST || '127.0.0.1';
     createAuthServer().listen(port, host, () => {
