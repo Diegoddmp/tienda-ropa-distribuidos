@@ -4,7 +4,9 @@ const { once } = require('node:events');
 const { createServer } = require('node:http');
 const { createGateway } = require('../services/api-gateway/server');
 const { createAuthServer } = require('../services/auth/server');
+const { assertHttpError } = require('./assert-http-error.cjs');
 const { createMemoryServer } = require('../backend/test/support/memory-server.cjs');
+const { tokens, authHeader } = require('./test-tokens.cjs');
 const { io } = require('../client/node_modules/socket.io-client');
 
 async function listen(server) {
@@ -97,8 +99,7 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         }
 
         const purchase = await fetch(url + '/api/pedidos', { method: 'POST', body: '{}' });
-        assert.equal(purchase.status, 502);
-        assert.equal(typeof (await purchase.json()).mensaje, 'string');
+        await assertHttpError(purchase, 502);
         assert.equal(purchaseAttempts, 1);
 
         for (const path of ['/api/pedidos/1', '/api/inventario', '/socket.io/?EIO=4&transport=polling']) {
@@ -110,10 +111,8 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         await close(sales);
         const unavailable = await fetch(url + '/health/ready');
         assert.equal(unavailable.status, 503);
-        assert.deepEqual(await unavailable.json(), {
-            status: 'unavailable',
-            services: { auth: 'ready', catalog: 'ready', sales: 'unavailable' }
-        });
+        assert.deepEqual((await assertHttpError(unavailable, 503)).services,
+            { auth: 'ready', catalog: 'ready', sales: 'unavailable' });
         assert.equal((await fetch(url + '/health')).status, 200);
         assert.equal((await fetch(url + '/api/productos')).headers.get('x-test-upstream'), 'original');
         const salesUnavailable = await fetch(url + '/api/pedidos', {
@@ -121,7 +120,7 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         });
         assert.equal(salesUnavailable.status, 502);
         assert.equal(salesUnavailable.headers.get('access-control-allow-origin'), 'http://localhost:5173');
-        assert.equal(typeof (await salesUnavailable.json()).mensaje, 'string');
+        await assertHttpError(salesUnavailable, 502);
 
         await close(catalog);
         const independentRoot = await fetch(url + '/');
@@ -147,7 +146,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
     try {
         const url = await listen(gateway);
         for (const transport of ['websocket', 'polling']) {
-            const socket = io(url, { autoConnect: false, transports: [transport], reconnectionDelay: 50 });
+            const socket = io(url, { autoConnect: false, transports: [transport], reconnectionDelay: 50, auth: { token: tokens.admin } });
             clients.push(socket);
             const connected = waitForEvent(socket, 'connect');
             socket.connect();
@@ -159,7 +158,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
             assert.notEqual(socket.id, originalId);
         }
 
-        const upgraded = io(url, { autoConnect: false });
+        const upgraded = io(url, { autoConnect: false, auth: { token: tokens.admin } });
         clients.push(upgraded);
         const connected = waitForEvent(upgraded, 'connect');
         upgraded.connect();
@@ -169,7 +168,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
 
         const request = (path, method, body) => fetch(url + '/api' + path, {
             method,
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeader('admin') },
             body: JSON.stringify(body)
         });
         const adjustmentEvents = clients.map(socket => waitForEvent(socket, 'inventory:update'));
@@ -189,16 +188,14 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
         assert.equal(sales.state.stock, 3);
 
         const stateEvents = clients.map(socket => waitForEvent(socket, 'order:status'));
-        const updated = await request('/pedidos/' + pedido.id + '/estado', 'PATCH', { estado: 'enviado' });
+        const updated = await request('/pedidos/' + pedido.id + '/estado', 'PATCH', { estado: 'preparando' });
         assert.equal(updated.status, 200);
-        for (const [event] of await Promise.all(stateEvents)) assert.equal(event.estado, 'enviado');
+        for (const [event] of await Promise.all(stateEvents)) assert.equal(event.estado, 'preparando');
 
         const readiness = await fetch(url + '/health/ready');
         assert.equal(readiness.status, 503);
-        assert.deepEqual(await readiness.json(), {
-            status: 'unavailable',
-            services: { auth: 'unavailable', catalog: 'unavailable', sales: 'ready' }
-        });
+        assert.deepEqual((await assertHttpError(readiness, 503)).services,
+            { auth: 'unavailable', catalog: 'unavailable', sales: 'ready' });
     } finally {
         clients.forEach(socket => socket.disconnect());
         await sales.close();
@@ -227,7 +224,7 @@ test('Auth distingue la salud del proceso y la conexión a PostgreSQL', { timeou
         databaseReady = false;
         const unavailable = await fetch(url + '/health/ready');
         assert.equal(unavailable.status, 503);
-        assert.deepEqual(await unavailable.json(), { status: 'unavailable' });
+        await assertHttpError(unavailable, 503);
         assert.equal((await fetch(url + '/health')).status, 200);
         assert.deepEqual(queries, ['SELECT NOW()', 'SELECT NOW()']);
     } finally {
@@ -270,13 +267,11 @@ test('Gateway enruta /api/auth y mantiene Catalog y Sales disponibles sin Auth',
         await close(auth);
         const unavailable = await fetch(url + '/health/ready');
         assert.equal(unavailable.status, 503);
-        assert.deepEqual(await unavailable.json(), {
-            status: 'unavailable',
-            services: { auth: 'unavailable', catalog: 'ready', sales: 'ready' }
-        });
+        assert.deepEqual((await assertHttpError(unavailable, 503)).services,
+            { auth: 'unavailable', catalog: 'ready', sales: 'ready' });
         const authUnavailable = await fetch(url + '/api/auth/health');
         assert.equal(authUnavailable.status, 502);
-        assert.equal(typeof (await authUnavailable.json()).mensaje, 'string');
+        await assertHttpError(authUnavailable, 502);
         for (const path of ['/api/productos', '/api/categorias', '/api/pedidos', '/api/inventario']) {
             const response = await fetch(url + path);
             assert.equal(response.status, 200);
@@ -287,5 +282,24 @@ test('Gateway enruta /api/auth y mantiene Catalog y Sales disponibles sin Auth',
         if (auth.listening) await close(auth);
         await close(catalog);
         await close(sales);
+    }
+});
+
+test('Gateway devuelve 504 cuando un destino conectado no responde y 404 para una ruta inexistente', { timeout: 5000 }, async () => {
+    const slow = createServer(() => {});
+    const unreachable = 'http://127.0.0.1:1';
+    const gateway = createGateway({
+        authUrl: unreachable,
+        catalogUrl: await listen(slow),
+        salesUrl: unreachable,
+        responseTimeout: 100
+    });
+    try {
+        const url = await listen(gateway);
+        await assertHttpError(await fetch(url + '/api/productos'), 504);
+        await assertHttpError(await fetch(url + '/ruta-no-publicada'), 404);
+    } finally {
+        await close(gateway);
+        await close(slow);
     }
 });

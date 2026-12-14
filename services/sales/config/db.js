@@ -1,4 +1,5 @@
 const { Pool } = require('pg');
+const { logger } = require('../lib/logger');
 
 const pool = new Pool({
     host: process.env.DB_HOST,
@@ -10,6 +11,10 @@ const pool = new Pool({
 });
 
 // El pool descarta la conexión inactiva que se perdió y puede volver a conectar.
-pool.on('error', () => {});
+pool.on('error', () => {
+    logger.error('Se perdió una conexión inactiva de PostgreSQL', {
+        type: 'application', event: 'postgres_idle_connection_failed'
+    });
+});
 
 module.exports = { pool };

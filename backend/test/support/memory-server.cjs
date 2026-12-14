@@ -1,7 +1,7 @@
 // NUEVO: servidor de integración aislado. Ejecuta las rutas reales con un pool en memoria.
 // No conecta a PostgreSQL ni modifica datos del proyecto.
 async function createMemoryServer(port = 0, { useSales = false } = {}) {
-  const state = { stock: 8, orders: [], details: [], movements: [], log: [], failCommit: false };
+  const state = { stock: 8, orders: [], details: [], movements: [], history: [], log: [], releases: [], failCommit: false, failRollback: false };
   const variant = () => ({ id: 1, variante_id: 1, producto_id: 1, nombre: 'Prenda de integración', producto: 'Prenda de integración', talla: 'M', color: 'Negro', precio: '15.00', stock: state.stock });
   const product = () => ({ id: 1, nombre: variant().nombre, descripcion: 'Producto exclusivo del servidor de pruebas en memoria.', precio: '15.00', categoria: 'Camisetas', imagen_url: null, variantes: [{ id: 1, talla: 'M', color: 'Negro', stock: state.stock }] });
   const rows = (items) => ({ rows: items, rowCount: items.length });
@@ -18,7 +18,7 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
     if (text.startsWith('UPDATE variantes_producto')) { state.stock = params[0]; return rows([variant()]); }
     if (text.startsWith('INSERT INTO movimientos_inventario')) { state.movements.push(params); return rows([]); }
     if (text.startsWith('INSERT INTO pedidos')) {
-      const order = { id: state.orders.length + 1, nombre_cliente: params[0], total: params[1], estado: 'pendiente', fecha_pedido: new Date().toISOString() };
+      const order = { id: state.orders.length + 1, usuario_id: params[2] === undefined ? null : String(params[2]), nombre_cliente: params[0], total: params[1], estado: 'pendiente', fecha_pedido: new Date().toISOString() };
       state.orders.push(order); return rows([order]);
     }
     if (text.startsWith('INSERT INTO detalle_pedido')) {
@@ -26,6 +26,8 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
       state.details.push(item); return rows([item]);
     }
     if (text.startsWith('SELECT') && text.includes('FROM detalle_pedido')) return rows(state.details.filter((item) => item.pedido_id === Number(params[0])));
+    if (text.startsWith('INSERT INTO historial_estado_pedido')) { state.history.push(params); return rows([]); }
+    if (text.startsWith('SELECT') && text.includes('FROM pedidos') && text.includes('WHERE usuario_id')) return rows([...state.orders].reverse().filter((order) => order.usuario_id === String(params[0])));
     if (text.startsWith('SELECT') && text.includes('FROM pedidos')) return rows(params.length ? state.orders.filter((order) => order.id === Number(params[0])) : [...state.orders].reverse());
     if (text.startsWith('UPDATE pedidos')) {
       const order = state.orders.find((item) => item.id === Number(params[1]));
@@ -41,12 +43,17 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
       let snapshot;
       return {
         async query(sql, params) {
-          if (sql === 'BEGIN') { snapshot = structuredClone({ stock: state.stock, orders: state.orders, details: state.details, movements: state.movements }); state.log.push('BEGIN'); return rows([]); }
+          if (sql === 'BEGIN') { snapshot = structuredClone({ stock: state.stock, orders: state.orders, details: state.details, movements: state.movements, history: state.history }); state.log.push('BEGIN'); return rows([]); }
           if (sql === 'COMMIT') { if (state.failCommit) throw new Error('Fallo de COMMIT simulado'); state.log.push('COMMIT'); return rows([]); }
-          if (sql === 'ROLLBACK') { if (snapshot) Object.assign(state, snapshot); state.log.push('ROLLBACK'); return rows([]); }
+          if (sql === 'ROLLBACK') {
+            state.log.push('ROLLBACK');
+            if (state.failRollback) throw new Error('Fallo de ROLLBACK simulado');
+            if (snapshot) Object.assign(state, snapshot);
+            return rows([]);
+          }
           return query(sql, params);
         },
-        release() {},
+        release(error) { state.releases.push(error); },
       };
     },
   };

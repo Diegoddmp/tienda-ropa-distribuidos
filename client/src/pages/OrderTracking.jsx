@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import socket from '../services/socket';
+import { readApiError, publicErrorMessage } from '../services/apiError';
+import { apiFetch } from '../services/api';
 import './OrderTracking.css';
 
 const STEPS = [
@@ -14,8 +16,8 @@ const ALLOWED_STATUSES = [...STEPS.map((step) => step.value), 'cancelado'];
 // NUEVO: demostración local, sin buscador de IDs ni consultas a la lista de pedidos.
 export default function OrderTracking() {
   const { id } = useParams();
-  const { trackingOrderId } = useOutletContext();
-  const allowed = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) === trackingOrderId;
+  // La ruta exige sesión y el backend solo entrega pedidos propios (o todos al administrador).
+  const allowed = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -26,8 +28,8 @@ export default function OrderTracking() {
     if (!allowed) return;
     const requests = requestRef.current;
     const requestId = ++requests.sequence;
-    return fetch(`http://localhost:3000/api/pedidos/${id}`).then(async (response) => {
-      if (!response.ok) throw new Error('No pudimos consultar el pedido. Vuelve a intentarlo.');
+    return apiFetch(`/api/pedidos/${id}`).then(async (response) => {
+      if (!response.ok) throw await readApiError(response, 'No pudimos consultar el pedido. Vuelve a intentarlo.');
       const data = await response.json();
       if (requestId !== requests.sequence) return;
       if (Number(data.pedido?.id) !== Number(id) || !ALLOWED_STATUSES.includes(data.pedido?.estado)) {
@@ -37,7 +39,9 @@ export default function OrderTracking() {
       setOrder({ id: Number(data.pedido.id), estado: data.pedido.estado });
       setError('');
     }).catch((err) => {
-      if (requestId === requests.sequence) setError(err.message);
+      if (requestId === requests.sequence) {
+        setError(publicErrorMessage(err, 'No pudimos consultar el pedido. Vuelve a intentarlo.'));
+      }
     }).finally(() => {
       if (requestId === requests.sequence) setLoading(false);
     });
@@ -67,7 +71,7 @@ export default function OrderTracking() {
   }, [allowed, id, fetchOrder]);
 
   if (!allowed) {
-    return <section className="fashion-status"><span className="fashion-eyebrow">Seguimiento local</span><h1>Este pedido no está disponible en esta pestaña.</h1><p>El seguimiento de demostración se habilita después de completar una compra aquí. No se pueden buscar pedidos de otros clientes.</p><Link to="/" className="fashion-btn-outline">Volver a la colección</Link></section>;
+    return <section className="fashion-status"><span className="fashion-eyebrow">Seguimiento</span><h1>El número de pedido no es válido.</h1><p>Revisa tus pedidos para abrir el seguimiento correcto.</p><Link to="/" className="fashion-btn-outline">Volver a la colección</Link></section>;
   }
 
   // NUEVO: al navegar entre referencias no se muestra temporalmente el estado de otro ID.
@@ -87,8 +91,8 @@ export default function OrderTracking() {
           {!cancelled && <ol className="fashion-tracking-steps" aria-label="Progreso del pedido">{STEPS.map((step, index) => <li key={step.value} className={index <= activeStep ? 'is-complete' : ''} aria-current={index === activeStep ? 'step' : undefined}><span className="fashion-tracking-step-number" aria-hidden="true">{index < activeStep ? '✓' : String(index + 1).padStart(2, '0')}</span><strong>{step.label}</strong><p>{index > activeStep ? 'Aún pendiente.' : step.description}</p></li>)}</ol>}
         </>
       )}
-      <p className="fashion-tracking-demo">Demostración local del último pedido creado en esta pestaña. El seguimiento público requiere autenticación o un enlace seguro.</p>
-      <Link to="/" className="fashion-back-link">← Seguir explorando</Link>
+      <p className="fashion-tracking-demo">Solo puedes ver el seguimiento de tus propios pedidos.</p>
+      <Link to="/mis-pedidos" className="fashion-back-link">← Mis pedidos</Link>
     </section>
   );
 }

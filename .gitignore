@@ -6,5 +6,6 @@ node_modules/
 *.dump
 *.backup
 *.log
+logs/
 client/dist/
 .DS_Store

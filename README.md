@@ -2,6 +2,8 @@
 
 React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, y `/api/pedidos`, `/api/inventario` y `/socket.io/` a Sales en `3003`. Los tres servicios usan la misma base PostgreSQL en `5432`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
 
+> **Seguridad:** el `.env` de la raíz necesita `JWT_SECRET` (mínimo 32 caracteres) y `GOOGLE_CLIENT_ID`. Crear un administrador, la matriz de permisos y las transacciones de pedidos están en [Seguridad y transacciones](docs/SEGURIDAD.md).
+
 ## Desarrollo con Docker Compose
 
 En cada equipo, clona el repositorio y trabaja con la rama de arquitectura una vez que incluya los cambios publicados por el equipo.
@@ -36,6 +38,8 @@ docker compose stop
 ```
 
 `docker compose stop` conserva los contenedores y el volumen. Para volver a levantar el proyecto usa `docker compose up -d --wait`. Para respaldar o restaurar una base en un proyecto separado, consulta el [procedimiento de PostgreSQL](docs/POSTGRES_DOCKER.md).
+
+La [guía de logs](docs/LOGS.md) explica cómo ver los registros en Docker Desktop y PowerShell, configurar niveles y contar registros por nivel.
 
 La tienda migrada de la máquina original se inicia con el proyecto separado `tienda-ropa-migrada`. Sus [comandos de arranque y reversión](docs/OPERACION_MIGRADA.md) se aplican en la máquina que contiene el volumen restaurado. Para desarrollo en otras máquinas, usa el arranque anterior con un volumen propio.
 
@@ -104,10 +108,10 @@ Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://l
 
 ## Comprobaciones
 
-Las pruebas de abajo cubren los contratos REST, el manejo de fallos del proxy, el enrutamiento y la disponibilidad de Auth, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria.
+Las pruebas de abajo cubren los contratos REST, el formato de errores, la disponibilidad, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria. El [contrato de errores](docs/ERRORES_HTTP.md) incluye instrucciones para PowerShell y Postman.
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js scripts/test-api-gateway.cjs
+node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs
 ```
 
 Con los procesos arrancados, comprueba el Gateway y las rutas de lectura.
@@ -128,4 +132,4 @@ foreach ($ruta in $rutas) {
 }
 ```
 
-`/health` comprueba cada proceso. La disponibilidad de Auth, Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en los tres servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Si Auth se detiene, su ruta devuelve `502` y Catalog, Sales y Socket.IO siguen disponibles. Ante un fallo de conexión al reenviar una petición, el Gateway devuelve `502` sin reintentar la solicitud.
+`/health` comprueba cada proceso. La disponibilidad de Auth, Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en los tres servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.

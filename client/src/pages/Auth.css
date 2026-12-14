@@ -1,0 +1,50 @@
+/* Pantallas de sesión, encabezado de usuario y "Mis pedidos". Usa los tokens de Storefront.css. */
+.fashion-store .auth-page { display: flex; justify-content: center; padding: 56px 20px 80px; }
+.fashion-store .auth-card { width: 100%; max-width: 440px; }
+.fashion-store .auth-card h1 { font-family: var(--fashion-display); font-weight: 400; font-size: clamp(30px, 4vw, 42px); line-height: 1.15; }
+.fashion-store .auth-intro { color: var(--fashion-muted); font-size: 13px; line-height: 1.7; margin: 12px 0 26px; }
+.fashion-store .auth-form { display: flex; flex-direction: column; }
+.fashion-store .auth-form .fashion-field { margin-bottom: 18px; }
+.fashion-store .auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fashion-store .auth-hint { color: var(--fashion-muted); font-size: 11px; margin: -10px 0 18px; }
+.fashion-store .auth-submit { width: 100%; justify-content: space-between; min-height: 52px; padding-inline: 20px; font-size: 12px; margin-top: 6px; }
+.fashion-store .auth-switch { margin-top: 24px; font-size: 12px; color: var(--fashion-muted); text-align: center; }
+.fashion-store .auth-switch a { color: var(--fashion-ink); }
+.fashion-store .auth-google { display: flex; justify-content: center; min-height: 44px; margin-top: 4px; }
+.fashion-store .auth-note { font-size: 11px; color: var(--fashion-muted); text-align: center; }
+.fashion-store .auth-info { background: var(--fashion-sand); margin: 0 0 18px; }
+.fashion-store .auth-card > .fashion-feedback-error { margin: 0 0 18px; }
+.fashion-store .auth-separator { display: flex; align-items: center; gap: 14px; margin: 24px 0; color: var(--fashion-muted); font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; }
+.fashion-store .auth-separator::before,
+.fashion-store .auth-separator::after { content: ''; flex: 1; border-top: 1px solid var(--fashion-line); }
+
+/* Usuario en el encabezado */
+.fashion-store .fashion-user { display: flex; align-items: center; gap: 14px; font-size: 11px; }
+.fashion-store .fashion-user-name { color: var(--fashion-ink); max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fashion-store .fashion-user-role { font-size: 9px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--fashion-muted); border: 1px solid var(--fashion-line); padding: 3px 7px; }
+.fashion-store .fashion-link-button { background: none; border: 0; padding: 0; color: var(--fashion-muted); font: inherit; font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.fashion-store .fashion-link-button:hover { color: var(--fashion-ink); }
+
+/* Aviso de compra sin sesión */
+.fashion-store .fashion-login-required { border: 1px solid var(--fashion-line); background: var(--fashion-sand); padding: 16px; font-size: 12px; line-height: 1.7; margin-bottom: 4px; }
+.fashion-store .fashion-login-required .fashion-btn-primary { width: 100%; margin-top: 12px; justify-content: space-between; }
+
+/* Mis pedidos */
+.fashion-store .my-orders { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+.fashion-store .my-orders h1 { font-family: var(--fashion-display); font-weight: 400; font-size: clamp(30px, 4vw, 42px); }
+.fashion-store .my-orders-list { list-style: none; padding: 0; margin: 28px 0 0; border-top: 1px solid var(--fashion-line); }
+.fashion-store .my-orders-item { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--fashion-line); }
+.fashion-store .my-orders-item h2 { font-family: var(--fashion-display); font-weight: 400; font-size: 22px; }
+.fashion-store .my-orders-meta { color: var(--fashion-muted); font-size: 12px; margin-top: 4px; }
+.fashion-store .my-orders-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.fashion-store .my-orders-status { display: inline-block; font-size: 9px; letter-spacing: 1.4px; text-transform: uppercase; border: 1px solid var(--fashion-line); padding: 3px 8px; margin-left: 10px; vertical-align: middle; }
+.fashion-store .my-orders-status.is-cancelado { color: var(--fashion-error); border-color: #e6d6cd; }
+.fashion-store .my-orders-status.is-entregado { color: var(--fashion-success); }
+.fashion-store .my-orders-empty { padding: 40px 0; color: var(--fashion-muted); font-size: 13px; }
+
+@media (max-width: 640px) {
+  .fashion-store .auth-row { grid-template-columns: 1fr; gap: 0; }
+  .fashion-store .my-orders-item { grid-template-columns: 1fr; }
+  .fashion-store .my-orders-actions { justify-content: flex-start; }
+  .fashion-store .fashion-user-name { display: none; }
+}

@@ -2,6 +2,18 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import socket from "../services/socket";
+import { readApiError, publicErrorMessage } from "../services/apiError";
+import { apiFetch } from "../services/api";
+
+// Mismas transiciones que valida Sales: solo se ofrecen los cambios permitidos.
+const TRANSICIONES = {
+  pendiente: ["preparando", "cancelado"],
+  preparando: ["enviado", "cancelado"],
+  enviado: ["entregado"],
+  entregado: [],
+  cancelado: [],
+};
+const ETIQUETAS = { pendiente: "Pendiente", preparando: "Preparando", enviado: "Enviado", entregado: "Entregado", cancelado: "Cancelado" };
 import "./AdminPanel.css";
 
 function AdminPanel() {
@@ -30,7 +42,7 @@ function AdminPanel() {
   // Consultar los pedidos guardados en PostgreSQL
   const obtenerPedidos = async () => {
     try {
-      const respuesta = await fetch("http://localhost:3000/api/pedidos");
+      const respuesta = await apiFetch("/api/pedidos");
 
       if (!respuesta.ok) {
         throw new Error("No se pudieron consultar los pedidos");
@@ -49,9 +61,7 @@ function AdminPanel() {
     // MODIFICADO: una respuesta antigua no debe sobrescribir una consulta más reciente.
     const requestId = ++inventarioRequestRef.current;
     try {
-      const respuesta = await fetch(
-        "http://localhost:3000/api/inventario"
-      );
+      const respuesta = await apiFetch("/api/inventario");
 
       if (!respuesta.ok) {
         throw new Error("No se pudo consultar el inventario");
@@ -102,18 +112,19 @@ function AdminPanel() {
     setSavingStock((prev) => ({ ...prev, [varianteId]: true }));
     setStockFeedback((prev) => ({ ...prev, [varianteId]: null }));
     try {
-      const respuesta = await fetch(`http://localhost:3000/api/inventario/variante/${varianteId}`, {
+      const respuesta = await apiFetch(`/api/inventario/variante/${varianteId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stock, motivo: "Ajuste manual desde el panel de administración" }),
+        body: { stock, motivo: "Ajuste manual desde el panel de administración" },
       });
-      const datos = await respuesta.json();
-      if (!respuesta.ok) throw new Error(datos.mensaje || "No se pudo ajustar el inventario.");
+      if (!respuesta.ok) throw await readApiError(respuesta, "No se pudo ajustar el inventario.");
       setStockDrafts((prev) => { const next = { ...prev }; delete next[varianteId]; return next; });
       setStockFeedback((prev) => ({ ...prev, [varianteId]: { error: false, mensaje: "Stock actualizado correctamente." } }));
       await obtenerInventario();
     } catch (error) {
-      setStockFeedback((prev) => ({ ...prev, [varianteId]: { error: true, mensaje: error.message } }));
+      setStockFeedback((prev) => ({
+        ...prev,
+        [varianteId]: { error: true, mensaje: publicErrorMessage(error, "No se pudo ajustar el inventario.") },
+      }));
     } finally {
       setSavingStock((prev) => ({ ...prev, [varianteId]: false }));
     }
@@ -122,29 +133,22 @@ function AdminPanel() {
   // Actualizar el estado de los pedidos en PostgreSQL
   const cambiarEstado = async (id, nuevoEstado) => {
     setErrorEstado("");
+    if (nuevoEstado === "cancelado" && !window.confirm(`¿Cancelar el pedido #${id}? El stock se devolverá al inventario.`)) return;
     try {
-      const respuesta = await fetch(
-        `http://localhost:3000/api/pedidos/${id}/estado`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            estado: nuevoEstado
-          })
-        }
-      );
+      const respuesta = await apiFetch(`/api/pedidos/${id}/estado`, {
+        method: "PATCH",
+        body: { estado: nuevoEstado },
+      });
 
       if (!respuesta.ok) {
-        throw new Error("No se pudo actualizar el estado");
+        throw await readApiError(respuesta, "No se pudo actualizar el estado del pedido.");
       }
 
       await obtenerPedidos();
 
     } catch (error) {
       console.error("Error al cambiar estado:", error);
-      setErrorEstado("No se pudo actualizar el estado del pedido. Vuelve a intentarlo.");
+      setErrorEstado(publicErrorMessage(error, "No se pudo actualizar el estado del pedido. Vuelve a intentarlo."));
     }
   };
 
@@ -167,7 +171,6 @@ function AdminPanel() {
 
     // Escuchar nuevos pedidos en tiempo real
     const nuevoPedido = (datos) => {
-      console.log("Nuevo pedido recibido:", datos);
 
       // **** NUEVO: mostrar notificación visual
       if (datos?.pedido?.id) {
@@ -295,9 +298,14 @@ function AdminPanel() {
                   <td><span className={`admin-panel__badge admin-panel__badge--${pedido.estado}`}>{pedido.estado}</span></td>
                   <td className="admin-panel__date">{new Date(pedido.fecha_pedido).toLocaleString()}</td>
                   <td>
-                    <select className="admin-panel__select" aria-label={`Cambiar estado del pedido #${pedido.id}`} value={pedido.estado} onChange={(e) => cambiarEstado(pedido.id, e.target.value)}>
-                      <option value="pendiente">Pendiente</option><option value="preparando">Preparando</option><option value="enviado">Enviado</option><option value="entregado">Entregado</option><option value="cancelado">Cancelado</option>
-                    </select>
+                    {(TRANSICIONES[pedido.estado] || []).length === 0 ? (
+                      <span className="admin-panel__date">Estado final</span>
+                    ) : (
+                      <select className="admin-panel__select" aria-label={`Cambiar estado del pedido #${pedido.id}`} value={pedido.estado} onChange={(e) => cambiarEstado(pedido.id, e.target.value)}>
+                        <option value={pedido.estado} disabled>{ETIQUETAS[pedido.estado]}</option>
+                        {TRANSICIONES[pedido.estado].map((estado) => <option key={estado} value={estado}>{ETIQUETAS[estado]}</option>)}
+                      </select>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProductImage from './ProductImage';
 import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import socket from '../services/socket';
+import { readApiError, publicErrorMessage } from '../services/apiError';
 
 const ProductCatalog = () => {
   const { hash } = useLocation();
@@ -24,7 +25,7 @@ const ProductCatalog = () => {
       const response = await fetch('http://localhost:3000/api/productos');
 
       if (!response.ok) {
-        throw new Error('Error al obtener los productos');
+        throw await readApiError(response, 'No se pudieron consultar los productos.');
       }
 
       const data = await response.json();
@@ -52,14 +53,16 @@ const ProductCatalog = () => {
 
       setError(null);
     } catch (err) {
-      setError(err.message);
+      setError(publicErrorMessage(err, 'No se pudieron consultar los productos.'));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchProducts();
+    // La primera carga se agenda fuera del cuerpo del efecto: así el estado
+    // se actualiza cuando llega la respuesta y no durante el render (regla react-hooks).
+    Promise.resolve().then(fetchProducts);
 
     // Escuchar actualizaciones de inventario en tiempo real
     socket.on('inventory:update', fetchProducts);
