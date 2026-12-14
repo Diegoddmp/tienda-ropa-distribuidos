@@ -100,6 +100,9 @@ services:
     networks:
       - internal
       - auth_data
+      # Salida a Internet solo para Auth: descarga las llaves publicas de Google
+      # para verificar el ID token. Ningun otro servicio ni base usa esta red.
+      - auth_salida
     volumes:
       - auth_logs:/app/logs
     depends_on:
@@ -231,6 +234,7 @@ networks:
     internal: true
   auth_data:
     internal: true
+  auth_salida:
   catalog_data:
     internal: true
   sales_data:
