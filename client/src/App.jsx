@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import AuthProvider from './auth/AuthProvider';
+import { useAuth } from './auth/AuthContext';
+import RutaProtegida from './auth/RutaProtegida';
+import Login from './pages/Login';
+import Registro from './pages/Registro';
+import MisPedidos from './pages/MisPedidos';
+import { apiFetch } from './services/api';
 import ProductCatalog from './components/ProductCatalog';
 import ProductDetail from './pages/productDetail';
 import AdminPanel from './components/AdminPanel';
@@ -11,11 +18,13 @@ import { readApiError } from './services/apiError';
 import { useCart } from './hooks/useCart';
 import './App.css';
 import './Storefront.css';
+import './pages/Auth.css';
 
 function StorefrontLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isAdmin = location.pathname.startsWith('/admin');
+  const { usuario, esAdmin, cerrarSesion } = useAuth();
 
   const {
     cart,
@@ -37,12 +46,10 @@ function StorefrontLayout() {
   }, [location.pathname, location.hash]);
 
   const handleConfirmOrder = async (orderPayload) => {
-    const response = await fetch('http://localhost:3000/api/pedidos', {
+    // El token viaja en Authorization: el backend asocia el pedido al usuario.
+    const response = await apiFetch('/api/pedidos', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(orderPayload),
+      body: orderPayload,
     });
 
     if (!response.ok) {
@@ -68,10 +75,19 @@ function StorefrontLayout() {
         <nav className="fashion-nav" aria-label="Navegación principal">
           <Link to="/" aria-current={location.pathname === '/' ? 'page' : undefined}>Colección</Link>
           <Link to={isAdmin ? '/admin' : '/#catalogo'} aria-current={isAdmin ? 'page' : undefined}>{isAdmin ? 'Administración' : 'Explorar prendas'}</Link>
-          {trackingOrderId && <Link to={`/seguimiento/${trackingOrderId}`} aria-current={location.pathname.startsWith('/seguimiento/') ? 'page' : undefined}>Mi pedido</Link>}
+          {usuario && <Link to="/mis-pedidos" aria-current={location.pathname === '/mis-pedidos' ? 'page' : undefined}>Mis pedidos</Link>}
         </nav>
         <div className="fashion-header-actions">
-          <Link to={isAdmin ? '/' : '/admin'} className="fashion-admin-link">{isAdmin ? 'Ver tienda ↗' : 'Panel Admin'}</Link>
+          {esAdmin && <Link to={isAdmin ? '/' : '/admin'} className="fashion-admin-link">{isAdmin ? 'Ver tienda ↗' : 'Panel Admin'}</Link>}
+          {usuario ? (
+            <div className="fashion-user">
+              <span className="fashion-user-name" title={usuario.correo}>Hola, {usuario.nombre}</span>
+              {esAdmin && <span className="fashion-user-role">Admin</span>}
+              <button type="button" className="fashion-link-button" onClick={() => { cerrarSesion(); setIsCartOpen(false); navigate('/'); }}>Cerrar sesión</button>
+            </div>
+          ) : (
+            <Link to="/login" state={{ desde: location.pathname }} className="fashion-admin-link">Iniciar sesión</Link>
+          )}
           <button type="button" className="fashion-bag" onClick={() => setIsCartOpen(!isCartOpen)} aria-expanded={isCartOpen} aria-label={`Abrir bolsa, ${totalItemsCount} artículos`}>
             <svg width="19" height="22" viewBox="0 0 24 26" fill="none" aria-hidden="true"><path d="M4 8h16l1 16H3L4 8Z" stroke="currentColor" strokeWidth="1.3"/><path d="M8 10V6a4 4 0 0 1 8 0v4" stroke="currentColor" strokeWidth="1.3"/></svg>
             <span>Bolsa</span><span className="fashion-bag-count">{totalItemsCount}</span>
@@ -89,6 +105,7 @@ function StorefrontLayout() {
             onRemoveFromCart={removeFromCart}
             onConfirmOrder={handleConfirmOrder}
             onContinueShopping={() => { setIsCartOpen(false); navigate('/'); }}
+            onLoginRequired={() => { setIsCartOpen(false); navigate('/login', { state: { desde: location.pathname } }); }}
           />
         </CartDrawer>
       )}
@@ -122,15 +139,20 @@ function StorefrontLayout() {
 export default function App() {
   return (
     <BrowserRouter>
+      <AuthProvider>
       <Routes>
         <Route element={<StorefrontLayout />}>
           <Route path="/" element={<ProductCatalog />} />
           <Route path="/producto/:id" element={<ProductDetail />} />
-          <Route path="/admin" element={<AdminPanel />} />
-          {/* NUEVO: conserva las rutas de los demás integrantes. */}
-          <Route path="/seguimiento/:id" element={<OrderTracking />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/registro" element={<Registro />} />
+          {/* Rutas protegidas: sin sesión redirigen a /login; /admin además exige rol. */}
+          <Route path="/admin" element={<RutaProtegida rol="administrador"><AdminPanel /></RutaProtegida>} />
+          <Route path="/mis-pedidos" element={<RutaProtegida><MisPedidos /></RutaProtegida>} />
+          <Route path="/seguimiento/:id" element={<RutaProtegida><OrderTracking /></RutaProtegida>} />
         </Route>
       </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

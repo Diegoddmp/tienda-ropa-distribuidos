@@ -23,7 +23,10 @@ x-log-environment: &log-environment
 
 services:
   frontend:
-    build: ./client
+    build:
+      context: ./client
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     ports:
       - "127.0.0.1:5173:5173"
     networks:
