@@ -75,6 +75,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     networks:
       - internal
+      - egress
     volumes:
       - auth_logs:/app/logs
     depends_on:
@@ -139,6 +140,7 @@ networks:
   edge:
   internal:
     internal: true
+  egress:
 
 volumes:
   postgres_data:
