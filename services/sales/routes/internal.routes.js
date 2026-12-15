@@ -59,6 +59,10 @@ router.post('/inventario', async (req, res) => {
                  RETURNING variante_id`,
                 [v.variante_id, v.producto_id, v.stock]
             );
+            if (!insertada.rowCount) {
+                const existente = await cliente.query('SELECT producto_id FROM inventario WHERE variante_id = $1', [v.variante_id]);
+                if (existente.rows[0]?.producto_id !== v.producto_id) throw new AppError(409, 'La variante ya pertenece a otro producto');
+            }
             if (insertada.rowCount && v.stock > 0) {
                 await cliente.query(
                     `INSERT INTO movimientos_inventario
@@ -74,8 +78,6 @@ router.post('/inventario', async (req, res) => {
         logger.info('Stock inicial registrado', {
             type: 'business', event: 'inventory_initialized', variantCount: creadas, status: 201
         });
-        const io = req.app.get('io');
-        if (io && creadas) io.emit('inventory:update');
         res.status(201).json({ creadas });
     } catch (error) {
         if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);
@@ -83,6 +85,11 @@ router.post('/inventario', async (req, res) => {
     } finally {
         if (cliente) cliente.release(errorConexion);
     }
+});
+
+router.post('/inventario/notificar', (req, res) => {
+    req.app.get('io')?.emit('inventory:update');
+    res.sendStatus(204);
 });
 
 module.exports = router;

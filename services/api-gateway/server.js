@@ -1,4 +1,21 @@
-const { createServer, ServerResponse } = require('node:http');
+const { Agent, createServer, get, ServerResponse } = require('node:http');
+const { Resolver } = require('node:dns');
+
+function agenteDocker() {
+    if (process.env.GATEWAY_DOCKER_DNS !== 'true') return undefined;
+    const dns = new Resolver({ timeout: 600, tries: 1 });
+    dns.setServers(['127.0.0.11']);
+    // Consultas A independientes. Un nombre ausente no ocupa los hilos de getaddrinfo.
+    return new Agent({
+        keepAlive: false,
+        lookup(host, options, callback) {
+            dns.resolve4(host, (error, ips) => {
+                if (error) return callback(error);
+                callback(null, options.all ? ips.map((address) => ({ address, family: 4 })) : ips[0], 4);
+            });
+        }
+    });
+}
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const { AppError, notFound, errorHandler } = require('./lib/http-errors');
@@ -20,13 +37,19 @@ function handleGatewayError(error, req, res, next) {
     errorHandler(error, req, res, next);
 }
 
-async function checkDestination(url) {
-    try {
-        const response = await fetch(url, {
-            redirect: 'manual',
-            signal: AbortSignal.timeout(2500),
-            headers: { Connection: 'close' }
+async function checkDestination(url, agent) {
+    if (agent) {
+        return new Promise((resolve) => {
+            if (url.protocol !== 'http:') { resolve('unavailable'); return; }
+            const req = get(url, { agent, signal: AbortSignal.timeout(2000) }, (res) => {
+                res.resume();
+                resolve(res.statusCode >= 200 && res.statusCode < 300 ? 'ready' : 'unavailable');
+            });
+            req.on('error', () => resolve('unavailable'));
         });
+    }
+    try {
+        const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2500) });
         await response.body?.cancel();
         return response.ok ? 'ready' : 'unavailable';
     } catch {
@@ -51,14 +74,15 @@ function limitConnectionTime(proxyRequest) {
     proxyRequest.once('close', clearConnectionTimer);
 }
 
-function createProxy(target, responseTimeout, upstream) {
+function createProxy(target, responseTimeout, upstream, agent) {
     return createProxyMiddleware({
         target,
         // Cada conexión consulta el destino actual tras un reinicio de Compose.
-        agent: false,
+        agent: agent ?? false,
         upgradeTimeout: 4000,
         on: {
             proxyReq(proxyRequest, req) {
+                proxyRequest.setHeader('X-Tienda-Client-IP', req.socket.remoteAddress || 'unknown');
                 limitConnectionTime(proxyRequest);
                 // El polling de Socket.IO mantiene abierta la petición cuando no hay eventos.
                 if (!isSocketPath(req.path)) {
@@ -99,12 +123,13 @@ function createGateway({ authUrl, catalogUrl, salesUrl, observabilityUrl, respon
     const authHealth = new URL('/health/ready', authUrl);
     const catalogHealth = new URL('/health/ready', catalogUrl);
     const salesHealth = new URL('/health/ready', salesUrl);
-    const authProxy = createProxy(authHealth.origin, responseTimeout, 'auth');
-    const catalogProxy = createProxy(catalogHealth.origin, responseTimeout, 'catalog');
-    const salesProxy = createProxy(salesHealth.origin, responseTimeout, 'sales');
+    const agent = agenteDocker();
+    const authProxy = createProxy(authHealth.origin, responseTimeout, 'auth', agent);
+    const catalogProxy = createProxy(catalogHealth.origin, responseTimeout, 'catalog', agent);
+    const salesProxy = createProxy(salesHealth.origin, responseTimeout, 'sales', agent);
     // Observabilidad es opcional: si no está configurada, /api/logs responde 404.
     const observabilityProxy = observabilityUrl
-        ? createProxy(new URL('/health/ready', observabilityUrl).origin, responseTimeout, 'observability')
+        ? createProxy(new URL('/health/ready', observabilityUrl).origin, responseTimeout, 'observability', agent)
         : null;
 
     app.get('/', (req, res) => {
@@ -127,9 +152,9 @@ function createGateway({ authUrl, catalogUrl, salesUrl, observabilityUrl, respon
 
     app.get('/health/ready', async (_req, res) => {
         const [auth, catalog, sales] = await Promise.all([
-            checkDestination(authHealth),
-            checkDestination(catalogHealth),
-            checkDestination(salesHealth)
+            checkDestination(authHealth, agent),
+            checkDestination(catalogHealth, agent),
+            checkDestination(salesHealth, agent)
         ]);
         const ready = auth === 'ready' && catalog === 'ready' && sales === 'ready';
         const services = { auth, catalog, sales };

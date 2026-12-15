@@ -1,12 +1,9 @@
-// Verificación de JWT compartida por Auth, Catalog y Sales.
-// Cada servicio tiene su propia copia en lib/ para que su imagen de Docker sea independiente.
-// Solo Auth firma tokens (ver lib/tokens.js); los demás servicios solo los verifican
-// con el mismo JWT_SECRET, sin consultar a Auth en cada petición (autenticación sin estado).
 const jwt = require('jsonwebtoken');
 const { AppError } = require('./http-errors');
 
 const ROLES = Object.freeze({ ADMIN: 'administrador', CLIENTE: 'cliente' });
 const EMISOR = 'tienda-auth';
+const AUDIENCIA = 'tienda-api';
 
 function secretoJwt() {
     const secreto = process.env.JWT_SECRET;
@@ -21,7 +18,7 @@ function secretoJwt() {
 function verificarToken(token) {
     let payload;
     try {
-        payload = jwt.verify(token, secretoJwt(), { algorithms: ['HS256'], issuer: EMISOR });
+        payload = jwt.verify(token, secretoJwt(), { algorithms: ['HS256'], issuer: EMISOR, audience: AUDIENCIA });
     } catch (error) {
         if (error.name === 'TokenExpiredError') {
             throw new AppError(401, 'La sesión expiró', { action: 'Inicie sesión nuevamente.' });
@@ -33,10 +30,11 @@ function verificarToken(token) {
     }
 
     const id = Number(payload.sub);
-    if (!Number.isSafeInteger(id) || id <= 0 || !Object.values(ROLES).includes(payload.rol)) {
+    if (!Number.isSafeInteger(id) || id <= 0 || !Object.values(ROLES).includes(payload.rol) ||
+        !Number.isSafeInteger(payload.exp) || typeof payload.jti !== 'string' || !/^[0-9a-f-]{36}$/i.test(payload.jti)) {
         throw new AppError(401, 'El token de sesión no es válido', { action: 'Inicie sesión nuevamente.' });
     }
-    return { id, rol: payload.rol, nombre: payload.nombre || '' };
+    return { id, rol: payload.rol, nombre: payload.nombre || '', exp: payload.exp, jti: payload.jti };
 }
 
 // Lee "Authorization: Bearer <token>". Devuelve null si no hay encabezado.
@@ -80,6 +78,7 @@ function esAdministrador(usuario) {
 module.exports = {
     ROLES,
     EMISOR,
+    AUDIENCIA,
     secretoJwt,
     verificarToken,
     leerToken,

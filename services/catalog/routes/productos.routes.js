@@ -6,7 +6,8 @@ const { pool } = require('../config/db');
 const { AppError } = require('../lib/http-errors');
 const { rollback } = require('../lib/rollback');
 const { logger } = require('../lib/logger');
-const { stockDeVariantes, registrarStockInicial } = require('../lib/inventario');
+const { stockDeVariantes } = require('../lib/inventario');
+const { encolarInventario, asegurarInventarioListo } = require('../lib/altas-inventario');
 
 // Validar identificadores
 function idValido(id) {
@@ -70,14 +71,14 @@ router.get('/', async (req, res) => {
                         ) ORDER BY v.id
                     )
                     FROM variantes_producto v
-                    WHERE v.producto_id = p.id
+                    WHERE v.producto_id = p.id AND v.activo AND NOT v.inventario_pendiente
                 ),
                 '[]'::json
             ) AS variantes
         FROM productos p
         JOIN categorias c
             ON p.categoria_id = c.id
-        WHERE p.activo = TRUE
+        WHERE p.activo = TRUE AND NOT p.inventario_pendiente
         ORDER BY p.id
     `);
 
@@ -95,6 +96,27 @@ router.get('/', async (req, res) => {
     res.status(200).json(resultado.rows);
 });
 
+// El listado administrativo conserva los registros desactivados y en sincronización.
+router.get('/administracion', ...soloAdministrador, async (_req, res) => {
+    const resultado = await pool.query(
+        `SELECT p.id, p.categoria_id, p.nombre, p.descripcion, p.precio, p.imagen_url,
+                p.activo, p.inventario_pendiente, c.nombre AS categoria,
+                COALESCE(v.variantes, '[]'::json) AS variantes
+         FROM productos p
+         JOIN categorias c ON c.id = p.categoria_id
+         LEFT JOIN LATERAL (
+             SELECT json_agg(json_build_object(
+                 'id', id, 'talla', talla, 'color', color, 'sku', sku,
+                 'activo', activo, 'inventario_pendiente', inventario_pendiente
+             ) ORDER BY id) AS variantes
+             FROM variantes_producto WHERE producto_id = p.id
+         ) v ON TRUE
+         ORDER BY p.activo DESC, p.nombre, p.id`
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(resultado.rows);
+});
+
 // GET: Buscar un producto por ID
 router.get('/:id', async (req, res) => {
     if (!idValido(req.params.id)) {
@@ -103,7 +125,7 @@ router.get('/:id', async (req, res) => {
 
     const resultado = await pool.query(
         `SELECT * FROM productos
-         WHERE id = $1 AND activo = TRUE`,
+         WHERE id = $1 AND activo = TRUE AND NOT inventario_pendiente`,
         [req.params.id]
     );
 
@@ -138,8 +160,8 @@ router.post('/', ...soloAdministrador, async (req, res) => {
         }
 
         if (!Array.isArray(variantes) ||
-            variantes.length === 0) {
-            throw new AppError(400, 'Debe incluir al menos una variante');
+            variantes.length === 0 || variantes.length > 100) {
+            throw new AppError(400, 'Debe incluir entre 1 y 100 variantes');
         }
 
         const tallas = ['XS', 'S', 'M', 'L', 'XL', 'UNICA'];
@@ -172,8 +194,8 @@ router.post('/', ...soloAdministrador, async (req, res) => {
 
         const resultado = await cliente.query(
             `INSERT INTO productos
-             (categoria_id, nombre, descripcion, precio, imagen_url)
-             VALUES ($1, $2, $3, $4, $5)
+             (categoria_id, nombre, descripcion, precio, imagen_url, inventario_pendiente)
+             VALUES ($1, $2, $3, $4, $5, TRUE)
              RETURNING *`,
             [
                 categoria_id,
@@ -190,8 +212,8 @@ router.post('/', ...soloAdministrador, async (req, res) => {
         for (const v of variantes) {
             const resultadoVariante = await cliente.query(
                 `INSERT INTO variantes_producto
-                 (producto_id, talla, color)
-                 VALUES ($1, $2, $3)
+                 (producto_id, talla, color, inventario_pendiente)
+                 VALUES ($1, $2, $3, TRUE)
                  RETURNING *`,
                 [producto.id, v.talla, v.color.trim()]
             );
@@ -199,23 +221,21 @@ router.post('/', ...soloAdministrador, async (req, res) => {
             variantesCreadas.push({ ...resultadoVariante.rows[0], stock: v.stock });
         }
 
-        // El stock inicial se registra en Sales ANTES del COMMIT de Catalog:
-        // si Sales falla, se revierte el producto y no quedan variantes sin inventario.
-        // Si Catalog fallara después, Sales solo conserva filas de ids que nunca se reutilizan.
-        await registrarStockInicial(
-            variantesCreadas.map((v) => ({ variante_id: v.id, producto_id: producto.id, stock: v.stock })),
-            req.usuario.id
-        );
-
+        const alta = await encolarInventario(cliente, producto.id, variantesCreadas, req.usuario.id, true);
         await cliente.query('COMMIT');
         confirmado = true;
+        cliente.release();
+        cliente = null;
+        const listo = await asegurarInventarioListo(pool, alta);
+        producto.inventario_pendiente = !listo;
+        for (const variante of variantesCreadas) variante.inventario_pendiente = !listo;
         logger.info('Producto registrado', {
             type: 'business', event: 'product_created', productId: producto.id,
-            variantCount: variantesCreadas.length, status: 201
+            variantCount: variantesCreadas.length, status: listo ? 201 : 202
         });
 
-        res.status(201).json({
-            mensaje: 'Producto registrado correctamente',
+        res.status(listo ? 201 : 202).json({
+            mensaje: listo ? 'Producto registrado correctamente' : 'Producto registrado. Inventario pendiente de sincronización.',
             producto,
             variantes: variantesCreadas
         });

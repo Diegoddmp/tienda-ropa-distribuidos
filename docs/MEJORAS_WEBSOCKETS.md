@@ -60,46 +60,14 @@ Esos cambios de seguridad no se implementaron para evitar alterar las API, el es
 
 ## Pruebas reproducibles
 
-No se instalaron dependencias. Se usa `node:test`, los paquetes Express/Socket.IO existentes y Chrome DevTools Protocol.
-
-Desde la raíz del repositorio:
+La suite en memoria ejecuta rutas reales de Sales y conexiones Socket.IO con PostgreSQL simulado. Comprueba el orden de COMMIT y eventos, rollback y expiración de JWT.
 
 ```powershell
-npm.cmd run build --prefix client
-node --test backend/test/realtime.test.cjs
-node --test client/test/orderTracking.test.js
+node --test tests/realtime.test.cjs
 ```
 
-La integración del backend usa las rutas reales y conexiones Socket.IO reales con un pool de PostgreSQL simulado en memoria. Verifica dos clientes, validación, emisión tras `COMMIT`, ausencia de eventos en `ROLLBACK`, `order:new`, descuento de stock y todos los estados permitidos. No conecta a PostgreSQL.
+El script de verificación contra Docker comprueba polling, upgrade a WebSocket, reconexión, compra, cancelación, salas por usuario y cierre de sockets revocados. Usa exclusivamente el [proyecto aislado con datos ficticios](CONEXIONES_Y_PRUEBAS.md#tolerancia-a-fallos).
 
-Para las pruebas en navegador, en terminales separadas:
-
-```powershell
-# Terminal 1: servidor exclusivo de pruebas, sin PostgreSQL
-node backend/test/support/memory-server.cjs --serve
-
-# Terminal 2: Vite (puerto 5173)
-npm.cmd run dev --prefix client -- --host 127.0.0.1
-
-# Terminal 3: Chrome con un perfil temporal exclusivo
-$perfilPruebas = Join-Path $env:TEMP 'websocket-review-headless'
-& 'C:\Program Files\Google\Chrome\Application\chrome.exe' --headless=new --no-first-run --no-default-browser-check --remote-debugging-port=9223 "--user-data-dir=$perfilPruebas" about:blank
-
-# Terminal 4
-node scripts/verify-websockets.mjs
-```
-
-El script crea cuatro pestañas de prueba y redirige **solo sus conexiones** al servidor aislado `127.0.0.1:3001`, incluyendo los WebSockets. No cambia las URL ni la configuración del proyecto. Usa Node.js 22 o posterior, por su WebSocket integrado. Cierra únicamente las pestañas que creó.
-
-Comprueba ajuste manual, sincronización de dos administradores y catálogo, alertas, ausencia de duplicados, errores de guardado, compra, `order:new`, seguimiento, todos los estados, filtrado de otros IDs, ausencia de polling, reconexión, recarga, móvil y regresión de catálogo/detalle/carrito. Guarda capturas en `%TEMP%/websocket-ui-review`.
-
-El servidor en memoria conserva datos solo mientras está ejecutándose. Reiniciarlo comienza con stock 8 y sin pedidos. Los productos, compras y movimientos de estas pruebas **no se insertan en PostgreSQL**.
-
-### Alcance de la validación
-
-Las pruebas automatizadas de escritura y sincronización se ejecutan contra PostgreSQL simulado, no contra la base real. Queda pendiente repetir el recorrido de escritura con datos de prueba autorizados en PostgreSQL. El éxito del servidor aislado no demuestra por sí solo la configuración ni las confirmaciones de transacción de una instalación real de PostgreSQL.
-
-El lint general conserva los avisos previos de `react-hooks/set-state-in-effect` en `ProductCatalog.jsx` y `productDetail.jsx`. Los archivos funcionales nuevos y modificados se verifican por separado sin desactivar reglas.
 
 ## Inventario de pruebas y limpieza
 
@@ -107,8 +75,8 @@ Revisión del 30 de octubre de 2026: siete pruebas automatizadas aprobadas, reco
 
 | Archivo conservado | Tipo y utilidad |
 | --- | --- |
-| `backend/test/realtime.test.cjs` | Prueba de integración reutilizable: rutas reales, dos clientes Socket.IO, COMMIT/ROLLBACK y eventos de inventario y pedidos. |
-| `backend/test/support/memory-server.cjs` | Soporte compartido necesario: lo importa la prueba de integración y permite ejecutar la demostración del navegador sin PostgreSQL. No es un segundo backend de producción. |
+| `tests/realtime.test.cjs` | Prueba de integración reutilizable: rutas reales, dos clientes Socket.IO, COMMIT/ROLLBACK y eventos de inventario y pedidos. |
+| `tests/support/memory-server.cjs` | Soporte del servidor en memoria que usan las pruebas de integración y los dobles de Sales. |
 | `client/test/orderTracking.test.js` | Prueba unitaria reutilizable: referencia del pedido, rechazo de valores inválidos y almacenamiento bloqueado. |
 | `scripts/verify-websockets.mjs` | Verificación de interfaz reutilizable: cuatro pestañas, eventos reales, alertas, seguimiento, reconexión y regresión de la tienda. No es un script temporal ni duplica las pruebas unitarias. |
 | `docs/MEJORAS_WEBSOCKETS.md` | Guía de funcionamiento, demostración académica, comandos de pruebas y límites de privacidad. |
@@ -117,4 +85,4 @@ No se eliminaron archivos del repositorio: los cuatro archivos de pruebas y sopo
 
 Se eliminaron únicamente cuatro auxiliares desechables fuera del repositorio, en `%TEMP%`: `catalog-browser-check.mjs`, `catalog-real-check.mjs`, `admin-redesign-check.mjs` y `uniform-ui-check.mjs`. Eran verificaciones puntuales de las revisiones visuales anteriores; no los importaba ni invocaba ningún archivo del proyecto ni dependían entre sí. Las capturas generadas también se guardan fuera del repositorio y no son necesarias para ejecutar la aplicación ni las pruebas.
 
-`backend/prueba-concurrencia.js` es una prueba manual preexistente de otro alcance: no fue creada en estas mejoras, se conserva sin cambios y no se ejecutó en esta revisión porque envía compras al backend real. No debe confundirse con las pruebas aisladas anteriores.
+Para verificar concurrencia con PostgreSQL real, usa `scripts/e2e-docker.mjs` o `scripts/e2e-seguridad.mjs` sobre datos ficticios.

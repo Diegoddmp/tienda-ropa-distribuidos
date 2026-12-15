@@ -22,12 +22,12 @@ const REFRESCO_MS = 15_000;
 const FILTROS_VACIOS = { servicio: '', nivel: '', tipo: '', evento: '', requestId: '', q: '' };
 
 // Color por entidad (servicio), en orden fijo; validado contra la superficie de la tienda.
-const COLOR_SERVICIO = { 'api-gateway': '#2f6db3', auth: '#d9662b', catalog: '#0f9a7e', sales: '#c99600', observability: '#7a5bd6' };
+const COLOR_SERVICIO = { 'api-gateway': '#963660', auth: '#ae4e26', catalog: '#297568', sales: '#85631b', observability: '#7555a2' };
 // Niveles: colores de estado reservados (crítico, advertencia) + neutros.
-const COLOR_NIVEL = { error: '#b5443a', warn: '#b8861b', info: '#2f6db3', http: '#8a877c', debug: '#b9b6aa' };
-const COLOR_OK = '#2f6db3';
-const COLOR_FALLA = '#b5443a';
-const COLOR_ADVERTENCIA = '#b8861b';
+const COLOR_NIVEL = { error: '#a62b44', warn: '#956419', info: '#64428e', http: '#705775', debug: '#a387a0' };
+const COLOR_OK = '#7555a2';
+const COLOR_FALLA = '#a62b44';
+const COLOR_ADVERTENCIA = '#956419';
 
 const NOMBRE_EVENTO = {
   payment_approved: 'Pagos aprobados', payment_rejected: 'Pagos rechazados', payment_refunded: 'Reembolsos simulados',
@@ -340,11 +340,12 @@ export default function Observabilidad() {
     <div className="admin-panel obs">
       <header className="admin-panel__header">
         <div>
-          <p className="admin-panel__eyebrow"><Link to="/">← VOLVER A LA TIENDA</Link> / ADMINISTRACIÓN / OBSERVABILIDAD</p>
+          <p className="admin-panel__eyebrow"><Link to="/">← LUNARIA</Link> / ADMINISTRACIÓN / OBSERVABILIDAD</p>
           <h1 className="admin-panel__title">Observabilidad</h1>
           <p className="admin-panel__subtitle">Indicadores calculados con los logs reales de Gateway, Auth, Catalog y Sales.</p>
           <nav className="admin-panel__tabs" aria-label="Secciones de administración">
             <Link to="/admin">Pedidos e inventario</Link>
+            <Link to="/admin/catalogo">Categorías y productos</Link>
             <Link to="/admin/observabilidad" aria-current="page">Observabilidad</Link>
           </nav>
         </div>
@@ -440,7 +441,7 @@ export default function Observabilidad() {
               </section>
               <section className="admin-panel__section obs-card">
                 <div className="admin-panel__section-header"><div><h2 className="admin-panel__section-title">Registros por servicio</h2></div></div>
-                <BarrasHorizontales titulo="Registros por servicio" items={resumen.porServicio.map((s) => ({ nombre: s.servicio, etiqueta: `${s.servicio} · ${s.errores} err`, total: s.registros, color: COLOR_SERVICIO[s.servicio] || '#8a877c' }))} />
+                <BarrasHorizontales titulo="Registros por servicio" items={resumen.porServicio.map((s) => ({ nombre: s.servicio, etiqueta: `${s.servicio} · ${s.errores} err`, total: s.registros, color: COLOR_SERVICIO[s.servicio] || '#705775' }))} />
                 <div className="obs-sources" aria-label="Estado de las fuentes de logs">
                   {resumen.fuentes.map((f) => (
                     <span key={f.servicio} className={f.disponible ? 'is-ok' : 'is-down'} title={f.ultimoRegistro ? `Último registro: ${new Date(f.ultimoRegistro).toLocaleString()}` : 'Sin registros'}>
@@ -451,7 +452,7 @@ export default function Observabilidad() {
               </section>
               <section className="admin-panel__section obs-card">
                 <div className="admin-panel__section-header"><div><h2 className="admin-panel__section-title">Eventos de negocio y seguridad</h2></div></div>
-                <BarrasHorizontales titulo="Eventos de negocio y seguridad" items={[...resumen.negocio, ...resumen.seguridad].slice(0, 10).map((e) => ({ nombre: e.nombre, etiqueta: NOMBRE_EVENTO[e.nombre] || e.nombre, total: e.total, color: /rejected|failed|denied|unauthorized/.test(e.nombre) ? COLOR_FALLA : '#6f8669' }))} />
+                <BarrasHorizontales titulo="Eventos de negocio y seguridad" items={[...resumen.negocio, ...resumen.seguridad].slice(0, 10).map((e) => ({ nombre: e.nombre, etiqueta: NOMBRE_EVENTO[e.nombre] || e.nombre, total: e.total, color: /rejected|failed|denied|unauthorized/.test(e.nombre) ? COLOR_FALLA : '#417b68' }))} />
                 {!resumen.negocio.length && !resumen.seguridad.length && <p className="obs-muted">Sin eventos en el periodo.</p>}
               </section>
               <section className="admin-panel__section obs-card obs-card--wide">
@@ -484,7 +485,7 @@ export default function Observabilidad() {
                   {logs?.registros.map((r, i) => (
                     <tr key={`${r.timestamp}-${r.service}-${i}`}>
                       <td className="admin-panel__date">{new Date(r.timestamp).toLocaleString()}</td>
-                      <td><span className="obs-service"><i style={{ background: COLOR_SERVICIO[r.service] || '#8a877c' }} />{r.service}</span></td>
+                      <td><span className="obs-service"><i style={{ background: COLOR_SERVICIO[r.service] || '#705775' }} />{r.service}</span></td>
                       <td><span className={`obs-level obs-level--${r.level}`}>{r.level}</span></td>
                       <td>{r.type}</td>
                       <td className="obs-mono">{r.event}</td>
@@ -525,7 +526,7 @@ export default function Observabilidad() {
                     const inicio = Date.parse(correlacion.registros[0].timestamp);
                     return (
                       <li key={i}>
-                        <span className="obs-timeline__dot" style={{ background: COLOR_SERVICIO[r.service] || '#8a877c' }} />
+                        <span className="obs-timeline__dot" style={{ background: COLOR_SERVICIO[r.service] || '#705775' }} />
                         <div>
                           <p><strong>{r.service}</strong> <span className={`obs-level obs-level--${r.level}`}>{r.level}</span> <span className="obs-muted">+{Date.parse(r.timestamp) - inicio} ms</span></p>
                           <p className="obs-mono">{r.event}{r.path ? ` · ${r.method} ${r.path}` : ''}{r.status ? ` · ${r.status}` : ''}{r.durationMs !== undefined ? ` · ${ms(r.durationMs)}` : ''}</p>

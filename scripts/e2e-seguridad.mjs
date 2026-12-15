@@ -4,16 +4,18 @@
 // Requiere un administrador creado con services/auth/scripts/crear-admin.cjs:
 //   E2E_ADMIN_CORREO y E2E_ADMIN_PASSWORD (por defecto admin@tienda.test / Admin12345).
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 const API = process.env.E2E_API || 'http://localhost:3000/api';
 const sufijo = Date.now();
 let pasos = 0;
 
-async function llamar(ruta, { method = 'GET', token, body } = {}) {
+async function llamar(ruta, { method = 'GET', token, body, headers } = {}) {
     const response = await fetch(API + ruta, {
         method,
         headers: {
             'Content-Type': 'application/json',
+            ...headers,
             ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         ...(body ? { body: JSON.stringify(body) } : {})
@@ -74,14 +76,24 @@ paso(`Administrador crea producto con stock 5 (variante ${varianteId})`);
 
 const stock = async () => (await llamar(`/inventario/producto/${producto.body.producto?.id ?? producto.body.id}`)).body[0].stock;
 
-const sinSesion = await llamar('/pedidos', { method: 'POST', body: { items: [{ variante_id: varianteId, cantidad: 1 }] } });
+const sinSesion = await llamar('/pagos/checkout', { method: 'POST', body: { items: [{ variante_id: varianteId, cantidad: 1 }] } });
 assert.equal(sinSesion.status, 401);
 paso('Comprar sin iniciar sesión → 401');
 
-const compra = await llamar('/pedidos', {
+function comprar(token, cantidad) {
+    return llamar('/pagos/checkout', {
+        method: 'POST', token, headers: { 'Idempotency-Key': randomUUID() },
+        body: { items: [{ variante_id: varianteId, cantidad }],
+            tarjeta: { numero: '4242424242424242', titular: 'Cliente de Prueba', vencimiento: '12/30', cvv: '123' } }
+    });
+}
+
+const compra = await comprar(ana.body.token, 3);
+const bloqueado = await llamar('/pedidos', {
     method: 'POST', token: ana.body.token, body: { items: [{ variante_id: varianteId, cantidad: 3 }] }
 });
-assert.equal(compra.status, 201);
+assert.equal(bloqueado.status, 405);
+assert.equal(compra.status, 201, JSON.stringify(compra.body));
 assert.equal(String(compra.body.pedido.usuario_id), String(ana.body.usuario.id));
 assert.equal(await stock(), 2);
 const pedidoId = compra.body.pedido.id;
@@ -106,9 +118,7 @@ assert.equal(await stock(), 5);
 paso('Dos cancelaciones simultáneas: una 200 y otra 409; el stock vuelve a 5 una sola vez');
 
 // Concurrencia en compras: 4 compras de 2 unidades con stock 5 → solo 2 se confirman.
-const compras = await Promise.all([1, 2, 3, 4].map(() => llamar('/pedidos', {
-    method: 'POST', token: luis.body.token, body: { items: [{ variante_id: varianteId, cantidad: 2 }] }
-})));
+const compras = await Promise.all([1, 2, 3, 4].map(() => comprar(luis.body.token, 2)));
 const estados = compras.map((c) => c.status).sort();
 assert.deepEqual(estados, [201, 201, 409, 409]);
 assert.equal(await stock(), 1);

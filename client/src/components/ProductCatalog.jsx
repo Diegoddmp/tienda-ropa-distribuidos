@@ -1,3 +1,4 @@
+import { API_URL } from '../services/api';
 import { useState, useEffect, useCallback } from 'react';
 import ProductImage from './ProductImage';
 import { Link, useLocation, useOutletContext } from 'react-router-dom';
@@ -24,7 +25,7 @@ const ProductCatalog = () => {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3000/api/productos');
+      const response = await fetch(API_URL + '/api/productos');
 
       if (!response.ok) {
         throw await readApiError(response, 'No se pudieron consultar los productos.');
@@ -119,14 +120,14 @@ const ProductCatalog = () => {
   return (
     <div className="fashion-catalog">
       <section className="fashion-intro" aria-labelledby="collection-title">
-        <div>
-          <span className="fashion-eyebrow">El guardarropa cotidiano</span>
+        <div className="fashion-intro-copy">
+          <span className="fashion-eyebrow">La colección Lunaria</span>
           <h1 id="collection-title">Esenciales con <em>carácter.</em></h1>
+          <p>Prendas versátiles para vestir a tu manera, todos los días.</p>
+          <a href="#catalogo" className="fashion-btn-primary">Explorar la colección <span aria-hidden="true">↓</span></a>
         </div>
-        <div className="fashion-intro-note">
-          <span className="fashion-editorial-mark" aria-hidden="true">01 / COLECCIÓN</span>
-          <p>Encuentra tu próxima prenda favorita.<br />Hazla parte de tu día a día.</p>
-          <a href="#catalogo">Explorar la colección <span aria-hidden="true">↓</span></a>
+        <div className="fashion-intro-photo">
+          <img src="/lunaria-editorial.jpg" alt="Chaqueta rosa frambuesa sobre un fondo lila" width="1536" height="1024" fetchPriority="high" />
         </div>
       </section>
       {!stockDisponible && (

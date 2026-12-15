@@ -150,6 +150,46 @@ await paso('Cancelación: devuelve stock una sola vez y reembolso simulado', asy
   assert.equal(detalle.datos.pedido.estado_pago, 'reembolsado');
 });
 
+await paso('La ruta heredada no crea pedidos ni descuenta inventario', async () => {
+  const anteriores = await api('/api/pedidos', { token: cliente });
+  const stock = await api(`/api/inventario/producto/${producto.id}`);
+  const r = await api('/api/pedidos', { token: cliente, method: 'POST', body: { items: [{ variante_id: variante[1].id, cantidad: 1 }] } });
+  assert.equal(r.status, 405);
+  assert.deepEqual((await api('/api/pedidos', { token: cliente })).datos, anteriores.datos);
+  assert.deepEqual((await api(`/api/inventario/producto/${producto.id}`)).datos, stock.datos);
+});
+
+await paso('CRUD de categorías y variantes con permisos y protección del historial', async () => {
+  const ruta = '/api/categorias';
+  const datos = { nombre: 'Categoría E2E ' + sufijo, descripcion: 'Datos ficticios' };
+  assert.equal((await api(ruta, { token: cliente, method: 'POST', body: datos })).status, 403);
+  const cat = await api(ruta, { token: admin, method: 'POST', body: datos });
+  assert.equal(cat.status, 201);
+  const idCategoria = ruta + '/' + cat.datos.id;
+  assert.equal((await api(idCategoria)).status, 200);
+  assert.equal((await api(idCategoria, { token: admin, method: 'PUT', body: { ...datos, descripcion: 'Editada' } })).datos.descripcion, 'Editada');
+  assert.equal((await api(idCategoria, { token: admin, method: 'DELETE' })).status, 204);
+  assert.equal((await api(idCategoria)).status, 404);
+
+  const variantesRuta = '/api/productos/' + producto.id + '/variantes';
+  const extra = await api(variantesRuta, { token: admin, method: 'POST', body: { talla: 'XS', color: 'Azul', stock: 5 } });
+  assert.equal(extra.status, 201, JSON.stringify(extra.datos));
+  const varianteRuta = variantesRuta + '/' + extra.datos.id;
+  assert.equal((await api(varianteRuta)).datos.stock, 5);
+  assert.equal((await api(variantesRuta)).datos.length, 3);
+  assert.equal((await api(varianteRuta, { token: admin, method: 'PUT', body: { talla: 'XS', color: 'Verde' } })).datos.color, 'Verde');
+  assert.equal((await api(varianteRuta, { token: admin, method: 'DELETE' })).status, 204);
+  assert.equal((await api(varianteRuta)).status, 404);
+  const inventario = await api('/api/inventario/producto/' + producto.id);
+  assert.equal(inventario.datos.some((v) => v.variante_id === extra.datos.id), false);
+  const compra = await api('/api/pagos/checkout', {
+    method: 'POST', token: cliente, headers: { 'Idempotency-Key': randomUUID() },
+    body: { items: [{ variante_id: extra.datos.id, cantidad: 1 }], tarjeta: tarjeta('4242424242424242') }
+  });
+  assert.ok([404, 409].includes(compra.status), String(compra.status));
+  assert.equal((await api('/api/categorias/' + producto.categoria_id, { token: admin, method: 'DELETE' })).status, 409);
+});
+
 await paso('Errores uniformes y sin datos sensibles', async () => {
   const r = await api('/api/pedidos/abc', { token: cliente });
   assert.equal(r.status, 400);
@@ -173,6 +213,15 @@ await paso('Request ID correlacionado Gateway ↔ Sales ↔ Catalog en /api/logs
   assert.equal(resumen.status, 200);
   assert.ok(resumen.datos.totales.solicitudes > 0);
   assert.ok(resumen.datos.negocio.some((e) => e.nombre === 'payment_approved'));
+});
+
+await paso('Cerrar sesión revoca el JWT en Auth, Sales, Catalog y Observability', async () => {
+  assert.equal((await api('/api/auth/logout', { method: 'POST', token: admin })).status, 204);
+  for (const ruta of ['/api/auth/me', '/api/pedidos', '/api/logs']) {
+    assert.equal((await api(ruta, { token: admin })).status, 401, ruta);
+  }
+  assert.equal((await api('/api/categorias', { token: admin, method: 'POST', body: {} })).status, 401);
+  assert.equal((await api('/api/pedidos', { token: cliente })).status, 200);
 });
 
 const fallos = resultados.filter(([r]) => r === 'FALLO').length;

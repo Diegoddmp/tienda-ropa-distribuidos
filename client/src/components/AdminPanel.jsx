@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import socket from "../services/socket";
 import { readApiError, publicErrorMessage } from "../services/apiError";
 import { apiFetch } from "../services/api";
@@ -18,6 +18,10 @@ const ETIQUETAS = { pendiente: "Pendiente", preparando: "Preparando", enviado: "
 import "./AdminPanel.css";
 
 function AdminPanel() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#admin-panel-inventory-title") document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
 
   // Estado de conexión con el servidor
   const [conectado, setConectado] = useState(false);
@@ -106,8 +110,8 @@ function AdminPanel() {
     if (savingStock[varianteId]) return;
     const valor = stockDrafts[varianteId] ?? String(item.stock);
     const stock = Number(valor);
-    if (!valor.trim() || !Number.isSafeInteger(stock) || stock < 0) {
-      setStockFeedback((prev) => ({ ...prev, [varianteId]: { error: true, mensaje: "Ingresa un número entero mayor o igual a cero." } }));
+    if (!valor.trim() || !Number.isInteger(stock) || stock < 0 || stock > 2147483647) {
+      setStockFeedback((prev) => ({ ...prev, [varianteId]: { error: true, mensaje: "Ingresa un número entero entre 0 y 2147483647." } }));
       return;
     }
     setSavingStock((prev) => ({ ...prev, [varianteId]: true }));
@@ -220,11 +224,12 @@ function AdminPanel() {
     <div className="admin-panel">
       <header className="admin-panel__header">
         <div>
-          <p className="admin-panel__eyebrow"><Link to="/">← VOLVER A LA TIENDA</Link> / ADMINISTRACIÓN</p>
+          <p className="admin-panel__eyebrow"><Link to="/">← LUNARIA</Link> / ADMINISTRACIÓN</p>
           <h1 className="admin-panel__title">Panel de Administración</h1>
           <p className="admin-panel__subtitle">Gestión de pedidos e inventario de la tienda</p>
           <nav className="admin-panel__tabs" aria-label="Secciones de administración">
             <Link to="/admin" aria-current="page">Pedidos e inventario</Link>
+            <Link to="/admin/catalogo">Categorías y productos</Link>
             <Link to="/admin/observabilidad">Observabilidad</Link>
           </nav>
         </div>
@@ -345,7 +350,7 @@ function AdminPanel() {
                     <form className="admin-panel__stock-form" onSubmit={(event) => ajustarStock(event, item)} noValidate aria-busy={Boolean(savingStock[item.variante_id])}>
                       <label className="admin-panel__stock-label" htmlFor={`stock-${item.variante_id}`}>Nuevo stock</label>
                       <div className="admin-panel__stock-controls">
-                        <input id={`stock-${item.variante_id}`} type="number" min="0" step="1" inputMode="numeric" value={stockDrafts[item.variante_id] ?? String(item.stock)} disabled={savingStock[item.variante_id]} aria-label={`Nuevo stock de ${item.producto}, talla ${item.talla}, color ${item.color}`} aria-invalid={Boolean(stockFeedback[item.variante_id]?.error)} aria-describedby={stockFeedback[item.variante_id] ? `stock-feedback-${item.variante_id}` : undefined} onChange={(event) => { setStockDrafts((prev) => ({ ...prev, [item.variante_id]: event.target.value })); setStockFeedback((prev) => ({ ...prev, [item.variante_id]: null })); }} />
+                        <input id={`stock-${item.variante_id}`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={stockDrafts[item.variante_id] ?? String(item.stock)} disabled={savingStock[item.variante_id]} aria-label={`Nuevo stock de ${item.producto}, talla ${item.talla}, color ${item.color}`} aria-invalid={Boolean(stockFeedback[item.variante_id]?.error)} aria-describedby={stockFeedback[item.variante_id] ? `stock-feedback-${item.variante_id}` : undefined} onChange={(event) => { setStockDrafts((prev) => ({ ...prev, [item.variante_id]: event.target.value })); setStockFeedback((prev) => ({ ...prev, [item.variante_id]: null })); }} />
                         <button type="submit" disabled={savingStock[item.variante_id]}>{savingStock[item.variante_id] ? "Guardando…" : "Guardar"}</button>
                       </div>
                       {stockFeedback[item.variante_id] && <p id={`stock-feedback-${item.variante_id}`} className={`admin-panel__stock-feedback ${stockFeedback[item.variante_id].error ? "is-error" : ""}`} role={stockFeedback[item.variante_id].error ? "alert" : "status"}>{stockFeedback[item.variante_id].mensaje}</p>}

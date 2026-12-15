@@ -82,7 +82,7 @@ Los bloques representan casos independientes. Mantén fuera del registro el corr
 
 ```powershell
 $env:LOG_DIR = Join-Path $env:TEMP ('tienda-regresion-logs-' + [guid]::NewGuid().ToString('N'))
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs
 Remove-Item Env:LOG_DIR
 ```
 

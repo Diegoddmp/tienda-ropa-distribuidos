@@ -81,7 +81,10 @@ export default function AuthProvider({ children }) {
       abrirSesion(await pedirSesion('/api/auth/registro', datos, 'No se pudo crear la cuenta.')),
     iniciarConGoogle: async (credential) =>
       abrirSesion(await pedirSesion('/api/auth/google', { credential }, 'No se pudo iniciar sesión con Google.')),
-    cerrarSesion: () => cerrarSesion(),
+    cerrarSesion: () => {
+      if (token) apiFetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => {});
+      cerrarSesion();
+    },
   }), [token, sesion, avisoSesion, abrirSesion, cerrarSesion]);
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;

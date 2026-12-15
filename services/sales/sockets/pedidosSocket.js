@@ -1,5 +1,5 @@
 const { logger } = require('../lib/logger');
-const { verificarToken, esAdministrador } = require('../lib/auth');
+const { verificarToken, comprobarSesion, esAdministrador } = require('../lib/auth');
 
 const SALA_ADMINS = 'admins';
 const salaUsuario = (id) => `usuario:${id}`;
@@ -11,11 +11,12 @@ const salaUsuario = (id) => `usuario:${id}`;
 function configurarPedidosSocket(io) {
 
     // Autorización en el handshake: el cliente envía io(url, { auth: { token } })
-    io.use((socket, next) => {
+    io.use(async (socket, next) => {
         const token = socket.handshake.auth?.token;
         if (!token) return next();
         try {
             socket.data.usuario = verificarToken(token);
+            await comprobarSesion(token, socket.data.usuario);
             next();
         } catch {
             logger.warn('Conexión Socket.IO rechazada', { type: 'security', event: 'socket_unauthorized' });
@@ -29,6 +30,21 @@ function configurarPedidosSocket(io) {
     io.on('connection', (socket) => {
         const usuario = socket.data.usuario;
         if (usuario) {
+            const expirar = () => socket.disconnect(true);
+            const expiracion = setTimeout(expirar, Math.min(2_147_000_000, Math.max(0, usuario.exp * 1000 - Date.now())));
+            expiracion.unref();
+            const comprobar = process.env.SESSION_AUTH_URL ? setInterval(async () => {
+                try {
+                    await comprobarSesion(socket.handshake.auth.token, usuario);
+                } catch (error) {
+                    if (error.status === 401) expirar();
+                }
+            }, 15_000) : undefined;
+            comprobar?.unref?.();
+            socket.once('disconnect', () => {
+                clearTimeout(expiracion);
+                clearInterval(comprobar);
+            });
             socket.join(salaUsuario(usuario.id));
             if (esAdministrador(usuario)) socket.join(SALA_ADMINS);
         }

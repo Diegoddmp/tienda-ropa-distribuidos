@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { authHeader } = require('./test-tokens.cjs');
 const { assertHttpError } = require('./assert-http-error.cjs');
-const { createMemoryServer } = require('../backend/test/support/memory-server.cjs');
+const { createMemoryServer } = require('../tests/support/memory-server.cjs');
 const { validarTarjeta, luhnValido, TARJETAS_PRUEBA } = require('../services/sales/lib/tarjetas');
 
 const VISA_OK = { numero: '4242 4242 4242 4242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' };
@@ -28,7 +28,7 @@ test('tarjetas de prueba: Luhn, vencimiento, CVV y rechazo de tarjetas que no so
 });
 
 test('checkout simulado: aprobado, rechazado, idempotencia, permisos y reembolso', { timeout: 15000 }, async (t) => {
-    const server = await createMemoryServer(0, { useSales: true });
+    const server = await createMemoryServer();
     t.after(() => server.close());
     const pagar = (body, { rol = 'cliente', clave = randomUUID() } = {}) => fetch(`${server.url}/api/pagos/checkout`, {
         method: 'POST',

@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
@@ -5,7 +6,7 @@ const { createServer } = require('node:http');
 const { createGateway } = require('../services/api-gateway/server');
 const { createAuthServer } = require('../services/auth/server');
 const { assertHttpError } = require('./assert-http-error.cjs');
-const { createMemoryServer } = require('../backend/test/support/memory-server.cjs');
+const { createMemoryServer } = require('../tests/support/memory-server.cjs');
 const { tokens, authHeader } = require('./test-tokens.cjs');
 const { io } = require('../client/node_modules/socket.io-client');
 
@@ -135,7 +136,7 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
 });
 
 test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en memoria', { timeout: 15000 }, async t => {
-    const sales = await createMemoryServer(0, { useSales: true });
+    const sales = await createMemoryServer();
     const gateway = createGateway({
         authUrl: 'http://127.0.0.1:1',
         catalogUrl: 'http://127.0.0.1:1',
@@ -168,7 +169,7 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
 
         const request = (path, method, body) => fetch(url + '/api' + path, {
             method,
-            headers: { 'Content-Type': 'application/json', ...authHeader('admin') },
+            headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), ...authHeader('admin') },
             body: JSON.stringify(body)
         });
         const adjustmentEvents = clients.map(socket => waitForEvent(socket, 'inventory:update'));
@@ -177,7 +178,8 @@ test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en me
 
         const orderEvents = clients.map(socket => waitForEvent(socket, 'order:new'));
         const stockEvents = clients.map(socket => waitForEvent(socket, 'inventory:update'));
-        const purchase = await request('/pedidos', 'POST', {
+        const purchase = await request('/pagos/checkout', 'POST', {
+            tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' },
             nombre_cliente: 'Compra en memoria',
             items: [{ variante_id: 1, cantidad: 1 }]
         });

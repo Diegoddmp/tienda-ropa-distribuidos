@@ -10,11 +10,15 @@ const { verificarToken } = require('../services/auth/lib/auth');
 function crearPoolUsuarios() {
     const roles = { 1: 'cliente', 2: 'administrador' };
     const usuarios = [];
+    const revocadas = new Set();
     const conRol = (u) => u && { ...u, rol: roles[u.rol_id] };
     return {
         usuarios,
         async query(sql, params = []) {
             const text = (typeof sql === 'string' ? sql : sql.text).replace(/\s+/g, ' ').trim();
+            if (text.startsWith('DELETE FROM sesiones_revocadas')) return { rowCount: 0 };
+            if (text.startsWith('INSERT INTO sesiones_revocadas')) { revocadas.add(params[0]); return { rowCount: 1 }; }
+            if (text.startsWith('SELECT 1 FROM sesiones_revocadas')) return { rowCount: Number(revocadas.has(params[0])) };
             if (text === 'SELECT NOW()') return { rows: [{}], rowCount: 1 };
             if (text.startsWith('INSERT INTO usuarios')) {
                 const [nombre, apellido, correo, password_hash, rol] = params;
@@ -73,7 +77,9 @@ test('Auth: registro, login, Google y /me', { timeout: 20000 }, async (t) => {
         const body = await response.json();
         assert.deepEqual(body.usuario, { id: 10, nombre: 'Ana', apellido: 'Pérez', correo: 'ana@test.com', rol: 'cliente' });
         assert.ok(!('password_hash' in body.usuario));
-        assert.deepEqual(verificarToken(body.token), { id: 10, rol: 'cliente', nombre: 'Ana' });
+        const { id, rol, nombre, jti, exp } = verificarToken(body.token);
+        assert.deepEqual({ id, rol, nombre }, { id: 10, rol: 'cliente', nombre: 'Ana' });
+        assert.ok(jti && Number.isSafeInteger(exp));
         assert.match(pool.usuarios[0].password_hash, /^\$2[aby]\$10\$/);
         assert.notEqual(pool.usuarios[0].password_hash, 'clave1234');
 
@@ -127,10 +133,23 @@ test('Auth: registro, login, Google y /me', { timeout: 20000 }, async (t) => {
         await assertHttpError(await fetch(url + '/me', { headers: { Authorization: 'Bearer ' + tokens.cliente } }), 401);
     });
 
+    await t.test('logout revoca solo la sesión indicada y rechaza intentos repetidos de login', async () => {
+        const a = await (await post('/login', { correo: 'ana@test.com', password: 'clave1234' })).json();
+        const b = await (await post('/login', { correo: 'ana@test.com', password: 'clave1234' })).json();
+        const autorizado = (token) => ({ Authorization: 'Bearer ' + token });
+        assert.equal((await fetch(url + '/logout', { method: 'POST', headers: autorizado(a.token) })).status, 204);
+        await assertHttpError(await fetch(url + '/me', { headers: autorizado(a.token) }), 401);
+        assert.equal((await fetch(url + '/me', { headers: autorizado(b.token) })).status, 200);
+        for (let i = 0; i < 8; i++) await assertHttpError(await post('/login', { correo: 'limit@test.com', password: 'ficticia' }), 401);
+        const limite = await post('/login', { correo: 'limit@test.com', password: 'ficticia' });
+        assert.ok(Number(limite.headers.get('Retry-After')) > 0);
+        await assertHttpError(limite, 429);
+    });
+
     await t.test('un token expirado se rechaza con un mensaje claro', async () => {
         const jwt = require('../services/auth/node_modules/jsonwebtoken');
         const vencido = jwt.sign({ rol: 'cliente', nombre: 'Ana' }, process.env.JWT_SECRET,
-            { subject: '10', issuer: 'tienda-auth', expiresIn: -10 });
+            { subject: '10', issuer: 'tienda-auth', audience: 'tienda-api', expiresIn: -10 });
         const body = await assertHttpError(await fetch(url + '/me', { headers: { Authorization: 'Bearer ' + vencido } }), 401);
         assert.equal(body.message, 'La sesión expiró');
         const otroEmisor = jwt.sign({ rol: 'administrador' }, process.env.JWT_SECRET, { subject: '10', issuer: 'otro' });

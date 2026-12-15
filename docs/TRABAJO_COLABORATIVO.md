@@ -14,15 +14,14 @@ Cada equipo puede arrancar su propia base de desarrollo siguiendo el README. El 
 | Línea de trabajo | Archivos que conviene revisar al empezar |
 |---|---|
 | Seguridad | `services/auth/routes/auth.routes.js` y `services/auth/server.js` para identidad. `services/api-gateway/server.js` y los routers de Catalog y Sales para definir acceso. `services/sales/sockets/pedidosSocket.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `services/auth/migrations/` describen usuarios y roles. |
-| Transacciones | `services/sales/routes/pedidos.routes.js` y `services/sales/routes/inventario.routes.js` para la compra, los bloqueos y el stock. `services/catalog/routes/productos.routes.js` para el alta atómica con variantes. `backend/test/realtime.test.cjs` cubre confirmación y reversión simuladas. |
+| Transacciones | `services/sales/routes/pedidos.routes.js` y `services/sales/routes/inventario.routes.js` para la compra, los bloqueos y el stock. `services/catalog/routes/productos.routes.js` para el alta atómica con variantes. `tests/realtime.test.cjs` cubre confirmación y reversión simuladas. |
 | Errores | `services/api-gateway/server.js` para fallos del proxy. Los `server.js` y `config/db.js` de cada servicio para disponibilidad de PostgreSQL. Los routers de Catalog y Sales para validaciones y fallos de negocio. |
 | Observabilidad | Los `server.js` del Gateway y de cada servicio como entradas HTTP. `services/sales/sockets/pedidosSocket.js` como entrada de conexiones en tiempo real. `compose.yaml` define los procesos y las comprobaciones de salud. |
 
-## Dependencias del backend original
+## Retirada del monolito
 
-Los servicios de Compose se construyen desde `client/` y `services/`. El monolito queda como respaldo. La suite aún usa `backend/test/realtime.test.cjs` y `backend/test/support/memory-server.cjs`. El comando de demostración del servidor en memoria también conserva un modo legado. Las instrucciones opcionales de arranque local reutilizan `backend/.env` cuando existe.
+Compose usa `client/` y `services/`. Las pruebas y el servidor de datos simulados viven en `tests/`. El contrato anterior y su historial quedan disponibles en Git. Los esquemas SQL de referencia se conservan en `database/`.
 
-Para una retirada posterior, traslada las dos pruebas y su soporte fuera de `backend/` y actualiza las referencias en `scripts/test-api-gateway.cjs` y la documentación. Se pueden valorar para retiro, tras revisar el uso legado, `backend/server.js`, `backend/routes/`, `backend/sockets/`, `backend/config/`, los manifiestos de npm y `backend/prueba-concurrencia.js`. La prueba manual de concurrencia envía compras por HTTP y debe apuntar a datos ficticios.
 
 ## Auditoría de dependencias
 

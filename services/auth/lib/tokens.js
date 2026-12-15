@@ -1,6 +1,7 @@
 // Emisión de JWT. Solo el servicio Auth firma tokens.
+const { randomUUID } = require('node:crypto');
 const jwt = require('jsonwebtoken');
-const { EMISOR, secretoJwt } = require('./auth');
+const { EMISOR, AUDIENCIA, secretoJwt } = require('./auth');
 
 function firmarToken(usuario) {
     return jwt.sign(
@@ -10,7 +11,9 @@ function firmarToken(usuario) {
             algorithm: 'HS256',
             subject: String(usuario.id),
             issuer: EMISOR,
-            expiresIn: process.env.JWT_EXPIRES_IN || '2h'
+            audience: AUDIENCIA,
+            jwtid: randomUUID(),
+            expiresIn: process.env.JWT_EXPIRES_IN || '30m'
         }
     );
 }

@@ -34,4 +34,4 @@ La inspección de metadatos se ejecutó con `BEGIN READ ONLY` sobre PostgreSQL 1
 | `activo` | `boolean` | Obligatorio. `true` por defecto. |
 | `creado_en`, `actualizado_en` | `timestamp with time zone` | Obligatorios. `now()` por defecto. |
 
-El alcance de Auth en esta etapa se limita a arranque, enrutamiento y salud. Catalog y Sales siguen atendiendo sus operaciones sin consultar Auth.
+Auth ofrece registro, inicio de sesión, Google y revocación de sesiones. La [guía de seguridad](SEGURIDAD.md) documenta el contrato vigente.

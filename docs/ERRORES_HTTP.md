@@ -31,7 +31,7 @@ Al integrar con la rama de seguridad y transacciones, revisa `services/auth/serv
 Ejecuta desde la raíz del repositorio. Las compras, ajustes y fallos de conexión de la suite usan servidores y pools simulados.
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs
 ```
 
 Para probar HTTP desde Postman o PowerShell, usa un proyecto separado con datos de prueba y puertos distintos de los de la tienda migrada.

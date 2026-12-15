@@ -1,4 +1,5 @@
 const express = require('express');
+const { limitarLogin } = require('../lib/login-limit');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
 const { AppError } = require('../lib/http-errors');
@@ -104,10 +105,14 @@ function crearVerificadorGoogle() {
     };
 }
 
-function crearAuthRoutes(pool, { verificarGoogle = crearVerificadorGoogle() } = {}) {
+function crearAuthRoutes(pool, { verificarGoogle = crearVerificadorGoogle(), loginLimit } = {}) {
     const router = express.Router();
 
     router.get('/health', health);
+    router.use((_req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        next();
+    });
 
     // ============================================
     // POST /api/auth/registro: crea una cuenta de cliente
@@ -140,10 +145,10 @@ function crearAuthRoutes(pool, { verificarGoogle = crearVerificadorGoogle() } = 
     // ============================================
     // POST /api/auth/login: correo y contraseña → JWT
     // ============================================
-    router.post('/login', async (req, res) => {
+    router.post('/login', limitarLogin(loginLimit), async (req, res) => {
         const { password } = req.body ?? {};
         const correo = normalizarCorreo(req.body?.correo);
-        if (!correo || typeof password !== 'string' || !password) {
+        if (!correo || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
             throw new AppError(400, 'Ingrese correo y contraseña');
         }
 
@@ -203,7 +208,18 @@ function crearAuthRoutes(pool, { verificarGoogle = crearVerificadorGoogle() } = 
     // ============================================
     // GET /api/auth/me: datos del usuario del token
     // ============================================
+    router.post('/logout', requerirAutenticacion, async (req, res) => {
+        await pool.query('DELETE FROM sesiones_revocadas WHERE expira_en <= NOW()');
+        await pool.query(
+            'INSERT INTO sesiones_revocadas (id, expira_en) VALUES ($1, to_timestamp($2)) ON CONFLICT DO NOTHING',
+            [req.usuario.jti, req.usuario.exp]
+        );
+        res.sendStatus(204);
+    });
+
     router.get('/me', requerirAutenticacion, async (req, res) => {
+        const revocada = await pool.query('SELECT 1 FROM sesiones_revocadas WHERE id = $1', [req.usuario.jti]);
+        if (revocada.rowCount) throw new AppError(401, 'La sesi?n fue cerrada');
         const resultado = await pool.query(`${SELECT_USUARIO} WHERE u.id = $1`, [req.usuario.id]);
         const usuario = resultado.rows[0];
         if (!usuario || !usuario.activo) throw new AppError(401, 'La cuenta ya no está disponible');

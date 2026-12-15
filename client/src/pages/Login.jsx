@@ -43,7 +43,7 @@ export default function Login() {
   return (
     <section className="auth-page" aria-labelledby="login-title">
       <div className="auth-card">
-        <span className="fashion-eyebrow">Bienvenida de nuevo</span>
+        <span className="fashion-eyebrow">Bienvenida a Lunaria</span>
         <h1 id="login-title">Inicia sesión.</h1>
         <p className="auth-intro">Entra para comprar, ver tus pedidos y seguir tus envíos.</p>
 

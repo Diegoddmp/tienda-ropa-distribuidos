@@ -2,15 +2,15 @@
 .fashion-store .checkout { padding: 44px 0 64px; color: var(--fashion-ink); }
 .fashion-store .checkout__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 28px; margin-bottom: 32px; border-bottom: 1px solid var(--fashion-line); }
 .fashion-store .checkout__header .fashion-eyebrow a { color: inherit; text-underline-offset: 4px; }
-.fashion-store .checkout__header h1 { margin: 0; font-family: var(--fashion-display); font-size: clamp(32px, 4vw, 56px); font-weight: 400; letter-spacing: -1.6px; line-height: 1.1; }
-.fashion-store .checkout__badge { display: inline-flex; align-items: center; gap: 9px; margin: 0; padding: 10px 16px; border: 1px solid #d8e2d3; background: #eef2ea; color: var(--fashion-success); font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; white-space: nowrap; }
+.fashion-store .checkout__header h1 { margin: 0; font-family: var(--fashion-display); font-size: clamp(32px, 4vw, 56px); font-weight: 400; color: var(--fashion-plum); letter-spacing: -.048em; line-height: 1.1; }
+.fashion-store .checkout__badge { display: inline-flex; align-items: center; gap: 9px; margin: 0; padding: 10px 16px; border: 1px solid #c2e0d1; border-radius: 18px; background: var(--fashion-success-bg); color: var(--fashion-success); font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; white-space: nowrap; }
 .fashion-store .checkout__badge svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 .fashion-store .checkout__grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .9fr); gap: 48px; align-items: start; }
 .fashion-store .checkout__form { min-width: 0; }
-.fashion-store .checkout-step { min-width: 0; margin: 0 0 28px; padding: 26px 28px 20px; border: 1px solid var(--fashion-line); background: var(--fashion-paper); }
+.fashion-store .checkout-step { min-width: 0; margin: 0 0 28px; padding: 26px 28px 20px; border: 1px solid var(--fashion-line); border-radius: 20px; background: var(--fashion-paper); box-shadow: var(--fashion-shadow); }
 .fashion-store .checkout-step legend { display: flex; align-items: center; gap: 12px; padding: 0 10px; margin-left: -10px; font-family: var(--fashion-display); font-size: 22px; }
-.fashion-store .checkout-step__num { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--fashion-ink); border-radius: 50%; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11px; }
+.fashion-store .checkout-step__num { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--fashion-line); border-radius: 50%; background: var(--fashion-blush); color: var(--fashion-accent); font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 11px; }
 .fashion-store .checkout-step .fashion-field { width: 100%; }
 .fashion-store .checkout-step .fashion-field[aria-invalid='true'] { border-color: var(--fashion-error); }
 .fashion-store .checkout-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
@@ -26,7 +26,7 @@
 .fashion-store .pay-card.is-flipped .pay-card__inner { transform: rotateY(180deg); }
 .fashion-store .pay-card__face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 22px 24px; border-radius: 16px; color: #f7f4ec; backface-visibility: hidden; overflow: hidden; box-shadow: 0 18px 40px -18px rgba(36, 37, 33, .55), inset 0 1px 0 rgba(255, 255, 255, .15); }
 .fashion-store .pay-card__face::after { content: ''; position: absolute; inset: -40% -10% auto auto; width: 70%; height: 120%; background: radial-gradient(closest-side, rgba(255, 255, 255, .16), transparent); pointer-events: none; }
-.fashion-store .pay-card--generica .pay-card__face { background: linear-gradient(135deg, #4a4a43, #242521); }
+.fashion-store .pay-card--generica .pay-card__face { background: linear-gradient(140deg, #a53964, #5f284e 52%, #3c2049); }
 .fashion-store .pay-card--visa .pay-card__face { background: linear-gradient(135deg, #2f3c5a, #182033); }
 .fashion-store .pay-card--mastercard .pay-card__face { background: linear-gradient(135deg, #3d3a35, #1d1c1a); }
 .fashion-store .pay-card--amex .pay-card__face { background: linear-gradient(135deg, #3f6a66, #1f3d3a); }
@@ -51,12 +51,12 @@
 .fashion-store .pay-card__back p { margin: auto 24px 0; font-size: 9px; letter-spacing: .6px; opacity: .7; }
 
 /* ---------- Tarjetas de prueba ---------- */
-.fashion-store .checkout-testcards { margin: 18px 0 6px; padding: 16px; border: 1px dashed #cfccbf; background: #f7f5ef; }
+.fashion-store .checkout-testcards { margin: 18px 0 6px; padding: 16px; border: 1px dashed #d3a9bd; border-radius: 14px; background: #fbf0f7; }
 .fashion-store .checkout-testcards > p { margin: 0 0 12px; color: var(--fashion-muted); font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; }
 .fashion-store .checkout-testcards__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.fashion-store .checkout-testcard { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--fashion-line); border-left: 3px solid; background: var(--fashion-paper); color: var(--fashion-ink); text-align: left; font: inherit; cursor: pointer; transition: transform .15s ease, border-color .15s ease; }
+.fashion-store .checkout-testcard { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--fashion-line); border-left: 3px solid; border-radius: 10px; background: var(--fashion-paper); color: var(--fashion-ink); text-align: left; font: inherit; cursor: pointer; transition: transform .15s ease, border-color .15s ease; }
 .fashion-store .checkout-testcard:hover { transform: translateY(-1px); border-color: var(--fashion-ink); }
-.fashion-store .checkout-testcard:focus-visible { outline: 2px solid #75634b; outline-offset: 2px; }
+.fashion-store .checkout-testcard:focus-visible { outline: 2px solid var(--fashion-focus); outline-offset: 2px; }
 .fashion-store .checkout-testcard.is-aprobado { border-left-color: #6f8669; }
 .fashion-store .checkout-testcard.is-rechazado { border-left-color: #ac7c6c; }
 .fashion-store .checkout-testcard__brand { font-size: 11px; font-weight: 500; }
@@ -67,7 +67,7 @@
 .fashion-store .checkout-aside { position: sticky; top: 16px; display: grid; gap: 18px; }
 .fashion-store .checkout-card-aside .pay-card { margin: 0 auto; }
 .fashion-store .checkout-card-inline { display: none; }
-.fashion-store .checkout-summary { padding: 26px 28px; border: 1px solid var(--fashion-line); background: #f5f3ed; }
+.fashion-store .checkout-summary { padding: 26px 28px; border: 1px solid var(--fashion-line); border-radius: 20px; background: #fcf0f6; box-shadow: var(--fashion-shadow); }
 .fashion-store .checkout-summary h2 { margin: 0; font-family: var(--fashion-display); font-size: 26px; font-weight: 400; }
 .fashion-store .checkout-summary__count { margin: 4px 0 18px; color: var(--fashion-muted); font-size: 11px; }
 .fashion-store .checkout-summary ul { margin: 0 0 18px; padding: 0; list-style: none; border-top: 1px solid var(--fashion-line); }
@@ -83,15 +83,15 @@
 
 /* ---------- Alertas ---------- */
 .fashion-store .checkout-alert { display: grid; gap: 6px; margin: 0 0 24px; padding: 16px 20px; border: 1px solid; font-size: 12px; }
-.fashion-store .checkout-alert--error { border-color: #e9d8cf; background: #f7eee9; color: var(--fashion-error); }
+.fashion-store .checkout-alert--error { border-color: #edbfd0; border-radius: 14px; background: var(--fashion-error-bg); color: var(--fashion-error); }
 .fashion-store .checkout-alert span { color: #7c6a62; }
 .fashion-store .checkout-alert .fashion-link-button { justify-self: start; }
 
 /* ---------- Procesando ---------- */
 .fashion-store .checkout-processing { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(36, 37, 33, .45); backdrop-filter: blur(3px); animation: checkout-fade .2s ease; }
-.fashion-store .checkout-processing__box { width: min(100%, 380px); padding: 34px 32px; background: var(--fashion-paper); text-align: center; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .5); }
+.fashion-store .checkout-processing__box { width: min(100%, 380px); padding: 34px 32px; border-radius: 22px; background: var(--fashion-paper); text-align: center; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .5); }
 .fashion-store .checkout-processing__box h2 { margin: 18px 0 18px; font-family: var(--fashion-display); font-size: 26px; font-weight: 400; }
-.fashion-store .checkout-processing__spinner { width: 46px; height: 46px; margin: 0 auto; border: 2px solid var(--fashion-line); border-top-color: var(--fashion-ink); border-radius: 50%; animation: checkout-spin .9s linear infinite; }
+.fashion-store .checkout-processing__spinner { width: 46px; height: 46px; margin: 0 auto; border: 2px solid var(--fashion-line); border-top-color: var(--fashion-accent); border-radius: 50%; animation: checkout-spin .9s linear infinite; }
 .fashion-store .checkout-processing ol { margin: 0; padding: 0; list-style: none; text-align: left; }
 .fashion-store .checkout-processing li { position: relative; padding: 9px 0 9px 28px; color: #a9a79d; font-size: 12px; transition: color .3s ease; }
 .fashion-store .checkout-processing li::before { content: ''; position: absolute; left: 4px; top: 50%; width: 10px; height: 10px; border: 1px solid currentColor; border-radius: 50%; transform: translateY(-50%); }
@@ -102,7 +102,7 @@
 
 /* ---------- Resultado ---------- */
 .fashion-store .checkout--result { display: grid; place-items: center; }
-.fashion-store .checkout-result { width: min(100%, 560px); padding: 44px 40px; border: 1px solid var(--fashion-line); background: var(--fashion-paper); text-align: center; animation: checkout-rise .45s ease; }
+.fashion-store .checkout-result { width: min(100%, 560px); padding: 44px 40px; border: 1px solid var(--fashion-line); border-radius: 22px; background: var(--fashion-paper); box-shadow: var(--fashion-shadow); text-align: center; animation: checkout-rise .45s ease; }
 .fashion-store .checkout-result h1 { margin: 0 0 10px; font-family: var(--fashion-display); font-size: clamp(30px, 4vw, 44px); font-weight: 400; letter-spacing: -1px; }
 .fashion-store .checkout-result > p { color: var(--fashion-muted); }
 .fashion-store .checkout-result--ok .fashion-eyebrow { color: var(--fashion-success); }

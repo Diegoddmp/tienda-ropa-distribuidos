@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
@@ -19,7 +20,7 @@ const { tokens, authHeader } = require('./test-tokens.cjs');
 
 const { createAuthServer } = require('../services/auth/server');
 const { createGateway } = require('../services/api-gateway/server');
-const { createMemoryServer } = require('../backend/test/support/memory-server.cjs');
+const { createMemoryServer } = require('../tests/support/memory-server.cjs');
 
 function readLogs(service, type = 'application') {
     const path = join(logRoot, service);
@@ -46,7 +47,7 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
     auth.listen(0, '127.0.0.1');
     await once(auth, 'listening');
     const authUrl = 'http://127.0.0.1:' + auth.address().port;
-    const sales = await createMemoryServer(0, { useSales: true });
+    const sales = await createMemoryServer();
     try {
         assert.equal((await fetch(authUrl + '/health/ready')).status, 200);
         canConnect = false;
@@ -62,12 +63,12 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
 
         // Sales necesita un JWT real; se comprueba más abajo que tampoco aparezca en los logs.
         const request = (path, method, body) => fetch(sales.url + path, {
-            method, headers: { ...headers, ...authHeader('admin') }, body: JSON.stringify(body)
+            method, headers: { ...headers, 'Idempotency-Key': randomUUID(), ...authHeader('admin') }, body: JSON.stringify(body)
         });
-        const purchase = { nombre_cliente: 'LOG_SENTINEL_NAME', items: [{ variante_id: 1, cantidad: 9 }] };
-        await assertHttpError(await request('/api/pedidos', 'POST', purchase), 409);
+        const purchase = { tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }, nombre_cliente: 'LOG_SENTINEL_NAME', items: [{ variante_id: 1, cantidad: 9 }] };
+        await assertHttpError(await request('/api/pagos/checkout', 'POST', purchase), 409);
         purchase.items[0].cantidad = 1;
-        assert.equal((await request('/api/pedidos', 'POST', purchase)).status, 201);
+        assert.equal((await request('/api/pagos/checkout', 'POST', purchase)).status, 201);
         sales.state.failCommit = true;
         await assertHttpError(await request('/api/inventario/variante/1', 'PATCH', {
             stock: 2, motivo: 'LOG_SENTINEL_BODY'
@@ -87,10 +88,10 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
         assert.ok(authLogs.filter(e => e.type === 'http').every(e => e.path === '/[sin-ruta]'));
         assert.ok(!salesLogs.some(e => e.type === 'http' && e.path === '/socket.io/'));
         assert.ok(salesLogs.some(e => e.event === 'stock_insufficient' && e.level === 'warn' && e.status === 409));
-        assert.ok(salesLogs.some(e => e.event === 'order_created' && e.level === 'info'));
+        assert.ok(salesLogs.some(e => e.event === 'payment_approved' && e.level === 'info'));
         assert.ok(salesLogs.some(e => e.event === 'transaction_rolled_back' && e.level === 'debug'));
         assert.ok(salesLogs.some(e => e.event === 'request_completed' && e.status === 201 &&
-            e.path === '/api/pedidos' && e.method === 'POST' && e.durationMs >= 0));
+            e.path === '/api/pagos/checkout' && e.method === 'POST' && e.durationMs >= 0));
         assert.ok(salesLogs.some(e => e.event === 'request_completed' && e.path === '/api/inventario/variante/:id'));
         const errorFile = await waitFor('archivo de errores de Sales', () => {
             const entries = readLogs('sales', 'error');
