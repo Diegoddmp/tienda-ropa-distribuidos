@@ -481,21 +481,26 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/pedidos",
+              "raw": "{{baseUrl}}/api/pagos/checkout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "pedidos"
+                "pagos",
+                "checkout"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"items\": [\n    {\n      \"variante_id\": 1,\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "raw": "{\n  \"items\": [\n    {\n      \"variante_id\": 1,\n      \"cantidad\": 1\n    }\n  ],\n  \"tarjeta\": {\n    \"numero\": \"4242424242424242\",\n    \"titular\": \"Cliente Prueba\",\n    \"vencimiento\": \"12/30\",\n    \"cvv\": \"123\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -527,28 +532,33 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{tokenCliente}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/pedidos",
+              "raw": "{{baseUrl}}/api/pagos/checkout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "pedidos"
+                "pagos",
+                "checkout"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"items\": [\n    {\n      \"variante_id\": {{varianteId}},\n      \"cantidad\": 1\n    }\n  ]\n}",
+              "raw": "{\n  \"items\": [\n    {\n      \"variante_id\": {{varianteId}},\n      \"cantidad\": 1\n    }\n  ],\n  \"tarjeta\": {\n    \"numero\": \"4242424242424242\",\n    \"titular\": \"Cliente Prueba\",\n    \"vencimiento\": \"12/30\",\n    \"cvv\": \"123\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Si varianteId no es 1, reemplázalo por un número en el cuerpo (Postman envía {{varianteId}} como texto entre comillas)."
+            "description": "Usa la variante guardada por la prueba de creación de producto."
           },
           "event": [
             {

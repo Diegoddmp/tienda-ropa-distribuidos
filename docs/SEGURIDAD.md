@@ -2,7 +2,7 @@
 
 ## Arquitectura
 
-Auth es el único servicio que **emite** tokens. Catalog y Sales los **verifican** por su cuenta con el mismo `JWT_SECRET`, sin consultar a Auth en cada petición. Es autenticación sin estado (*stateless*): si Auth se cae, las sesiones ya iniciadas siguen funcionando en Catalog y Sales.
+Auth emite los JWT. Catalog, Sales y Observability comprueban firma, emisor, audiencia y expiración, y usan `SESSION_AUTH_URL` para verificar la cuenta y la revocación en Auth. Las rutas públicas siguen disponibles cuando no se puede comprobar la sesión. Las protegidas responden `503` hasta que Auth se recupere.
 
 ```
 Navegador ──Authorization: Bearer <JWT>──▶ API Gateway :3000 ──▶ Auth    (firma JWT, bcrypt, Google)
@@ -25,7 +25,7 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 | Variable | Uso |
 |---|---|
 | `JWT_SECRET` | Obligatoria, mínimo 32 caracteres. La misma para Auth, Catalog y Sales. Genérala con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
-| `JWT_EXPIRES_IN` | Duración del token. Por defecto `2h`. |
+| `JWT_EXPIRES_IN` | Duración del token. Por defecto `30m`. |
 | `GOOGLE_CLIENT_ID` | Client ID de Google Cloud (es público). El *client secret* **no** se usa ni se guarda. Debe tener `http://localhost:5173` en «Orígenes autorizados de JavaScript». Auth necesita salida a Internet para descargar las llaves públicas de Google: por eso es el único servicio en la red `auth_salida`. |
 
 ## Endpoints de Auth
@@ -35,21 +35,22 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 | `POST /api/auth/registro` | `{ nombre, apellido?, correo, password }` | `201 { token, usuario }`. Siempre crea rol `cliente`. `409` si el correo existe. |
 | `POST /api/auth/login` | `{ correo, password }` | `200 { token, usuario }`. `401` con el mismo mensaje si el correo o la clave fallan. `403` si la cuenta está desactivada. |
 | `POST /api/auth/google` | `{ credential }` (ID token de Google) | `201` la primera vez (crea la cuenta), luego `200`. |
+| `POST /api/auth/logout` | — (requiere token) | `204`; revoca la sesión actual en PostgreSQL. |
 | `GET /api/auth/me` | — (requiere token) | `200 { usuario }` |
 
 Reglas de contraseña: 8 a 72 bytes, con letras y números. Se guarda con **bcryptjs** (costo 10). El login compara contra un hash ficticio cuando el correo no existe, para que el tiempo de respuesta no revele qué correos están registrados.
 
 **OAuth 2.0 / OpenID Connect con Google:** el frontend muestra el botón de Google Identity Services y recibe un *ID token* (JWT firmado por Google). Auth lo verifica con `google-auth-library`: firma, emisor, expiración y que la audiencia sea nuestro `GOOGLE_CLIENT_ID`. Exige `email_verified`. Luego busca o crea al usuario y emite **nuestro propio JWT**. Las cuentas creadas con Google no tienen contraseña local.
 
-**Cierre de sesión:** como el JWT no tiene estado, cerrar sesión consiste en que el frontend borre el token. El token deja de servir al expirar.
+**Cierre de sesión.** El navegador elimina la sesión de la pestaña y solicita a Auth revocar el identificador `jti`. Si la red impide completar la solicitud, la sesión se cierra localmente y los tokens emitidos expiran según su duración. Volver a iniciar sesión genera otro `jti`.
 
 ### Contenido del JWT
 
 ```json
-{ "sub": "2", "rol": "cliente", "nombre": "Ana", "iss": "tienda-auth", "iat": 1797281000, "exp": 1797288200 }
+{ "sub": "2", "rol": "cliente", "nombre": "Ana", "iss": "tienda-auth", "aud": "tienda-api", "jti": "e83215eb-4ed9-4f80-911a-be65654eea4a", "iat": 1797281000, "exp": 1797288200 }
 ```
 
-Se firma con HS256. La verificación fija el algoritmo y el emisor, así que un token `alg: none` o de otro emisor se rechaza.
+La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere expiración y `jti`. Auth limita login por correo e IP durante una ventana de 60 segundos. Responde `429` y `Retry-After` cuando se alcanza el límite. El Gateway reemplaza el encabezado interno de IP. El contador está en memoria del proceso.
 
 ## Matriz de permisos
 
@@ -58,7 +59,8 @@ Se firma con HS256. La verificación fija el algoritmo y el emisor, así que un 
 | `GET /api/productos`, `/api/categorias`, `/api/inventario/*` | ✅ | ✅ | ✅ |
 | `POST/PUT/DELETE /api/productos` | 401 | 403 | ✅ |
 | `PATCH /api/inventario/variante/:id` | 401 | 403 | ✅ |
-| `POST /api/pedidos` | 401 | ✅ (queda a su nombre) | ✅ |
+| `POST /api/pedidos` | 401 | 405 | 405 |
+| `POST /api/pagos/checkout` | 401 | ✅ | ✅ |
 | `GET /api/pedidos` | 401 | Solo los suyos | Todos |
 | `GET /api/pedidos/:id` | 401 | Solo los suyos (403 si es ajeno) | ✅ |
 | `PATCH /api/pedidos/:id/estado` | 401 | Solo cancelar uno suyo en `pendiente` | Cualquier transición válida |
@@ -70,13 +72,14 @@ El cliente envía el token en el handshake: `io(url, { auth: { token } })`.
 - Sin token, la conexión es anónima y solo recibe `inventory:update`, que el catálogo necesita y no contiene datos personales.
 - Con un token válido, el socket entra a la sala `usuario:<id>`. Si es administrador, también entra a `admins`.
 - Con un token inválido o expirado, la conexión se rechaza con `connect_error` y el mensaje `No autorizado`.
+- Las conexiones autenticadas se cierran al expirar el JWT. Con Auth disponible, Sales verifica su revocación cada 15 segundos.
 - `order:new` y `order:status` se envían solo a `admins` y a la sala del dueño del pedido. Antes se enviaban a todos, con el nombre del cliente incluido.
 
 ## Transacciones (Tema 6)
 
-### Compra con pago (`POST /api/pagos/checkout`) y sin pago (`POST /api/pedidos`)
+### Compra con pago (`POST /api/pagos/checkout`)
 
-Sales pide antes a Catalog los precios vigentes (`/internal/variantes`) y calcula el total en el servidor. Luego, en una sola transacción de `sales_db`: `BEGIN` → (checkout: reserva de la `Idempotency-Key` en `pagos`) → `SELECT … FOR UPDATE` de `inventario` en orden de `variante_id` → validación de stock → `INSERT` del pedido con `usuario_id` → descuento de stock → `detalle_pedido` → `movimientos_inventario` (`SALIDA`, con usuario) → (checkout: pago `aprobado` con el id del pedido) → `COMMIT`. Detalles del pago en [Pagos simulados](PAGOS_SIMULADOS.md). Ante cualquier error se hace `ROLLBACK`. Los eventos se emiten después del `COMMIT`.
+Sales pide antes a Catalog los precios vigentes (`/internal/variantes`) y calcula el total en el servidor. Luego, en una sola transacción de `sales_db`: `BEGIN` → reserva de la `Idempotency-Key` en `pagos` → `SELECT … FOR UPDATE` de `inventario` en orden de `variante_id` → validación de stock → `INSERT` del pedido con `usuario_id` → descuento de stock → `detalle_pedido` → `movimientos_inventario` (`SALIDA`, con usuario) → pago `aprobado` con el id del pedido → `COMMIT`. Detalles del pago en [Pagos simulados](PAGOS_SIMULADOS.md). Ante cualquier error se hace `ROLLBACK`. Los eventos se emiten después del `COMMIT`.
 
 ### Cambio de estado y cancelación (`PATCH /api/pedidos/:id/estado`)
 
@@ -113,5 +116,5 @@ En una sola transacción: `SELECT … FOR UPDATE` del pedido → validación de 
 ## Pruebas automatizadas
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs
 ```

@@ -1,0 +1,91 @@
+.admin-catalogo .admin-catalogo__boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-paper);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.admin-catalogo .admin-catalogo__boton:hover:not(:disabled) { background: var(--admin-sand); }
+.admin-catalogo .admin-catalogo__boton--principal { border-color: var(--fashion-accent); background: var(--fashion-accent); color: white; }
+.admin-catalogo .admin-catalogo__boton--principal:hover:not(:disabled) { background: var(--fashion-accent-hover); }
+.admin-catalogo .admin-catalogo__boton--peligro { color: var(--fashion-error); }
+.admin-catalogo .admin-catalogo__boton:disabled { opacity: .55; cursor: default; }
+.admin-catalogo .admin-catalogo__acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-catalogo .admin-catalogo__tabla { min-width: 610px; }
+.admin-catalogo .admin-catalogo__tabla th[scope='row'] {
+  padding: 16px 24px;
+  background: transparent;
+  color: var(--admin-ink);
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-catalogo .admin-catalogo__producto { display: flex; align-items: center; gap: 12px; min-width: 150px; }
+.admin-catalogo .admin-catalogo__imagen { width: 52px; height: 62px; flex: 0 0 auto; overflow: hidden; border-radius: 9px; background: var(--admin-sand); }
+.admin-catalogo .admin-catalogo__imagen > img { width: 100%; height: 100%; object-fit: cover; }
+.admin-catalogo .admin-catalogo__imagen .fashion-image-placeholder { padding: 0; gap: 0; min-height: 100%; }
+.admin-catalogo .admin-catalogo__imagen .fashion-image-placeholder svg { width: 25px; height: 22px; }
+.admin-catalogo .admin-catalogo__imagen .fashion-image-placeholder :is(span, small) { display: none; }
+
+.admin-catalogo .admin-catalogo__dialogo {
+  --dialogo-margen: 24px;
+  width: min(650px, calc(100% - var(--dialogo-margen) * 2));
+  max-height: calc(100% - var(--dialogo-margen) * 2);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--admin-line);
+  border-radius: 22px;
+  background: var(--admin-paper);
+  color: var(--admin-ink);
+  box-shadow: var(--fashion-shadow-hover);
+}
+.admin-catalogo .admin-catalogo__dialogo::backdrop { background: rgb(66 30 56 / 50%); }
+.admin-catalogo .admin-catalogo__dialogo .admin-panel__section-title { margin: 0; }
+.admin-catalogo .admin-catalogo__formulario {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 22px 26px;
+  border: 0;
+}
+.admin-catalogo .admin-catalogo__columnas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.admin-catalogo .admin-catalogo__formulario label { display: grid; gap: 5px; color: var(--admin-muted); font-size: 11px; }
+.admin-catalogo .admin-catalogo__formulario :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #d3a9bd;
+  border-radius: 10px;
+  background: var(--admin-paper);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.admin-catalogo .admin-catalogo__formulario textarea { resize: vertical; }
+.admin-catalogo .admin-catalogo__formulario p { margin: 0; }
+.admin-catalogo .admin-catalogo__error-dialogo { margin: 14px 26px 0; padding: 12px; border-radius: 10px; background: var(--fashion-error-bg); color: var(--fashion-error); }
+.admin-catalogo .admin-catalogo__vista-imagen { display: flex; align-items: start; gap: 14px; }
+.admin-catalogo .admin-catalogo__vista-imagen label { flex: 1; min-width: 0; }
+.admin-catalogo .admin-catalogo__vista-imagen .admin-catalogo__imagen { width: 64px; height: 74px; }
+.admin-catalogo .admin-catalogo__variantes-iniciales h3 { font-size: 13px; font-weight: 500; margin: 0 0 12px; }
+.admin-catalogo .admin-catalogo__variante-inicial { min-width: 0; margin: 0 0 10px; padding: 12px; border: 1px solid var(--admin-line); }
+.admin-catalogo .admin-catalogo__variante-inicial > button { margin-top: 10px; }
+.admin-catalogo #catalogo-variantes-panel { scroll-margin-top: 20px; }
+
+@media (max-width: 540px) {
+  .admin-catalogo .admin-catalogo__columnas { grid-template-columns: minmax(0, 1fr); }
+  .admin-catalogo .admin-panel__section-header { flex-wrap: wrap; }
+  .admin-catalogo .admin-catalogo__dialogo { --dialogo-margen: 10px; }
+  .admin-catalogo .admin-catalogo__formulario { padding: 16px; }
+}

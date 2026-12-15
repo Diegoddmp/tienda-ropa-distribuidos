@@ -20,9 +20,13 @@ Los servicios se llaman por HTTP en la red `internal` con el encabezado `X-Inter
 |---|---|
 | Sales → `GET catalog:3002/internal/variantes?ids=1,2` | Nombre, precio vigente, talla, color y estado de cada variante al calcular el total del checkout. |
 | Catalog → `GET sales:3003/internal/inventario?variantes=1,2` | Stock para el listado de productos. |
-| Catalog → `POST sales:3003/internal/inventario` | Stock inicial de las variantes creadas (idempotente, deja un movimiento `INGRESO`). |
+| Catalog → `POST sales:3003/internal/inventario` | Stock inicial idempotente y un movimiento `INGRESO` por variante con stock. |
 
 Si Sales no responde, el catálogo sigue en `200` con `stock: null` y el encabezado `X-Stock-Disponible: false`; la tienda muestra un aviso. Si Catalog no responde durante un checkout, Sales devuelve `502` o `504` sin cobrar.
+
+## Recuperación de altas de inventario
+
+Catalog confirma el producto o la variante y su trabajo de sincronización en la misma transacción. Las altas pendientes permanecen fuera de venta. Una petición puede devolver `202` si Sales no responde. El trabajo permanece en `altas_inventario` y se reintenta también tras reiniciar Catalog. Sales consume el alta por ID de variante y conserva el stock si ya la había aplicado. Catalog publica la variante después de recibir la confirmación y solicita una actualización en tiempo real. Si hay una inconsistencia persistente, consulta esa tabla y el evento `inventory_sync_pending`.
 
 ## Migraciones
 

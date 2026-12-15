@@ -61,7 +61,7 @@ export default function Registro() {
   return (
     <section className="auth-page" aria-labelledby="registro-title">
       <div className="auth-card">
-        <span className="fashion-eyebrow">Nueva cuenta</span>
+        <span className="fashion-eyebrow">Tu cuenta Lunaria</span>
         <h1 id="registro-title">Crea tu cuenta.</h1>
         <p className="auth-intro">Compra más rápido y sigue tus pedidos en tiempo real.</p>
 

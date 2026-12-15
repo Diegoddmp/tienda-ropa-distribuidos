@@ -1,16 +1,29 @@
 /* Base visual compartida por la tienda y administración; estilos limitados a .fashion-store. */
 .fashion-store {
-  --fashion-ink: #242521;
-  --fashion-muted: #72726b;
-  --fashion-line: #deded6;
-  --fashion-paper: #fdfcf9;
-  --fashion-sand: #eeece5;
-  --fashion-error: #8b5c4d;
-  --fashion-success: #536b50;
+  --fashion-ink: #333333;
+  --fashion-muted: #695362;
+  --fashion-line: #e7ccd6;
+  --fashion-paper: #fffdfb;
+  --fashion-background: #fff;
+  --fashion-sand: #f6ebf3;
+  --fashion-rose: #e75480;
+  --fashion-blush: #fadadd;
+  --fashion-lilac: #c8a2c8;
+  --fashion-accent: #9d2951;
+  --fashion-accent-hover: #7b1b3e;
+  --fashion-plum: #421e38;
+  --fashion-focus: #8b3675;
+  --fashion-error: #962e4b;
+  --fashion-error-bg: #fceaf0;
+  --fashion-success: #315b4c;
+  --fashion-success-bg: #e8f4ee;
+  --fashion-shadow: 0 14px 36px rgb(95 32 68 / 9%);
+  --fashion-shadow-hover: 0 18px 42px rgb(95 32 68 / 17%);
   --fashion-display: Georgia, 'Times New Roman', serif;
-  background: var(--fashion-paper);
+  --fashion-text: 'Aptos', 'Segoe UI', system-ui, sans-serif;
+  background: var(--fashion-background);
   color: var(--fashion-ink);
-  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: var(--fashion-text);
   line-height: 1.5;
   display: flex;
   flex-direction: column;
@@ -18,77 +31,71 @@
 }
 
 .fashion-store :is(button, input, select) { font: inherit; }
-.fashion-store :is(button, a, input, select):focus-visible { outline: 2px solid #75634b; outline-offset: 4px; }
+.fashion-store :is(button, a, input, select):focus-visible { outline: 2px solid var(--fashion-focus); outline-offset: 4px; }
 .fashion-store :is(a, button) { -webkit-tap-highlight-color: transparent; }
-.fashion-store .fashion-announcement { padding: 9px 20px; background: #282a25; color: #fff; text-align: center; font-size: 9px; letter-spacing: 2.8px; }
-.fashion-store .fashion-header { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 98px; padding: 20px clamp(20px, 4vw, 72px); border-bottom: 1px solid var(--fashion-line); }
-.fashion-store .fashion-wordmark { color: var(--fashion-ink); font-family: var(--fashion-display); font-size: 29px; letter-spacing: 3px; text-decoration: none; line-height: 1; white-space: nowrap; }
-.fashion-store .fashion-wordmark span { display: block; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9px; letter-spacing: 5.7px; margin-top: 9px; }
-.fashion-store .fashion-nav { display: flex; gap: 32px; align-items: center; }
-.fashion-store .fashion-nav a { color: var(--fashion-muted); font-size: 12px; text-decoration: none; padding: 7px 0; border-bottom: 1px solid transparent; }
-.fashion-store .fashion-nav a:is(:hover, [aria-current='page']) { color: var(--fashion-ink); border-color: var(--fashion-ink); }
-.fashion-store .fashion-header-actions { display: flex; gap: 28px; align-items: center; }
-.fashion-store .fashion-admin-link { color: var(--fashion-muted); text-decoration: none; font-size: 11px; }
+.fashion-store .fashion-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 82px; padding: 14px clamp(20px, 4vw, 72px); border-top: 4px solid var(--fashion-rose); border-bottom: 1px solid var(--fashion-line); background: var(--fashion-paper); }
+.fashion-store .fashion-wordmark { display: inline-flex; align-items: center; gap: 9px; color: var(--fashion-plum); font-family: var(--fashion-display); font-size: 35px; letter-spacing: -.075em; text-decoration: none; line-height: 1; white-space: nowrap; padding-right: 4px; }
+.fashion-store .fashion-nav { display: flex; gap: 8px; align-items: center; }
+.fashion-store .fashion-nav a { color: var(--fashion-muted); font-size: 13px; font-weight: 600; text-decoration: none; padding: 9px 13px; border-radius: 24px; white-space: nowrap; }
+.fashion-store .fashion-nav a:is(:hover, [aria-current='page']) { color: var(--fashion-accent); background: var(--fashion-blush); }
+.fashion-store .fashion-header-actions { display: flex; gap: 16px; align-items: center; }
+.fashion-store .fashion-admin-link { color: var(--fashion-accent); text-decoration: none; font-size: 12px; font-weight: 650; white-space: nowrap; }
 .fashion-store .fashion-admin-link:hover { color: var(--fashion-ink); text-decoration: underline; }
-.fashion-store .fashion-bag { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; cursor: pointer; color: var(--fashion-ink); font-size: 12px; min-height: 44px; }
-.fashion-store .fashion-bag-count { font-size: 10px; min-width: 23px; height: 23px; display: grid; place-items: center; border: 1px solid var(--fashion-line); border-radius: 50%; }
+.fashion-store .fashion-bag { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 1px solid var(--fashion-line); border-radius: 28px; background: var(--fashion-paper); cursor: pointer; color: var(--fashion-accent); font-size: 12px; min-height: 42px; }
+.fashion-store .fashion-bag-count { font-size: 10px; min-width: 22px; height: 22px; display: grid; place-items: center; background: var(--fashion-accent); color: white; border-radius: 50%; }
 .fashion-store .fashion-main { width: 100%; max-width: 1680px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 72px) 72px; flex: 1; }
-.fashion-store .fashion-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 36px; padding: 48px 0 44px; }
-.fashion-store .fashion-eyebrow { display: block; text-transform: uppercase; font-size: 10px; letter-spacing: 2.3px; color: var(--fashion-muted); margin-bottom: 17px; }
-.fashion-store .fashion-intro h1 { font-family: var(--fashion-display); font-size: clamp(38px, 4.7vw, 72px); font-weight: 400; line-height: 1.08; letter-spacing: -2.4px; }
-.fashion-store .fashion-intro h1 em { font-weight: 400; color: #7c7768; }
-.fashion-store .fashion-intro-note { flex-shrink: 0; padding-bottom: 3px; }
-.fashion-store .fashion-editorial-mark { display: block; font-size: 9px; letter-spacing: 1.8px; margin-bottom: 14px; color: var(--fashion-muted); }
-.fashion-store .fashion-intro-note p { font-size: 12px; color: var(--fashion-muted); line-height: 1.7; }
-.fashion-store .fashion-intro-note a { display: inline-flex; gap: 24px; color: var(--fashion-ink); text-decoration: none; border-bottom: 1px solid #99988f; padding-bottom: 4px; font-size: 11px; margin-top: 14px; }
+.fashion-store .fashion-intro { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); margin: clamp(18px, 3vw, 42px) 0 42px; min-height: clamp(340px, 35vw, 500px); border: 1px solid var(--fashion-line); border-radius: 28px; overflow: hidden; background: linear-gradient(135deg, #fff2ee 4%, var(--fashion-blush) 68%, #e7cce2); box-shadow: var(--fashion-shadow); }
+.fashion-store .fashion-eyebrow { display: block; text-transform: uppercase; font-size: 11px; font-weight: 650; letter-spacing: 1.8px; color: var(--fashion-accent); margin-bottom: 14px; }
+.fashion-store .fashion-intro h1 { font-family: var(--fashion-display); color: var(--fashion-plum); font-size: clamp(41px, 5.6vw, 88px); font-weight: 400; line-height: .99; letter-spacing: -.074em; max-width: 9.8ch; }
+.fashion-store .fashion-intro h1 em { font-weight: 400; color: var(--fashion-accent); }
 .fashion-store .fashion-collection { scroll-margin-top: 24px; }
-.fashion-store .fashion-collection-heading { display: flex; align-items: baseline; gap: 14px; padding-top: 22px; border-top: 1px solid var(--fashion-line); }
-.fashion-store .fashion-collection-heading h2 { font-size: 15px; font-weight: 500; }
+.fashion-store .fashion-collection-heading { display: flex; align-items: baseline; gap: 14px; padding-top: 12px; border-bottom: 1px solid var(--fashion-line); padding-bottom: 14px; }
+.fashion-store .fashion-collection-heading h2 { font-family: var(--fashion-display); color: var(--fashion-plum); font-size: clamp(27px, 3.2vw, 42px); font-weight: 400; letter-spacing: -.037em; }
 .fashion-store .fashion-collection-heading > span { font-size: 11px; color: var(--fashion-muted); }
 .fashion-store .fashion-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0 24px; }
 .fashion-store .fashion-categories { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.fashion-store .fashion-category { padding: 10px 17px; border: 1px solid transparent; border-radius: 2px; color: #5d5e56; background: transparent; font-size: 11px; cursor: pointer; transition: background .2s, color .2s; }
-.fashion-store .fashion-category:hover { background: var(--fashion-sand); }
-.fashion-store .fashion-category.active { color: #fff; background: var(--fashion-ink); }
-.fashion-store .fashion-search { display: flex; align-items: center; gap: 10px; flex: 0 0 260px; border-bottom: 1px solid #aaa99e; min-height: 42px; }
-.fashion-store .fashion-search:focus-within { border-color: var(--fashion-ink); }
+.fashion-store .fashion-category { padding: 9px 16px; border: 1px solid var(--fashion-line); border-radius: 30px; color: var(--fashion-plum); background: var(--fashion-paper); font-size: 12px; cursor: pointer; transition: background .2s, color .2s; }
+.fashion-store .fashion-category:hover { background: var(--fashion-blush); }
+.fashion-store .fashion-category.active { color: #fff; background: var(--fashion-accent); border-color: var(--fashion-accent); }
+.fashion-store .fashion-search { display: flex; align-items: center; gap: 8px; flex: 0 0 260px; border: 1px solid var(--fashion-line); border-radius: 24px; background: var(--fashion-paper); min-height: 42px; padding-left: 12px; color: var(--fashion-accent); }
+.fashion-store .fashion-search:focus-within { border-color: var(--fashion-accent); }
 .fashion-store .fashion-search input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--fashion-ink); padding: 10px 0; font-size: 12px; }
 .fashion-store .fashion-search input::placeholder { color: var(--fashion-muted); opacity: 1; }
 .fashion-store .fashion-search button { border: 0; color: var(--fashion-ink); background: transparent; cursor: pointer; min-width: 36px; min-height: 40px; font-size: 20px; }
-.fashion-store .fashion-product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 38px 22px; }
+.fashion-store .fashion-product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 20px; }
 .fashion-store .fashion-product-grid:has(> .fashion-card:only-child) { grid-template-columns: minmax(0, 1fr); max-width: 1040px; margin-inline: auto; }
-.fashion-store .fashion-card { min-width: 0; display: flex; flex-direction: column; }
-.fashion-store .fashion-card-image { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: var(--fashion-sand); }
+.fashion-store .fashion-card { min-width: 0; display: flex; flex-direction: column; background: var(--fashion-paper); border: 1px solid var(--fashion-line); border-radius: 20px; box-shadow: var(--fashion-shadow); transition: box-shadow .2s ease, border-color .2s ease; }
+.fashion-store .fashion-card-image { position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 19px 19px 0 0; background: var(--fashion-sand); }
 .fashion-store .fashion-card-image > a { display: block; height: 100%; color: inherit; text-decoration: none; }
 .fashion-store :is(.fashion-card-image, .fashion-detail-image) img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .fashion-store .fashion-card-image img { transition: transform .6s ease; }
 .fashion-store .fashion-card:is(:hover, :focus-within) .fashion-card-image img { transform: scale(1.035); }
-.fashion-store .fashion-stock-tag { position: absolute; top: 12px; left: 12px; background: rgba(253,252,249,.94); color: var(--fashion-ink); padding: 6px 10px; font-size: 9px; text-transform: uppercase; letter-spacing: 1.3px; }
-.fashion-store .fashion-quick-add { position: absolute; bottom: 12px; left: 12px; width: calc(100% - 24px); border: 1px solid var(--fashion-line); padding: 12px 8px; background: rgba(253,252,249,.97); color: var(--fashion-ink); font-size: 11px; cursor: pointer; transition: opacity .2s, transform .2s; opacity: 0; transform: translateY(8px); }
+.fashion-store .fashion-stock-tag { position: absolute; top: 12px; left: 12px; background: #fff8f0; color: var(--fashion-error); padding: 6px 10px; border-radius: 20px; font-size: 10px; font-weight: 650; text-transform: uppercase; letter-spacing: .7px; }
+.fashion-store .fashion-quick-add { position: absolute; bottom: 12px; left: 12px; width: calc(100% - 24px); border: 1px solid var(--fashion-accent); border-radius: 24px; padding: 12px 8px; background: var(--fashion-accent); color: white; font-size: 12px; cursor: pointer; transition: opacity .2s, transform .2s; opacity: 0; transform: translateY(8px); }
 .fashion-store .fashion-card:is(:hover, :focus-within) .fashion-quick-add { opacity: 1; transform: translateY(0); }
-.fashion-store .fashion-quick-add:hover:not(:disabled) { background: var(--fashion-ink); color: white; }
-.fashion-store .fashion-card-body { display: flex; flex-direction: column; flex: 1; padding-top: 15px; }
-.fashion-store .fashion-card-category { font-size: 9px; color: var(--fashion-muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.fashion-store .fashion-quick-add:hover:not(:disabled) { background: var(--fashion-accent-hover); border-color: var(--fashion-accent-hover); }
+.fashion-store .fashion-card-body { display: flex; flex-direction: column; flex: 1; padding: 16px; }
+.fashion-store .fashion-card-category { font-size: 10px; font-weight: 650; color: var(--fashion-accent); text-transform: uppercase; letter-spacing: 1.3px; margin-bottom: 6px; overflow-wrap: anywhere; }
 .fashion-store .fashion-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.fashion-store .fashion-card-heading h3 { font-size: 13px; line-height: 1.5; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.fashion-store .fashion-card-heading h3 { font-size: 15px; line-height: 1.4; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .fashion-store .fashion-card-title { text-decoration: none; color: var(--fashion-ink); }
 .fashion-store .fashion-card-title:hover { text-decoration: underline; text-underline-offset: 4px; }
-.fashion-store .fashion-price { font-size: 13px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fashion-store .fashion-price { font-size: 15px; font-weight: 700; color: var(--fashion-accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fashion-store .fashion-card-availability { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; color: var(--fashion-muted); font-size: 10px; margin: 13px 0 7px; }
 .fashion-store .fashion-sizes { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 16px; }
-.fashion-store .fashion-size { min-height: 32px; min-width: 32px; padding: 4px 9px; border: 1px solid var(--fashion-line); color: #68685f; background: transparent; font-size: 10px; cursor: pointer; transition: border-color .2s, background .2s; }
-.fashion-store :is(.fashion-size, .fashion-variant):hover:not(:disabled) { border-color: var(--fashion-ink); }
-.fashion-store :is(.fashion-size, .fashion-variant).selected { border-color: var(--fashion-ink); background: var(--fashion-ink); color: #fff; }
+.fashion-store .fashion-size { min-height: 34px; min-width: 34px; padding: 4px 9px; border: 1px solid var(--fashion-line); border-radius: 9px; color: var(--fashion-plum); background: transparent; font-size: 11px; cursor: pointer; transition: border-color .2s, background .2s; }
+.fashion-store :is(.fashion-size, .fashion-variant):hover:not(:disabled) { border-color: var(--fashion-accent); }
+.fashion-store :is(.fashion-size, .fashion-variant).selected { border-color: var(--fashion-accent); background: var(--fashion-blush); color: var(--fashion-accent-hover); }
 .fashion-store :is(.fashion-size, .fashion-variant):disabled { color: #93938b; background: #f1f0eb; border-color: #e6e4dc; text-decoration: line-through; cursor: not-allowed; }
 .fashion-store .fashion-card-actions { display: flex; gap: 8px; margin-top: auto; }
-.fashion-store :is(.fashion-btn-outline, .fashion-btn-primary) { display: inline-flex; align-items: center; justify-content: center; gap: 14px; text-decoration: none; min-height: 42px; padding: 11px 16px; border: 1px solid var(--fashion-line); font-size: 11px; font-weight: 400; cursor: pointer; text-align: center; transition: color .2s, background .2s, border-color .2s; }
+.fashion-store :is(.fashion-btn-outline, .fashion-btn-primary) { display: inline-flex; align-items: center; justify-content: center; gap: 12px; text-decoration: none; min-height: 44px; padding: 11px 16px; border: 1px solid var(--fashion-line); border-radius: 13px; font-size: 12px; font-weight: 650; cursor: pointer; text-align: center; transition: color .2s, background .2s, border-color .2s, box-shadow .2s; }
 .fashion-store .fashion-card-actions > * { flex: 1; padding-inline: 8px; }
-.fashion-store .fashion-btn-outline { background: transparent; color: var(--fashion-ink); }
-.fashion-store .fashion-btn-outline:hover { border-color: var(--fashion-ink); background: var(--fashion-sand); }
-.fashion-store .fashion-btn-primary { background: var(--fashion-ink); color: #fff; border-color: var(--fashion-ink); }
-.fashion-store .fashion-btn-primary:hover:not(:disabled) { background: #494b41; border-color: #494b41; }
+.fashion-store .fashion-btn-outline { background: var(--fashion-paper); color: var(--fashion-accent); }
+.fashion-store .fashion-btn-outline:hover { border-color: var(--fashion-accent); background: #fff0f4; }
+.fashion-store .fashion-btn-primary { background: var(--fashion-accent); color: #fff; border-color: var(--fashion-accent); }
+.fashion-store .fashion-btn-primary:hover:not(:disabled) { background: var(--fashion-accent-hover); border-color: var(--fashion-accent-hover); box-shadow: 0 8px 18px rgb(125 34 68 / 17%); }
 .fashion-store :is(.fashion-btn-primary, .fashion-quick-add):disabled { background: #e8e6df; border-color: #e8e6df; color: #77776c; cursor: not-allowed; }
-.fashion-store .fashion-image-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; color: #8a8577; background: linear-gradient(140deg, #f0eee8, #e5e2d9); text-align: center; }
+.fashion-store .fashion-image-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: var(--fashion-muted); background: linear-gradient(145deg, #fce6ea, #e9d5ed); text-align: center; }
 .fashion-store .fashion-image-placeholder svg { margin-bottom: 18px; opacity: .7; flex-shrink: 0; }
 .fashion-store .fashion-image-placeholder > span { font-size: 9px; letter-spacing: 1.7px; text-transform: uppercase; }
 .fashion-store .fashion-image-placeholder small { font-family: var(--fashion-display); font-style: italic; font-size: 15px; margin-top: 8px; overflow-wrap: anywhere; max-width: 100%; }
@@ -101,7 +108,7 @@
 .fashion-store .fashion-breadcrumb a { color: inherit; text-decoration: none; }
 .fashion-store .fashion-breadcrumb a:hover { text-decoration: underline; }
 .fashion-store .fashion-detail-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(32px, 7vw, 112px); align-items: start; }
-.fashion-store .fashion-detail-image { width: 100%; aspect-ratio: 3 / 4; background: var(--fashion-sand); max-height: 850px; }
+.fashion-store .fashion-detail-image { width: 100%; aspect-ratio: 3 / 4; background: var(--fashion-sand); max-height: 850px; border-radius: 24px; overflow: hidden; box-shadow: var(--fashion-shadow); }
 .fashion-store .fashion-detail-info { padding: clamp(10px, 3vw, 48px) 0 20px; max-width: 500px; width: 100%; }
 .fashion-store .fashion-detail-info h1 { font-family: var(--fashion-display); font-size: clamp(30px, 3.2vw, 48px); font-weight: 400; line-height: 1.15; letter-spacing: -.8px; overflow-wrap: anywhere; }
 .fashion-store .fashion-reference { font-size: 10px; color: var(--fashion-muted); margin-top: 13px; letter-spacing: .7px; }
@@ -112,14 +119,14 @@
 .fashion-store .fashion-variant-heading h2 { font-size: 12px; font-weight: 500; }
 .fashion-store .fashion-variant-heading span { color: var(--fashion-muted); font-size: 10px; }
 .fashion-store .fashion-variants { display: flex; flex-wrap: wrap; gap: 8px; }
-.fashion-store .fashion-variant { padding: 12px 16px; min-height: 44px; border: 1px solid var(--fashion-line); color: var(--fashion-ink); background: transparent; cursor: pointer; font-size: 11px; }
+.fashion-store .fashion-variant { padding: 12px 16px; min-height: 44px; border: 1px solid var(--fashion-line); border-radius: 11px; color: var(--fashion-ink); background: var(--fashion-paper); cursor: pointer; font-size: 12px; }
 .fashion-store .fashion-selection { font-size: 11px; color: var(--fashion-muted); margin-top: 15px; }
 .fashion-store .fashion-selection strong { color: var(--fashion-ink); font-weight: 500; }
 .fashion-store .fashion-detail-cta { margin-top: 24px; width: 100%; min-height: 54px; justify-content: space-between; padding-inline: 22px; font-size: 12px; }
 .fashion-store .fashion-detail-note { display: flex; gap: 12px; font-size: 11px; line-height: 1.8; color: var(--fashion-muted); padding: 20px 0; border-bottom: 1px solid var(--fashion-line); }
 .fashion-store .fashion-back-link { display: inline-block; color: var(--fashion-ink); text-underline-offset: 5px; font-size: 11px; margin-top: 24px; }
 .fashion-store .fashion-footer { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 clamp(20px, 4vw, 72px); padding: 28px 0; border-top: 1px solid var(--fashion-line); }
-.fashion-store .fashion-footer-brand { color: var(--fashion-ink); text-decoration: none; font-family: var(--fashion-display); font-size: 14px; letter-spacing: 1.5px; }
+.fashion-store .fashion-footer-brand { color: var(--fashion-plum); text-decoration: none; font-family: var(--fashion-display); font-size: 23px; letter-spacing: -.045em; }
 .fashion-store .fashion-footer p { font-size: 11px; color: var(--fashion-muted); }
 .fashion-store .fashion-footer > a:last-child { font-size: 10px; color: var(--fashion-muted); text-decoration: none; }
 
@@ -162,7 +169,7 @@
 .fashion-store .fashion-cart-checkout h3 { font-family: var(--fashion-display); font-size: 27px; font-weight: 400; line-height: 1.3; }
 .fashion-store .fashion-cart-help { color: var(--fashion-muted); font-size: 11px; line-height: 1.8; margin: 9px 0 22px; }
 .fashion-store .fashion-field-label { display: block; color: var(--fashion-ink); font-size: 11px; margin-bottom: 8px; }
-.fashion-store .fashion-field { width: 100%; min-height: 48px; padding: 12px 14px; color: var(--fashion-ink); background: transparent; border: 1px solid #c9c6bb; border-radius: 2px; font-size: 13px; }
+.fashion-store .fashion-field { width: 100%; min-height: 48px; padding: 12px 14px; color: var(--fashion-ink); background: var(--fashion-paper); border: 1px solid #d3a9bd; border-radius: 11px; font-size: 13px; }
 .fashion-store .fashion-field::placeholder { color: var(--fashion-muted); opacity: 1; }
 .fashion-store .fashion-field:focus { border-color: var(--fashion-ink); }
 .fashion-store .fashion-field[aria-invalid='true'] { border-color: var(--fashion-error); }
@@ -189,8 +196,9 @@
 @media (min-width: 768px) {
   .fashion-store .fashion-product-grid:has(> .fashion-card:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 960px; margin-inline: auto; }
   .fashion-store .fashion-product-grid:has(> .fashion-card:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fashion-store .fashion-card:only-child .fashion-card-image { border-radius: 19px 0 0 19px; }
   .fashion-store .fashion-card:only-child { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: clamp(30px, 5vw, 80px); }
-  .fashion-store .fashion-card:only-child .fashion-card-body { padding-block: 24px; }
+  .fashion-store .fashion-card:only-child .fashion-card-body { padding: 24px; }
   .fashion-store .fashion-card:only-child .fashion-card-heading { flex-direction: column; gap: 14px; }
   .fashion-store .fashion-card:only-child .fashion-card-heading h3 { font-family: var(--fashion-display); font-size: clamp(26px, 3vw, 40px); font-weight: 400; }
   .fashion-store .fashion-card:only-child .fashion-price { font-size: 22px; }
@@ -206,18 +214,14 @@
   .fashion-store .fashion-cart-shell { padding: 18px 24px 24px; }
   .fashion-store .fashion-field { font-size: 16px; }
   .fashion-store .fashion-order-confirmation { right: 20px; bottom: 20px; gap: 12px; }
-  .fashion-store .fashion-header { min-height: 86px; flex-wrap: wrap; gap: 18px; padding-block: 18px 0; }
+  .fashion-store .fashion-header { min-height: 86px; flex-wrap: wrap; gap: 10px 12px; padding-block: 12px; }
   .fashion-store .fashion-wordmark { font-size: 25px; }
   .fashion-store .fashion-header-actions { gap: 18px; }
-  .fashion-store .fashion-nav { order: 3; width: 100%; justify-content: center; flex-wrap: wrap; gap: 12px 24px; }
-  .fashion-store .fashion-nav a { padding: 8px 0 12px; font-size: 11px; }
+  .fashion-store .fashion-nav { order: 3; width: 100%; justify-content: center; flex-wrap: wrap; gap: 4px; }
+  .fashion-store .fashion-nav a { padding: 8px 10px; font-size: 11px; }
   .fashion-store .fashion-main { padding-bottom: 40px; }
-  .fashion-store .fashion-intro { padding: 30px 0; align-items: flex-start; flex-direction: column; gap: 20px; }
-  .fashion-store .fashion-intro h1 { font-size: clamp(36px, 7vw, 52px); letter-spacing: -1.4px; }
-  .fashion-store .fashion-intro-note { width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-  .fashion-store .fashion-editorial-mark { display: none; }
-  .fashion-store .fashion-intro-note a { margin-top: 0; flex-shrink: 0; gap: 12px; font-size: 10px; }
-  .fashion-store .fashion-intro-note p { font-size: 11px; }
+  .fashion-store .fashion-intro { grid-template-columns: minmax(0, 1fr); min-height: 0; border-radius: 20px; margin-bottom: 28px; }
+  .fashion-store .fashion-intro h1 { font-size: clamp(40px, 10vw, 60px); max-width: none; }
   .fashion-store .fashion-toolbar { flex-direction: column; align-items: stretch; gap: 14px; padding-bottom: 22px; }
   .fashion-store .fashion-search { flex: auto; }
   .fashion-store .fashion-categories { gap: 4px; }
@@ -242,15 +246,59 @@
   .fashion-store .fashion-header-actions { gap: 10px; }
   .fashion-store .fashion-bag { gap: 6px; }
   .fashion-store .fashion-bag > span:not(.fashion-bag-count) { display: none; }
-  .fashion-store .fashion-intro-note { flex-direction: column; align-items: flex-start; }
   .fashion-store .fashion-product-grid { grid-template-columns: 1fr; }
 }
 @media (hover: none) {
-  .fashion-store .fashion-quick-add { opacity: 1; transform: none; position: static; width: 100%; min-height: 44px; }
-  .fashion-store .fashion-card-image { aspect-ratio: auto; overflow: visible; }
+  .fashion-store .fashion-quick-add { opacity: 1; transform: none; position: static; width: calc(100% - 16px); min-height: 44px; margin: 8px; }
+  .fashion-store .fashion-card-image { aspect-ratio: auto; }
   .fashion-store .fashion-card-image > a { aspect-ratio: 3 / 4; height: auto; overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fashion-store :is(.fashion-card-image img, .fashion-quick-add, .fashion-category, .fashion-size, .fashion-btn-primary, .fashion-btn-outline) { transition: none; }
+  .fashion-store :is(.fashion-card, .fashion-card-image img, .fashion-quick-add, .fashion-category, .fashion-size, .fashion-btn-primary, .fashion-btn-outline) { transition: none; }
   .fashion-store .fashion-card:is(:hover, :focus-within) .fashion-card-image img { transform: none; }
+}
+
+.fashion-store .fashion-wordmark::before {
+  content: '';
+  flex: none;
+  width: 1.02em;
+  height: 1.02em;
+  background: url('/lunaria-icon.png') center / contain no-repeat;
+}
+.fashion-store .fashion-bag:is(:hover, [aria-expanded='true']) { border-color: var(--fashion-accent); background: var(--fashion-blush); }
+.fashion-store .fashion-intro-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: clamp(30px, 5vw, 82px); }
+.fashion-store .fashion-intro-copy p { color: #5b354b; margin: 18px 0 22px; max-width: 36ch; font-size: clamp(14px, 1.35vw, 18px); line-height: 1.55; }
+.fashion-store .fashion-intro-copy .fashion-btn-primary { padding-inline: 20px; min-height: 48px; border-radius: 24px; }
+.fashion-store .fashion-intro-photo { min-height: 0; position: relative; background: var(--fashion-lilac); }
+.fashion-store .fashion-intro-photo img { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: cover; object-position: center 30%; }
+.fashion-store .fashion-card:is(:hover, :focus-within) { box-shadow: var(--fashion-shadow-hover); border-color: var(--fashion-lilac); }
+.fashion-store .fashion-card-image > a:focus-visible { outline-offset: -4px; }
+.fashion-store .fashion-card :is(.fashion-card-title, .fashion-quick-add) { overflow-wrap: anywhere; }
+.fashion-store .fashion-card-actions > * { min-width: 0; }
+.fashion-store :is(.fashion-cart-quantity, .fashion-cart-remove, .fashion-cart-close, .fashion-feedback) { border-radius: 11px; }
+.fashion-store .fashion-cart-dialog { box-shadow: -16px 0 70px rgb(66 30 56 / 20%); }
+.fashion-store .fashion-cart-dialog::backdrop { background: rgb(66 30 56 / 46%); }
+.fashion-store .fashion-cart-topline { padding: 10px 12px; margin-bottom: 16px; border-radius: 12px; background: #fce8ed; }
+.fashion-store .fashion-cart-total { border-top-color: var(--fashion-accent); color: var(--fashion-plum); }
+.fashion-store .fashion-field:focus { border-color: var(--fashion-accent); }
+.fashion-store .fashion-feedback-error { background: var(--fashion-error-bg); border-color: #edbfd0; color: var(--fashion-error); }
+.fashion-store .fashion-order-confirmation { border-radius: 16px; box-shadow: var(--fashion-shadow-hover); }
+
+@media (min-width: 768px) and (max-width: 1050px) {
+  .fashion-store .fashion-header { flex-wrap: wrap; gap: 10px 18px; }
+  .fashion-store .fashion-header-actions { margin-left: auto; }
+  .fashion-store .fashion-nav { order: 3; flex-basis: 100%; justify-content: center; }
+}
+@media (max-width: 767px) {
+  .fashion-store .fashion-intro-copy { padding: 26px 22px; }
+  .fashion-store .fashion-intro-photo { aspect-ratio: 16 / 10; }
+  .fashion-store .fashion-intro-photo img { object-position: center 24%; }
+  .fashion-store .fashion-card-body { padding: 12px; }
+  .fashion-store .fashion-header-actions { gap: 8px; }
+  .fashion-store .fashion-field { font-size: 16px; }
+}
+@media (max-width: 420px) {
+  .fashion-store .fashion-header { row-gap: 8px; }
+  .fashion-store .fashion-header-actions { flex-wrap: wrap; }
+  .fashion-store .fashion-product-grid { gap: 16px 10px; }
 }

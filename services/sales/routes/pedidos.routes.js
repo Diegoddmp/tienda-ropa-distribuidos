@@ -9,8 +9,6 @@ const { logger } = require('../lib/logger');
 const { idPedidoValido } = require('../lib/validation');
 const { requerirAutenticacion, esAdministrador } = require('../lib/auth');
 const { notificarPedido } = require('../sockets/pedidosSocket');
-const { obtenerVariantes } = require('../lib/catalogo');
-const { validarCompra, calcularTotal, bloquearYVerificarStock, registrarPedido } = require('../lib/ventas');
 
 // Transiciones permitidas del ciclo de vida (entrega) de un pedido.
 // 'entregado' y 'cancelado' son estados finales: no se puede salir de ellos.
@@ -111,61 +109,16 @@ router.get('/:id', requerirAutenticacion, async (req, res) => {
 });
 
 // ============================================
-// POST: REGISTRAR UNA COMPRA (sin pago; queda con estado de pago 'sin_pago').
-// El checkout de la tienda usa POST /api/pagos/checkout, que paga y crea el pedido juntos.
-// ============================================
-router.post('/', requerirAutenticacion, async (req, res) => {
-    res.locals.transaction = 'place_order';
-    const { nombre, items, ids } = validarCompra(req.body, req.usuario);
-
-    // Precios y nombres desde Catalog ANTES de abrir la transacción (no se retienen bloqueos durante HTTP).
-    const catalogo = await obtenerVariantes(ids);
-    const totalCentavos = calcularTotal(items, catalogo);
-
-    let cliente;
-    let confirmado = false;
-    let errorConexion;
-
-    try {
-        cliente = await pool.connect();
-        await cliente.query('BEGIN');
-
-        // Bloqueo de las filas de inventario: evita vender dos veces la misma unidad.
-        const stock = await bloquearYVerificarStock(cliente, items, ids, catalogo, res);
-        const { pedido, detalles } = await registrarPedido(cliente, {
-            usuario: req.usuario, nombre, items, catalogo, stock, totalCentavos
-        });
-
-        await cliente.query('COMMIT');
-        confirmado = true;
-        logger.debug('Transacción confirmada', { type: 'transaction', event: 'transaction_committed', operation: res.locals.transaction });
-        logger.info('Pedido registrado', {
-            type: 'business', event: 'order_created', itemCount: detalles.length, status: 201
-        });
-
-        // Notificar después del COMMIT
-        const io = req.app.get('io');
-        if (io) {
-            // Solo lo reciben los administradores y el dueño del pedido.
-            notificarPedido(io, 'order:new', pedido, { pedido: { ...pedido, estado_pago: 'sin_pago' }, detalles });
-            // El stock no es dato personal: lo reciben todos.
-            io.emit('inventory:update');
-        }
-
-        res.status(201).json({
-            mensaje: 'Pedido registrado correctamente',
-            pedido: { ...pedido, estado_pago: 'sin_pago' },
-            detalles
-        });
-    } catch (error) {
-        if (cliente && !confirmado) errorConexion = await rollback(cliente, res.locals.transaction);
-        throw error;
-    } finally {
-        if (cliente) cliente.release(errorConexion);
-    }
+// POST heredado: los pedidos nuevos solo se registran desde checkout.
+router.post('/', requerirAutenticacion, (_req, res) => {
+    res.setHeader('Allow', 'GET');
+    throw new AppError(405, 'Los pedidos nuevos requieren pasar por el checkout', {
+        action: 'Use POST /api/pagos/checkout.'
+    });
 });
 
 // ============================================
+//
 // PATCH: ACTUALIZAR ESTADO DE UN PEDIDO
 // Administrador: cualquier transición permitida.
 // Cliente: solo cancelar su propio pedido mientras está 'pendiente'.

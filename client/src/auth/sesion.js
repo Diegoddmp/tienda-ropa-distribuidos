@@ -1,4 +1,4 @@
-// Persistencia de la sesión en localStorage (sobrevive a recargar la página).
+// Persistencia de la sesión en sessionStorage (sobrevive a recargar la página).
 // Si el navegador bloquea el almacenamiento, la sesión vive solo en memoria.
 const CLAVE = 'tienda.sesion';
 
@@ -21,7 +21,8 @@ export function tokenVigente(token) {
 
 export function leerSesion() {
   try {
-    const sesion = JSON.parse(window.localStorage.getItem(CLAVE));
+    window.localStorage.removeItem(CLAVE);
+    const sesion = JSON.parse(window.sessionStorage.getItem(CLAVE));
     if (typeof sesion?.token === 'string' && sesion.usuario?.id && tokenVigente(sesion.token)) return sesion;
   } catch {
     // Datos dañados o almacenamiento bloqueado.
@@ -32,7 +33,7 @@ export function leerSesion() {
 
 export function guardarSesion(sesion) {
   try {
-    window.localStorage.setItem(CLAVE, JSON.stringify({ token: sesion.token, usuario: sesion.usuario }));
+    window.sessionStorage.setItem(CLAVE, JSON.stringify({ token: sesion.token, usuario: sesion.usuario }));
   } catch {
     // Sin almacenamiento: la sesión sigue activa en memoria.
   }
@@ -40,7 +41,7 @@ export function guardarSesion(sesion) {
 
 export function borrarSesion() {
   try {
-    window.localStorage.removeItem(CLAVE);
+    window.sessionStorage.removeItem(CLAVE);
   } catch {
     // Nada que borrar.
   }
@@ -49,5 +50,5 @@ export function borrarSesion() {
 // Destino después de iniciar sesión: solo rutas internas de la tienda.
 export function destinoSeguro(state) {
   const desde = state?.desde;
-  return typeof desde === 'string' && desde.startsWith('/') && !desde.startsWith('//') ? desde : '/';
+  return typeof desde === 'string' && desde.startsWith('/') && !/^[/\\]{2}|[\\]/.test(desde) ? desde : '/';
 }

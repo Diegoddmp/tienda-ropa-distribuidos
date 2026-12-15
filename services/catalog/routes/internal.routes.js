@@ -19,7 +19,7 @@ router.get('/variantes', async (req, res) => {
     if (!ids.every((id) => id > 0 && id <= 2147483647)) throw new AppError(400, 'Lista de variantes inválida');
 
     const resultado = await pool.query(
-        `SELECT v.id, v.producto_id, p.nombre, p.precio, v.talla, v.color, p.activo
+        `SELECT v.id, v.producto_id, p.nombre, p.precio, v.talla, v.color, (p.activo AND v.activo AND NOT p.inventario_pendiente AND NOT v.inventario_pendiente) AS activo
          FROM variantes_producto v
          INNER JOIN productos p ON p.id = v.producto_id
          WHERE v.id = ANY($1::integer[])

@@ -1,6 +1,6 @@
 # Tienda Virtual de Ropa · Sistemas Distribuidos
 
-React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`, y `/api/logs` a Observability en `3004`. Auth expone el estado del proceso en `/api/auth/health`. El código de `backend/` se conserva como respaldo.
+React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`, y `/api/logs` a Observability en `3004`. Auth expone el estado del proceso en `/api/auth/health`.
 
 **Una base de datos por servicio:** Auth usa `auth-db`, Catalog usa `catalog-db` y Sales usa `sales-db`. Cada una es un contenedor PostgreSQL 17 propio, con volumen, usuario, contraseña y red privada propios. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles y migración de datos: [Una base de datos por servicio](docs/SEPARACION_BASES.md).
 
@@ -91,7 +91,7 @@ npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
 ```
 
-Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su propia base (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) y crea sus tablas al arrancar. Catalog y Sales necesitan además el mismo `INTERNAL_TOKEN` (mínimo 32 caracteres), y `SALES_URL=http://127.0.0.1:3003` y `CATALOG_URL=http://127.0.0.1:3002` respectivamente. Para observabilidad local, arranca `services/observability` con `LOG_SOURCES` apuntando a las carpetas `logs/` de cada servicio. Docker Compose ya configura todo esto. Si ya tienes `backend/.env`, puedes reutilizar ese archivo con `AUTH_ENV_FILE`, `CATALOG_ENV_FILE` y `SALES_ENV_FILE`. También puedes copiar los respectivos `.env.example` a `.env` dentro de cada servicio, completar las variables localmente y omitir las variables que apuntan al archivo compartido. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
+Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su propia base (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) y crea sus tablas al arrancar. Catalog y Sales necesitan además el mismo `INTERNAL_TOKEN` (mínimo 32 caracteres), y `SALES_URL=http://127.0.0.1:3003` y `CATALOG_URL=http://127.0.0.1:3002` respectivamente. Para observabilidad local, arranca `services/observability` con `LOG_SOURCES` apuntando a las carpetas `logs/` de cada servicio. Docker Compose ya configura todo esto. Copia los respectivos `.env.example` a `.env` dentro de cada servicio y completa los valores locales. Configura `SESSION_AUTH_URL=http://127.0.0.1:3001` en Catalog, Sales y Observability para aplicar revocación también fuera de Docker. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
 
 ### Arranque local
 
@@ -100,7 +100,6 @@ Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su p
 ```powershell
 $env:AUTH_PORT = '3001'
 $env:AUTH_HOST = '127.0.0.1'
-$env:AUTH_ENV_FILE = (Resolve-Path 'backend/.env').Path
 npm.cmd start --prefix services/auth
 ```
 
@@ -108,7 +107,6 @@ npm.cmd start --prefix services/auth
 
 ```powershell
 $env:CATALOG_PORT = '3002'
-$env:CATALOG_ENV_FILE = (Resolve-Path 'backend/.env').Path
 npm.cmd start --prefix services/catalog
 ```
 
@@ -116,7 +114,6 @@ npm.cmd start --prefix services/catalog
 
 ```powershell
 $env:SALES_PORT = '3003'
-$env:SALES_ENV_FILE = (Resolve-Path 'backend/.env').Path
 npm.cmd start --prefix services/sales
 ```
 
@@ -140,12 +137,25 @@ npm.cmd run dev --prefix client -- --host localhost --port 5173 --strictPort
 
 Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://localhost:3000` para la API y los eventos.
 
+## Gestión del catálogo desde el panel
+
+Entra como administrador en `/admin` y abre **Categorías y productos**. Ahí puedes crear y editar categorías, eliminar categorías sin productos asociados, administrar el precio y la URL de la imagen de cada producto y gestionar sus variantes. Los productos y las variantes desactivados se siguen mostrando en el listado administrativo con su estado.
+
+Crea al menos una variante con stock inicial al registrar un producto. Si el stock queda pendiente de sincronización, la fila lo indica y se actualiza cuando Sales confirma el alta. Para modificar existencias de variantes ya creadas, usa **Consultar o ajustar inventario** o entra en **Pedidos e inventario**. El formulario conserva la vista previa de la imagen y pide confirmación antes de eliminar o desactivar.
+
+## API y consistencia
+
+- La única creación de pedidos es `POST /api/pagos/checkout` con JWT e `Idempotency-Key`. La ruta heredada `POST /api/pedidos` devuelve `405` a usuarios autenticados.
+- Categorías ofrece CRUD en `/api/categorias`. Las variantes usan `/api/productos/:productoId/variantes`. Las lecturas son públicas y las escrituras requieren un administrador. Se bloquea el borrado de categorías en uso; las variantes se desactivan para conservar el historial.
+- Catalog guarda cada alta de stock en su base junto al producto o variante. Sales registra el stock con una operación idempotente. Si Sales no responde, Catalog devuelve `202` y el registro queda fuera de venta hasta sincronizarse. [Separación de bases y recuperación](docs/SEPARACION_BASES.md)
+- Auth emite y revoca sesiones. Ante una caída de Auth, las consultas públicas siguen disponibles y las operaciones protegidas devuelven `503` si no se puede comprobar la sesión. [Seguridad](docs/SEGURIDAD.md)
+
 ## Comprobaciones
 
 Las pruebas de abajo cubren los contratos REST, el formato de errores, la disponibilidad, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria. El [contrato de errores](docs/ERRORES_HTTP.md) incluye instrucciones para PowerShell y Postman.
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
 ```
@@ -156,7 +166,13 @@ La prueba de punta a punta usa un proyecto Docker de prueba ya levantado, con da
 $env:ADMIN_CORREO = 'admin@tienda.test'
 $env:ADMIN_PASSWORD = Read-Host 'Contraseña del administrador de prueba'
 node scripts/e2e-docker.mjs
+$env:E2E_API = 'http://localhost:3000/api'
+$env:E2E_ADMIN_CORREO = $env:ADMIN_CORREO
+$env:E2E_ADMIN_PASSWORD = $env:ADMIN_PASSWORD
+node scripts/e2e-seguridad.mjs
 ```
+
+Para probar caídas utiliza un proyecto aislado con prefijo `tienda-verificacion-` y un puerto alternativo para el Gateway. El script `scripts/e2e-fallos.mjs` valida el nombre del proyecto y el puerto publicado antes de detener un servicio. Consulta [pruebas de tolerancia a fallos](docs/CONEXIONES_Y_PRUEBAS.md#tolerancia-a-fallos).
 
 Con los procesos arrancados, comprueba el Gateway y las rutas de lectura.
 

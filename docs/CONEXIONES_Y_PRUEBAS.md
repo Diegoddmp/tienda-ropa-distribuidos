@@ -175,7 +175,7 @@ docker compose start sales
 Sin Docker (usan simulaciones en memoria):
 
 ```powershell
-node --test backend/test/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
 ```
@@ -203,3 +203,20 @@ Resultado esperado: 12 aprobadas, 0 fallidas.
 | Tildes como «?» al cargar datos | Usa el script `cargar-datos-prueba.ps1`, que envía el SQL en UTF-8. Repetirlo corrige los textos. |
 | Google: `Error 400: origin_mismatch` | En Google Cloud Console → Credenciales → cliente OAuth, agrega `http://localhost:5173` y `http://127.0.0.1:5173` en **Orígenes autorizados de JavaScript**. Espera unos minutos y abre la tienda con esa misma dirección. |
 | Ver errores de un servicio | `docker compose logs --tail 100 sales` (o `auth`, `catalog`, `api-gateway`, `observability`). |
+
+## Tolerancia a fallos
+
+Levanta un proyecto aislado con nombre `tienda-verificacion-local`. Usa un override local de Compose que publique el Gateway en `127.0.0.1:3100:3000` y el frontend en `127.0.0.1:5174:5173` con `ports: !override`. Antes de compilar el frontend, asigna `VITE_API_URL=http://localhost:3100` en PowerShell. Conserva el mismo nombre de proyecto al cargar los datos y al consultar los logs.
+
+```powershell
+$env:PROYECTO_PRUEBA = 'tienda-verificacion-local'
+$env:API_URL = 'http://localhost:3100'
+$env:ADMIN_CORREO = 'admin@tienda.test'
+$env:ADMIN_PASSWORD = Read-Host 'Contraseña del administrador ficticio'
+powershell.exe -ExecutionPolicy Bypass -File .\scripts\cargar-datos-prueba.ps1 -Proyecto $env:PROYECTO_PRUEBA
+node scripts/e2e-docker.mjs
+node scripts/e2e-fallos.mjs
+node scripts/verify-websockets.mjs
+```
+
+La prueba de fallos detiene Sales, Catalog, Auth y Observability por separado y los vuelve a iniciar. Comprueba la recuperación de un alta de stock que sobrevive a un reinicio de Catalog, la disponibilidad de las lecturas independientes y el rechazo controlado de las operaciones que necesitan el destino detenido.

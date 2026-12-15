@@ -9,6 +9,7 @@ import MisPedidos from './pages/MisPedidos';
 import ProductCatalog from './components/ProductCatalog';
 import ProductDetail from './pages/productDetail';
 import AdminPanel from './components/AdminPanel';
+import AdminCatalogo from './pages/AdminCatalogo';
 import { ShoppingCart } from './components/ShoppingCart';
 import CartDrawer from './components/CartDrawer';
 import OrderTracking from './pages/OrderTracking';
@@ -74,10 +75,9 @@ function StorefrontLayout() {
 
   return (
     <div className="storefront fashion-store">
-      <div className="fashion-announcement">EL ARTE DE VESTIR CADA DÍA</div>
       <header className="fashion-header">
-        <Link to="/" className="fashion-wordmark" aria-label="Tienda de ropa, inicio">
-          TIENDA <span>DE ROPA</span>
+        <Link to="/" className="fashion-wordmark" aria-label="Lunaria, inicio">
+          Lunaria
         </Link>
         <nav className="fashion-nav" aria-label="Navegación principal">
           <Link to="/" aria-current={location.pathname === '/' ? 'page' : undefined}>Colección</Link>
@@ -128,7 +128,7 @@ function StorefrontLayout() {
         <Outlet context={{ addToCart, openCart: () => setIsCartOpen(true), trackingOrderId, cart, totalAmount, totalItemsCount, clearCart, onOrderPaid: handleOrderPaid }} />
       </main>
       <footer className="fashion-footer">
-        <Link to="/" className="fashion-footer-brand">TIENDA DE ROPA</Link>
+        <Link to="/" className="fashion-footer-brand">Lunaria</Link>
         <p>Tu estilo. Tu forma de llevarlo.</p>
         <Link to="/">Volver al catálogo <span aria-hidden="true">↗</span></Link>
       </footer>
@@ -148,6 +148,7 @@ export default function App() {
           <Route path="/registro" element={<Registro />} />
           {/* Rutas protegidas: sin sesión redirigen a /login; /admin además exige rol. */}
           <Route path="/admin" element={<RutaProtegida rol="administrador"><AdminPanel /></RutaProtegida>} />
+          <Route path="/admin/catalogo" element={<RutaProtegida rol="administrador"><AdminCatalogo /></RutaProtegida>} />
           <Route path="/admin/observabilidad" element={<RutaProtegida rol="administrador"><Observabilidad /></RutaProtegida>} />
           <Route path="/checkout" element={<RutaProtegida><Checkout /></RutaProtegida>} />
           <Route path="/mis-pedidos" element={<RutaProtegida><MisPedidos /></RutaProtegida>} />

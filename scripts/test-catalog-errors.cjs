@@ -67,6 +67,12 @@ test('Catalog valida antes de BEGIN y traduce errores PostgreSQL sin exponer dat
         assert.match(tooLong.message, /color.*50/);
         await assertHttpError(await post('{"password":"ficticio"'), 400);
         await assertHttpError(await post(JSON.stringify({ ...payload, precio: false })), 400);
+        const rutaAdmin = url + '/api/productos/administracion';
+        await assertHttpError(await fetch(rutaAdmin), 401);
+        await assertHttpError(await fetch(rutaAdmin, { headers: authHeader('cliente') }), 403);
+        const listado = await fetch(rutaAdmin, { headers: authHeader('admin') });
+        assert.equal(listado.status, 200);
+        assert.deepEqual(await listado.json(), []);
         await assertHttpError(await fetch(url + '/api/productos/2147483648'), 400);
         await assertHttpError(await fetch(url + '/api/productos/3'), 404);
         await assertHttpError(await fetch(url + '/ruta-inexistente'), 404);

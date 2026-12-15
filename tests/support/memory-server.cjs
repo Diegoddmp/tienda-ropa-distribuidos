@@ -1,6 +1,6 @@
 // NUEVO: servidor de integración aislado. Ejecuta las rutas reales con un pool en memoria.
 // No conecta a PostgreSQL ni modifica datos del proyecto.
-async function createMemoryServer(port = 0, { useSales = false } = {}) {
+async function createMemoryServer(port = 0) {
   const state = { stock: 8, orders: [], details: [], movements: [], history: [], payments: [], log: [], releases: [], failCommit: false, failRollback: false };
   const variant = () => ({ id: 1, variante_id: 1, producto_id: 1, nombre: 'Prenda de integración', producto: 'Prenda de integración', talla: 'M', color: 'Negro', precio: '15.00', stock: state.stock });
   const product = () => ({ id: 1, nombre: variant().nombre, descripcion: 'Producto exclusivo del servidor de pruebas en memoria.', precio: '15.00', categoria: 'Camisetas', imagen_url: null, variantes: [{ id: 1, talla: 'M', color: 'Negro', stock: state.stock }] });
@@ -87,7 +87,7 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
   };
 
   // Inyecta la dependencia antes de cargar las rutas; no requiere cambios en su código.
-  const root = useSales ? '../../../services/sales' : '../..';
+  const root = '../../services/sales';
   const dbPath = require.resolve(root + '/config/db');
   const inventoryPath = require.resolve(root + '/routes/inventario.routes');
   const ordersPath = require.resolve(root + '/routes/pedidos.routes');
@@ -97,38 +97,26 @@ async function createMemoryServer(port = 0, { useSales = false } = {}) {
     obtenerVariantes: async (ids) => new Map(ids.map(Number).filter((id) => id === 1).map((id) => [id, variant()])),
     urlCatalogo: () => 'http://catalogo-en-memoria'
   };
-  if (useSales) {
-    const catalogPath = require.resolve(root + '/lib/catalogo');
-    modules.push(catalogPath, require.resolve(root + '/routes/pagos.routes'), require.resolve(root + '/routes/internal.routes'));
-  }
+  const catalogPath = require.resolve(root + '/lib/catalogo');
+  modules.push(catalogPath, require.resolve(root + '/routes/pagos.routes'), require.resolve(root + '/routes/internal.routes'));
   const previousModules = modules.map(path => require.cache[path]);
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { pool } };
-  if (useSales) {
-    const catalogPath = require.resolve(root + '/lib/catalogo');
-    require.cache[catalogPath] = { id: catalogPath, filename: catalogPath, loaded: true, exports: catalogStub };
-  }
+  require.cache[catalogPath] = { id: catalogPath, filename: catalogPath, loaded: true, exports: catalogStub };
   modules.slice(1).forEach((path) => { if (!path.endsWith('catalogo.js')) delete require.cache[path]; });
 
   let server;
   let io;
   try {
-    if (useSales) {
-      ({ server, io } = require(root + '/server').createSalesServer());
-    } else {
-      const http = require('node:http');
-      const express = require('express');
-      const cors = require('cors');
-      const { Server } = require('socket.io');
-      const app = express();
-      app.use(cors()); app.use(express.json());
-      server = http.createServer(app);
-      io = new Server(server, { cors: { origin: '*' } });
-      app.set('io', io);
-      app.use('/api/inventario', require(inventoryPath));
-      app.use('/api/pedidos', require(ordersPath));
-      app.get('/api/productos', (_req, res) => res.json([product()]));
-      app.get('/api/productos/:id', (req, res) => Number(req.params.id) === 1 ? res.json(product()) : res.sendStatus(404));
-    }
+    ({ server, io } = require(root + '/server').createSalesServer());
+    const manejarSales = server.listeners('request')[0];
+    server.removeListener('request', manejarSales);
+    server.on('request', (req, res) => {
+      const path = new URL(req.url, 'http://localhost').pathname;
+      if (req.method !== 'GET' || !['/api/productos', '/api/productos/1'].includes(path)) return manejarSales(req, res);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(path.endsWith('/1') ? product() : [product()]));
+    });
   } finally {
     modules.forEach((path, index) => {
       if (previousModules[index]) require.cache[path] = previousModules[index];

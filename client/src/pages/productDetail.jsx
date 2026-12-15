@@ -1,3 +1,4 @@
+import { API_URL } from '../services/api';
 import { useState, useEffect, useCallback } from "react";
 import ProductImage from "../components/ProductImage";
 import { useParams, Link, useOutletContext } from "react-router-dom";
@@ -16,8 +17,8 @@ const ProductDetail = () => {
   const fetchProductAndInventory = useCallback(async () => {
     try {
       const [prodRes, invRes] = await Promise.all([
-        fetch(`http://localhost:3000/api/productos/${id}`),
-        fetch(`http://localhost:3000/api/inventario/producto/${id}`)
+        fetch(`${API_URL}/api/productos/${id}`),
+        fetch(`${API_URL}/api/inventario/producto/${id}`)
       ]);
 
       if (!prodRes.ok) {

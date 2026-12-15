@@ -38,6 +38,7 @@ services:
     build:
       context: ./client
       args:
+        VITE_API_URL: ${VITE_API_URL:-}
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     ports:
@@ -57,6 +58,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *log-environment
+      GATEWAY_DOCKER_DNS: 'true'
       GATEWAY_PORT: "3000"
       AUTH_URL: http://auth:3001
       CATALOG_URL: http://catalog:3002
@@ -95,7 +97,8 @@ services:
       DB_USER: ${AUTH_DB_USER:-auth_user}
       DB_NAME: ${AUTH_DB_NAME:-auth_db}
       DB_PASSWORD: ${AUTH_DB_PASSWORD:?Configura AUTH_DB_PASSWORD en el archivo .env}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-2h}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
+      TRUST_GATEWAY_IP: 'true'
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     networks:
       - internal
@@ -133,6 +136,7 @@ services:
     restart: unless-stopped
     environment:
       <<: [*log-environment, *jwt-environment, *internal-environment]
+      SESSION_AUTH_URL: http://auth:3001
       CATALOG_PORT: "3002"
       DB_HOST: catalog-db
       DB_PORT: "5432"
@@ -173,6 +177,7 @@ services:
     restart: unless-stopped
     environment:
       <<: [*log-environment, *jwt-environment, *internal-environment]
+      SESSION_AUTH_URL: http://auth:3001
       SALES_PORT: "3003"
       DB_HOST: sales-db
       DB_PORT: "5432"
@@ -213,6 +218,7 @@ services:
     restart: unless-stopped
     environment:
       <<: [*log-environment, *jwt-environment]
+      SESSION_AUTH_URL: http://auth:3001
       OBSERVABILITY_PORT: "3004"
       LOG_ROOT: /logs
       LOG_SOURCES: api-gateway=/logs/gateway/api-gateway,auth=/logs/auth/auth,catalog=/logs/catalog/catalog,sales=/logs/sales/sales

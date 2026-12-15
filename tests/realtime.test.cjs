@@ -1,14 +1,15 @@
 // NUEVO: pruebas de las rutas existentes y Socket.IO real, sin escrituras en PostgreSQL.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
-const { tokens, authHeader } = require('../../scripts/test-tokens.cjs');
-const { io } = require('../../client/node_modules/socket.io-client');
+const { tokens, authHeader } = require('../scripts/test-tokens.cjs');
+const { io } = require('../client/node_modules/socket.io-client');
 const { createMemoryServer } = require('./support/memory-server.cjs');
-const { assertHttpError } = require('../../scripts/assert-http-error.cjs');
+const { assertHttpError } = require('../scripts/assert-http-error.cjs');
 
 test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 15000 }, async (t) => {
-  const server = await createMemoryServer(0, { useSales: true });
+  const server = await createMemoryServer();
   const emissions = [];
   const originalEmit = server.io.emit.bind(server.io);
   server.io.emit = (event, ...args) => {
@@ -27,9 +28,12 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
   await Promise.all(all.map(async (client) => { const ready = once(client, 'connect'); client.connect(); await ready; }));
   const request = (route, method = 'GET', body, rol = 'admin') => fetch(`${server.url}/api${route}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...authHeader(rol) },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), ...authHeader(rol) },
     ...(body ? { body: JSON.stringify(body) } : {})
   });
+  const comprar = (body) => request('/pagos/checkout', 'POST', { ...body,
+    tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }
+  }, 'cliente');
   const noRecibe = (client, event) => {
     let count = 0;
     const handler = () => count++;
@@ -44,6 +48,8 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
     await assertHttpError(await request('/pedidos', 'POST', { items: [{ variante_id: 1, cantidad: 1 }] }, null), 401);
     const invalido = await fetch(`${server.url}/api/pedidos`, { headers: { Authorization: 'Bearer token.falso.x' } });
     await assertHttpError(invalido, 401);
+    await assertHttpError(await request('/pedidos', 'POST', { items: [{ variante_id: 1, cantidad: 1 }] }, 'cliente'), 405);
+    assert.equal(server.state.orders.length, 0);
     assert.equal(server.state.stock, 8);
     // El inventario se puede consultar sin sesión (catálogo público).
     assert.equal((await request('/inventario', 'GET', undefined, null)).status, 200);
@@ -90,7 +96,7 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
     const contarOtro = noRecibe(clients.otro, 'order:new');
     const contarAnonimo = noRecibe(clients.anonimo, 'order:new');
     const updates = all.map((client) => once(client, 'inventory:update'));
-    const response = await request('/pedidos', 'POST', { items: [{ variante_id: 1, cantidad: 1 }] }, 'cliente');
+    const response = await comprar({ items: [{ variante_id: 1, cantidad: 1 }] });
     assert.equal(response.status, 201);
     const { pedido } = await response.json();
     assert.equal(pedido.usuario_id, '2');
@@ -134,7 +140,7 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
   });
 
   await t.test('cancelación: el cliente cancela su pedido pendiente y el stock vuelve en la misma transacción', async () => {
-    const compra = await request('/pedidos', 'POST', { items: [{ variante_id: 1, cantidad: 2 }] }, 'cliente');
+    const compra = await comprar({ items: [{ variante_id: 1, cantidad: 2 }] });
     const { pedido } = await compra.json();
     assert.equal(server.state.stock, 1);
 
@@ -157,7 +163,7 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
   });
 
   await t.test('cancelación con fallo: ROLLBACK deja el pedido y el stock como estaban', async () => {
-    const compra = await request('/pedidos', 'POST', { items: [{ variante_id: 1, cantidad: 1 }] }, 'cliente');
+    const compra = await comprar({ items: [{ variante_id: 1, cantidad: 1 }] });
     const { pedido } = await compra.json();
     assert.equal(server.state.stock, 2);
     server.state.failCommit = true;
@@ -175,8 +181,8 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
     await assertHttpError(await request('/pedidos/9999999999999999999'), 400);
     await assertHttpError(await request('/inventario/producto/invalido'), 400);
     const body = { nombre_cliente: 'Prueba', items: [{ variante_id: 1, cantidad: 1000 }] };
-    const stockError = await assertHttpError(await request('/pedidos', 'POST', body, 'cliente'), 409);
-    assert.equal(stockError.detail, 'La cantidad solicitada supera el stock disponible.');
+    const stockError = await assertHttpError(await comprar(body), 409);
+    assert.match(stockError.detail, /La cantidad solicitada supera el stock disponible.*No se realizó ningún cobro/);
     assert.equal(server.state.releases.at(-1), undefined);
 
     server.state.failCommit = true;
@@ -188,4 +194,24 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
     server.state.failCommit = false;
     server.state.failRollback = false;
   });
+});
+
+test('Socket.IO desconecta una sesión abierta al llegar la expiración', { timeout: 6500 }, async (t) => {
+  const server = await createMemoryServer();
+  const { firmarToken } = require('../services/auth/lib/tokens');
+  const anterior = process.env.JWT_EXPIRES_IN;
+  process.env.JWT_EXPIRES_IN = '3s';
+  const token = firmarToken({ id: 2, rol: 'cliente', nombre: 'Cliente' });
+  if (anterior == null) delete process.env.JWT_EXPIRES_IN;
+  else process.env.JWT_EXPIRES_IN = anterior;
+  const cliente = io(server.url, { autoConnect: false, reconnection: false, auth: { token } });
+  t.after(async () => { cliente.disconnect(); await server.close(); });
+  const conectado = once(cliente, 'connect');
+  cliente.connect();
+  await conectado;
+  const [motivo] = await once(cliente, 'disconnect');
+  assert.equal(motivo, 'io server disconnect');
+  const rechazado = once(cliente, 'connect_error');
+  cliente.connect();
+  assert.equal((await rechazado)[0].data.status, 401);
 });

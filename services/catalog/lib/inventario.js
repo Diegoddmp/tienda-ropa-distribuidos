@@ -36,4 +36,12 @@ async function registrarStockInicial(variantes, usuarioId) {
     });
 }
 
-module.exports = { stockDeVariantes, registrarStockInicial };
+async function avisarInventarioDisponible() {
+    try {
+        await llamarServicio(urlVentas(), '/internal/inventario/notificar', { method: 'POST', timeoutMs: 700 });
+    } catch {
+        // El inventario ya está publicado. El cliente también puede recargar el catálogo.
+    }
+}
+
+module.exports = { stockDeVariantes, registrarStockInicial, avisarInventarioDisponible };

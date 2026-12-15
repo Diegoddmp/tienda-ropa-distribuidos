@@ -14,6 +14,7 @@ const { migrarAlIniciar } = require('./lib/migrate');
 function createCatalogServer() {
     const { pool } = require('./config/db');
     const productosRoutes = require('./routes/productos.routes');
+    const variantesRoutes = require('./routes/variantes.routes');
     const categoriasRoutes = require('./routes/categorias.routes');
     const internalRoutes = require('./routes/internal.routes');
     const app = express();
@@ -39,6 +40,7 @@ function createCatalogServer() {
     });
 
     app.use('/api/productos', productosRoutes);
+    app.use('/api/productos/:productoId/variantes', variantesRoutes);
     app.use('/api/categorias', categoriasRoutes);
     app.use('/internal', internalRoutes);
     app.use(notFound);
@@ -55,7 +57,8 @@ if (require.main === module) {
     const { pool } = require('./config/db');
     // Primero se aplican las migraciones pendientes de catalog_db; luego se aceptan peticiones.
     migrarAlIniciar(pool, resolve(__dirname, 'migrations'), logger).then(() => {
-        createCatalogServer().listen(port, host, () => {
+        const timer = require('./lib/altas-inventario').sincronizarAltas(pool);
+        createCatalogServer().once('close', () => clearInterval(timer)).listen(port, host, () => {
             logger.info('Servicio iniciado', { type: 'application', event: 'service_started', port });
         });
     }, (error) => {
