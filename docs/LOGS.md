@@ -82,8 +82,8 @@ Los bloques representan casos independientes. Mantén fuera del registro el corr
 
 ```powershell
 $env:LOG_DIR = Join-Path $env:TEMP ('tienda-regresion-logs-' + [guid]::NewGuid().ToString('N'))
-node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 Remove-Item Env:LOG_DIR
 ```
 
-Las compras y ajustes de esta suite usan el pool en memoria. Para probar en Docker con puertos alternativos y un volumen ficticio, usa las [instrucciones del entorno aislado](ERRORES_HTTP.md) y conserva ese mismo proyecto al consultar sus logs.
+Las compras y ajustes de esta suite usan el pool en memoria. Los archivos de log siguen siendo la fuente: Observability los copia a MongoDB para el panel de administración ([Observabilidad](OBSERVABILIDAD.md)). Para probar en Docker con puertos alternativos y un volumen ficticio, usa las [instrucciones del entorno aislado](ERRORES_HTTP.md) y conserva ese mismo proyecto al consultar sus logs.

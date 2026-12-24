@@ -1,6 +1,6 @@
 # Conexiones y pruebas
 
-Guía práctica para levantar la tienda, conectar las bases desde DBeaver y probar cada funcionalidad. Todos los datos son ficticios. Los comandos son de PowerShell y se ejecutan desde la raíz del repositorio.
+Guía práctica para levantar la tienda, conectarse a cada base (PostgreSQL, Redis y MongoDB) y probar cada funcionalidad. El mapa del código está en [Arquitectura](ARQUITECTURA.md). Todos los datos son ficticios. Los comandos son de PowerShell y se ejecutan desde la raíz del repositorio.
 
 ## 1. Levantar la tienda
 
@@ -13,7 +13,7 @@ docker compose ps
 ```
 
 - `--build` es importante: sin él, Docker puede reutilizar imágenes viejas y las bases quedan sin tablas.
-- Debes ver 9 contenedores `healthy`: frontend, api-gateway, auth, catalog, sales, observability, auth-db, catalog-db y sales-db.
+- Debes ver 12 contenedores `healthy`: frontend, api-gateway, auth, catalog, sales, observability, las 3 bases PostgreSQL (auth-db, catalog-db, sales-db), los 2 Redis (auth-redis, catalog-redis) y MongoDB (logs-db).
 - Tienda: http://localhost:5173 · API: http://localhost:3000.
 - Si el Gateway o el frontend no arrancan con «port is already allocated», otro proyecto usa los puertos 3000 o 5173. Revisa con `docker ps` y detén ese proyecto con `docker compose -p <nombre> stop`.
 
@@ -78,17 +78,36 @@ También puedes hacerlo a mano: copia el archivo a `imagenes/productos/` y en DB
 UPDATE productos SET imagen_url = '/img/productos/mi-foto.jpg' WHERE id = 1001;
 ```
 
-`imagen_url` también acepta una dirección completa de Internet (`https://...`). Si la ruta no existe, la tienda muestra «Imagen no disponible».
+`imagen_url` también acepta una dirección completa de Internet (`https://...`). Si la ruta no existe, la tienda muestra «Imagen no disponible». Si lo haces a mano, la tienda puede seguir mostrando la imagen anterior hasta 60 s por la caché de `catalog-redis`; para verla al instante vacía la caché (sección 3.2). Los scripts lo hacen solos.
 
-## 3. Conectar DBeaver
+## 3. Conectarse a las bases
 
-Las bases solo se exponen en este equipo (`127.0.0.1`) cuando la tienda se levanta con `compose.dbeaver.yaml` (paso 1).
+La tienda tiene **seis bases**, cada una exclusiva de su servicio y en su propia red privada de Docker. Ningún servicio puede abrir la base de otro.
+
+| Contenedor | Motor | Servicio dueño | Qué guarda | Desde tu equipo |
+|---|---|---|---|---|
+| `auth-db` | PostgreSQL 17 | Auth | usuarios, roles, direcciones, sesiones revocadas, auditoría | DBeaver en `localhost:5433` |
+| `catalog-db` | PostgreSQL 17 | Catalog | categorías, productos, variantes, cola de altas de stock | DBeaver en `localhost:5434` |
+| `sales-db` | PostgreSQL 17 | Sales | inventario, pedidos, pagos simulados, movimientos | DBeaver en `localhost:5435` |
+| `auth-redis` | Redis 8 | Auth | intentos de login (expiran a los 60 s) | `docker compose exec` (sin puerto publicado) |
+| `catalog-redis` | Redis 8 | Catalog | caché de productos y categorías (TTL 60 s) | `docker compose exec` (sin puerto publicado) |
+| `logs-db` | MongoDB 8 | Observability | logs de todos los servicios como documentos | MongoDB Compass en `localhost:27018` |
+
+Los puertos de PostgreSQL y MongoDB solo se abren en este equipo (`127.0.0.1`) cuando la tienda se levanta con `compose.dbeaver.yaml` (paso 1). Las contraseñas están en tu `.env`. Para ver una sin abrir el archivo:
+
+```powershell
+Select-String -Path .env -Pattern '^(AUTH_DB|CATALOG_DB|SALES_DB|LOGS_DB|AUTH_REDIS|CATALOG_REDIS)_PASSWORD='
+```
+
+Si levantas la tienda solo con `docker compose up`, los puertos se cierran. Para dejarlos siempre abiertos en tu equipo agrega al `.env` la línea `COMPOSE_FILE=compose.yaml;compose.dbeaver.yaml`. El puerto 5432 queda libre para el PostgreSQL instalado en Windows.
+
+### 3.1 PostgreSQL (auth-db, catalog-db, sales-db) con DBeaver
 
 | Conexión | Host | Puerto | Base de datos | Usuario | Contraseña |
 |---|---|---|---|---|---|
-| Tienda - Auth | `localhost` | `5433` | `auth_db` | `auth_user` | valor de `AUTH_DB_PASSWORD` en `.env` |
-| Tienda - Catalog | `localhost` | `5434` | `catalog_db` | `catalog_user` | valor de `CATALOG_DB_PASSWORD` en `.env` |
-| Tienda - Sales | `localhost` | `5435` | `sales_db` | `sales_user` | valor de `SALES_DB_PASSWORD` en `.env` |
+| Tienda - Auth | `localhost` | `5433` | `auth_db` | `auth_user` | `AUTH_DB_PASSWORD` |
+| Tienda - Catalog | `localhost` | `5434` | `catalog_db` | `catalog_user` | `CATALOG_DB_PASSWORD` |
+| Tienda - Sales | `localhost` | `5435` | `sales_db` | `sales_user` | `SALES_DB_PASSWORD` |
 
 Pasos en DBeaver, para cada fila:
 
@@ -97,21 +116,24 @@ Pasos en DBeaver, para cada fila:
 3. Si pide descargar el driver, acepta.
 4. **Probar conexión** → **Finalizar**. Las tablas están en `Esquemas → public → Tablas`.
 
-El puerto 5432 queda libre para el PostgreSQL instalado en Windows. Si levantas la tienda solo con `docker compose up`, los puertos se cierran; para dejarlos siempre abiertos en tu equipo agrega al `.env` la línea `COMPOSE_FILE=compose.yaml;compose.dbeaver.yaml`.
+Sin DBeaver, también puedes entrar con `psql` dentro del contenedor (no necesita puertos ni contraseña):
 
-### Qué hay en cada base
+```powershell
+docker compose exec sales-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+# Dentro: \dt lista las tablas, \q sale.
+```
+
+Cambia `sales-db` por `auth-db` o `catalog-db` para las otras.
 
 | Base | Tablas |
 |---|---|
-| `auth_db` | roles, usuarios, direcciones, auditoria_eventos, schema_migrations |
-| `catalog_db` | categorias, productos, variantes_producto, schema_migrations |
+| `auth_db` | roles, usuarios, direcciones, sesiones_revocadas, auditoria_eventos, schema_migrations |
+| `catalog_db` | categorias, productos, variantes_producto, altas_inventario, schema_migrations |
 | `sales_db` | inventario, pedidos, detalle_pedido, historial_estado_pedido, movimientos_inventario, pagos, carritos, carrito_detalle, notificaciones, eventos_outbox, schema_migrations |
 
-El stock está en `sales_db.inventario` (no en Catalog). `inventario.variante_id` corresponde a `catalog_db.variantes_producto.id`, y `pedidos.usuario_id` a `auth_db.usuarios.id`. No hay llaves foráneas entre bases porque son bases distintas.
+El stock está en `sales_db.inventario` (no en Catalog). `inventario.variante_id` corresponde a `catalog_db.variantes_producto.id`, y `pedidos.usuario_id` a `auth_db.usuarios.id`. No hay llaves foráneas entre bases porque son bases distintas: la relación se mantiene por las llamadas HTTP internas entre servicios.
 
-### Consultas útiles
-
-En **Tienda - Sales**:
+Consultas útiles en **Tienda - Sales**:
 
 ```sql
 -- Últimos pedidos con su pago
@@ -137,6 +159,9 @@ En **Tienda - Auth**:
 ```sql
 SELECT u.id, u.correo, r.nombre AS rol, u.activo, u.creado_en
 FROM usuarios u JOIN roles r ON r.id = u.rol_id ORDER BY u.id;
+
+-- Sesiones cerradas (logout) que aún no expiran
+SELECT id AS jti, expira_en FROM sesiones_revocadas ORDER BY expira_en DESC;
 ```
 
 En **Tienda - Catalog**:
@@ -153,7 +178,100 @@ En cualquiera, para ver las migraciones aplicadas:
 SELECT version, aplicada_en FROM schema_migrations ORDER BY version;
 ```
 
-> Usa DBeaver para **consultar**. Si modificas datos a mano (por ejemplo el stock), no quedan registrados en `movimientos_inventario`; para eso usa el panel de administración.
+> Usa DBeaver para **consultar**. Si modificas datos a mano (por ejemplo el stock), no quedan registrados en `movimientos_inventario`; para eso usa el panel de administración. Si cambias productos o categorías a mano en `catalog_db`, la tienda puede mostrar el dato anterior hasta 60 s por la caché de Redis (ver 3.2).
+
+### 3.2 Redis (auth-redis, catalog-redis)
+
+Redis no publica puertos: se usa `redis-cli` dentro del contenedor. La contraseña se toma de la variable del propio contenedor, así que no hace falta escribirla. DBeaver Community no abre Redis.
+
+```powershell
+# Abrir una consola de Redis (escribe exit para salir)
+docker compose exec catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'
+docker compose exec auth-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'
+```
+
+**catalog-redis · caché del catálogo (patrón cache-aside).** Abre la tienda (o llama a `GET /api/productos`) y luego, dentro de la consola:
+
+```
+KEYS catalog:*                         # catalog:productos:publicos, catalog:categorias:lista, catalog:productos:detalle:<id>
+TTL catalog:productos:publicos         # segundos que le quedan (máximo 60)
+GET catalog:categorias:lista           # el JSON guardado
+FLUSHDB                                # vacía la caché; se reconstruye sola desde catalog-db
+```
+
+Qué probar:
+
+1. Ejecuta `FLUSHDB`, abre la tienda y vuelve a ejecutar `KEYS catalog:*`: las claves reaparecen (primera lectura desde PostgreSQL, guardada en Redis).
+2. Como administrador, edita un producto en el panel: su clave `catalog:productos:detalle:<id>` y la lista desaparecen al instante (invalidación) y se vuelven a crear en la siguiente lectura.
+3. `docker compose stop catalog-redis`: la tienda sigue mostrando productos (lee de PostgreSQL) y `docker compose logs catalog` muestra `dependency_unavailable`. Luego `docker compose start catalog-redis`.
+
+El stock **no** se guarda en la caché: siempre se consulta en vivo a Sales. Los scripts `cargar-datos-prueba.ps1`, `asignar-imagen.ps1` y `subir-imagenes.ps1` vacían esta caché automáticamente después de escribir en `catalog-db`.
+
+**auth-redis · intentos de login.** Intenta iniciar sesión con una clave incorrecta y, dentro de la consola:
+
+```
+KEYS auth:login:*                      # auth:login:ip:<ip> y auth:login:cuenta:<correo>
+GET auth:login:cuenta:ana@tienda.test  # número de intentos en la ventana actual
+PTTL auth:login:cuenta:ana@tienda.test # milisegundos hasta que se reinicia el contador
+```
+
+Con 8 intentos de la misma cuenta (o 30 de la misma IP) en 60 s, Auth responde `429` con `Retry-After`. Como el contador vive en Redis, el límite se comparte entre todas las réplicas de Auth y sobrevive a un reinicio del servicio. Si Redis cae, Auth sigue funcionando con un contador en memoria y lo registra como `dependency_unavailable`.
+
+### 3.3 MongoDB (logs-db)
+
+Observability lee los archivos de log de cada servicio cada 5 s (`LOG_INGEST_INTERVAL_MS`) y los guarda como documentos en MongoDB. El panel **Administración → Observabilidad** consulta MongoDB.
+
+| Dato | Valor |
+|---|---|
+| Base de datos | `observability` |
+| Usuario | `logs_user` (`LOGS_DB_USER`) |
+| Contraseña | `LOGS_DB_PASSWORD` |
+| Colecciones | `logs` (un documento por registro) e `ingest_offsets` (hasta qué byte se leyó cada archivo) |
+
+**Con MongoDB Compass** (requiere `compose.dbeaver.yaml`): **New connection** y pega la cadena, reemplazando la contraseña:
+
+```
+mongodb://logs_user:<LOGS_DB_PASSWORD>@localhost:27018/?authSource=admin
+```
+
+**Sin Compass**, con `mongosh` dentro del contenedor:
+
+```powershell
+docker compose exec logs-db sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin observability'
+```
+
+Consultas útiles (en `mongosh`, o en la barra de filtros de Compass):
+
+```js
+db.logs.countDocuments()                                                   // total de registros ingeridos
+db.logs.find({ level: 'error' }).sort({ timestamp: -1 }).limit(10)          // últimos errores
+db.logs.find({ event: 'payment_rejected' }).sort({ timestamp: -1 })         // pagos rechazados
+db.logs.find({ requestId: '<X-Request-ID>' }).sort({ timestamp: 1 })        // una petición en todos los servicios
+db.logs.aggregate([{ $group: { _id: '$service', total: { $sum: 1 } } }])   // registros por servicio
+db.logs.getIndexes()                                                       // índices, incluido el TTL de 14 días
+db.ingest_offsets.find()                                                   // progreso de la ingesta por archivo
+```
+
+Qué probar:
+
+1. Haz una compra en la tienda y espera unos segundos: `db.logs.find({ event: 'payment_approved' })` muestra el registro.
+2. Copia el `requestId` de ese documento y búscalo: aparecen los registros del Gateway, Sales y Catalog de la misma compra.
+3. `docker compose restart observability`: `countDocuments()` no se duplica, porque la ingesta continúa desde `ingest_offsets`.
+4. Los documentos se borran solos a los 14 días (índice TTL sobre `timestamp`), igual que la retención de los archivos.
+
+### 3.4 Comprobar todas las bases de una vez
+
+```powershell
+docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+docker compose exec auth-db pg_isready
+docker compose exec catalog-db pg_isready
+docker compose exec sales-db pg_isready
+docker compose exec auth-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'
+docker compose exec catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'
+docker compose exec logs-db mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'
+```
+
+Cada servicio también lo comprueba en su `/health/ready`: Auth (PostgreSQL + Redis), Catalog (PostgreSQL + Redis), Sales (PostgreSQL) y Observability (MongoDB). Si una base no responde, ese endpoint devuelve `503` con el nombre de la dependencia en los logs.
 
 ## 4. Pruebas manuales en la tienda
 
@@ -200,15 +318,24 @@ docker compose start sales
 
 ## 5. Pruebas automáticas
 
-Sin Docker (usan simulaciones en memoria):
+Sin Docker. Usan simulaciones en memoria de PostgreSQL, Redis y MongoDB, así que no necesitan la tienda levantada:
 
 ```powershell
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+npm.cmd test --prefix services/catalog
+npm.cmd test --prefix services/observability
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
 ```
 
-Resultado esperado: 49 pruebas aprobadas, 0 fallidas.
+Resultado esperado: 51 pruebas aprobadas en la primera línea, 5 en Catalog (caché con Redis simulado) y 15 en Observability (ingesta a MongoDB simulado), todas con 0 fallidas. En Observability aparece 1 omitida: es la prueba de equivalencia contra un MongoDB real, que solo corre si defines `MONGO_TEST_URL`. Para correrla, con la tienda levantada con `compose.dbeaver.yaml`:
+
+```powershell
+$env:MONGO_TEST_URL = 'mongodb://logs_user:<LOGS_DB_PASSWORD>@localhost:27018/?authSource=admin'
+npm.cmd test --prefix services/observability
+```
+
+Usa una base temporal y la borra al terminar: no toca la colección `logs` de la tienda.
 
 Prueba de punta a punta contra la tienda levantada (crea productos y pedidos de prueba):
 
@@ -226,8 +353,12 @@ Resultado esperado: 12 aprobadas, 0 fallidas.
 |---|---|
 | `required variable ... is missing a value` | Falta esa variable en `.env`. Compárala con `.env.example`. |
 | Las bases no tienen tablas | Imágenes viejas. Ejecuta `docker compose up -d --build --wait`. |
-| `port is already allocated` | Otro proyecto usa 3000, 5173 o 5433-5435. Detenlo con `docker compose -p <nombre> stop`. |
-| DBeaver: «Connection refused» | La tienda no se levantó con `compose.dbeaver.yaml`. Repite el paso 1. |
+| `port is already allocated` | Otro proyecto usa 3000, 5173, 5433-5435 o 27018. Detenlo con `docker compose -p <nombre> stop`. |
+| DBeaver o Compass: «Connection refused» | La tienda no se levantó con `compose.dbeaver.yaml`. Repite el paso 1. |
+| Compass: «Authentication failed» | Falta `?authSource=admin` al final de la cadena, o la contraseña no es la de `LOGS_DB_PASSWORD`. Si cambiaste esa contraseña después del primer arranque, MongoDB conserva la anterior: borra el volumen con `docker compose down` y `docker volume rm tienda-ropa_logs_db_data` (pierdes solo los logs ingeridos; los archivos siguen en `logs/` y se vuelven a ingerir). |
+| `redis-cli`: `NOAUTH` o `WRONGPASS` | Usa el comando con `-a "$REDIS_PASSWORD"` entre comillas simples, como en la sección 3.2, para que la variable se lea dentro del contenedor. |
+| Cambié un producto en DBeaver y la tienda no lo muestra | Es la caché de `catalog-redis` (máximo 60 s). Espera o vacíala con `FLUSHDB` (sección 3.2). |
+| El panel de Observabilidad no muestra registros recientes | La ingesta corre cada 5 s. Revisa `docker compose logs observability`; si MongoDB no responde, `/health/ready` de Observability devuelve 503. |
 | Tildes como «?» al cargar datos | Usa el script `cargar-datos-prueba.ps1`, que envía el SQL en UTF-8. Repetirlo corrige los textos. |
 | Google: `Error 400: origin_mismatch` | En Google Cloud Console → Credenciales → cliente OAuth, agrega `http://localhost:5173` y `http://127.0.0.1:5173` en **Orígenes autorizados de JavaScript**. Espera unos minutos y abre la tienda con esa misma dirección. |
 | Ver errores de un servicio | `docker compose logs --tail 100 sales` (o `auth`, `catalog`, `api-gateway`, `observability`). |

@@ -5,12 +5,17 @@ Auth escucha por defecto en `127.0.0.1:3001`. `AUTH_HOST` y `AUTH_PORT` configur
 | Ruta | Respuesta |
 |---|---|
 | `GET /health` en Auth | `200` con `{"status":"ok"}` mientras el proceso responde. |
-| `GET /health/ready` en Auth | Ejecuta `SELECT NOW()`. Devuelve `200` con `{"status":"ready"}` si PostgreSQL responde y `503` con `{"status":"unavailable"}` si falla. |
+| `GET /health/ready` en Auth | Ejecuta `SELECT NOW()` en PostgreSQL y, si `REDIS_URL` está definida, `PING` en `auth-redis`. Devuelve `200` con `{"status":"ready"}` si ambas responden y `503` con el [formato uniforme de error](ERRORES_HTTP.md) si alguna falla. |
 | `GET /api/auth/health` en el Gateway | Reenvía a Auth y conserva su respuesta de salud. Devuelve `502` si el proceso de Auth está detenido. |
 
-## Esquema observado en PostgreSQL
+## Bases de Auth
 
-La inspección de metadatos se ejecutó con `BEGIN READ ONLY` sobre PostgreSQL 17.4. Se confirmaron las tablas `public.roles` y `public.usuarios`.
+- **`auth-db` (PostgreSQL 17, base `auth_db`)**: tablas `roles`, `usuarios`, `direcciones`, `sesiones_revocadas` (el `jti` de cada sesión cerrada y su expiración) y `auditoria_eventos`. Las crean las migraciones de `services/auth/migrations/` al arrancar.
+- **`auth-redis` (Redis 8)**: contadores de intentos de login con expiración de 60 s. No persiste nada más.
+
+Cómo conectarse a cada una: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases).
+
+## Esquema de `roles` y `usuarios`
 
 ### `public.roles`
 

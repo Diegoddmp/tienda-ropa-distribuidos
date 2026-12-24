@@ -19,11 +19,19 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $OutputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
 
+# catalog-redis guarda una cache de lecturas del catalogo (TTL de 60 s). Como este script escribe
+# directo en catalog-db, se vacia esa cache para que la tienda muestre el cambio al recargar.
+# Solo contiene cache: se reconstruye sola desde catalog-db. Si Redis no esta levantado, se ignora.
+function Clear-CacheCatalogo {
+    docker compose -p $Proyecto exec -T catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning FLUSHDB' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Aviso: no se pudo vaciar la cache de catalog-redis; los cambios se veran en maximo 60 s.' -ForegroundColor Yellow }
+}
 function Invoke-Catalogo([string]$sql) {
     # psql usa las credenciales del propio contenedor. El SQL solo lleva valores armados aqui
     # (id entero, extension de una lista fija y un numero), nunca texto libre del usuario.
     $salida = $sql | docker compose -p $Proyecto exec -T catalog-db sh -c 'PGCLIENTENCODING=UTF8 psql -X -q -t -A -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar catalog-db. La tienda esta levantada?' }
+    if ($sql -match '^\s*(UPDATE|INSERT|DELETE|BEGIN)') { Clear-CacheCatalogo }
     return $salida
 }
 

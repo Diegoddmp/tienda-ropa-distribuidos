@@ -25,12 +25,14 @@ La tienda es un sistema de **microservicios** con **persistencia políglota**: c
 |---|---|---|---|---|
 | Auth | `auth-db` | PostgreSQL (relacional) | usuarios, roles, direcciones, sesiones revocadas, auditoría | integridad referencial y unicidad de correo |
 | Auth | `auth-redis` | Redis (clave-valor) | contador de intentos de login por IP y por cuenta | contadores con expiración automática, compartidos entre réplicas |
-| Catalog | `catalog-db` | PostgreSQL | categorías, productos, variantes | relaciones y alta atómica producto + variantes |
+| Catalog | `catalog-db` | PostgreSQL | categorías, productos, variantes, altas de stock pendientes | relaciones y alta atómica producto + variantes |
 | Catalog | `catalog-redis` | Redis | caché de lecturas públicas (lista y detalle de productos, categorías) | lecturas muy frecuentes; patrón *cache-aside* con TTL |
 | Sales | `sales-db` | PostgreSQL | inventario, pedidos, detalle, pagos simulados, movimientos | transacciones ACID y bloqueos `FOR UPDATE` en la compra |
 | Observability | `logs-db` | MongoDB (documentos) | logs JSON de todos los servicios | cada log es un documento con campos variables; índices por fecha, servicio y nivel; TTL de 14 días |
 
 Cada base vive en una red Docker privada (`auth_data`, `auth_cache`, `catalog_data`, `catalog_cache`, `sales_data`, `logs_data`) que solo comparte con su servicio. Si Redis cae, Auth y Catalog siguen funcionando (memoria / PostgreSQL) y lo registran como `dependency_unavailable`.
+
+Cómo conectarse a cada base (DBeaver, `redis-cli`, MongoDB Compass o `mongosh`) y qué consultar para probarla: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases).
 
 ## Estructura del repositorio
 
@@ -167,7 +169,7 @@ Sin `REDIS_URL`, Auth y Catalog usan memoria; sin `MONGO_URL`, Observability lee
 ## Pruebas
 
 ```powershell
-node --test tests/realtime.test.cjs scripts/test-api-gateway.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-catalog-errors.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
 ```

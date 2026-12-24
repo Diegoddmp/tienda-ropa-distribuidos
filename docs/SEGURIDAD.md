@@ -24,9 +24,10 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 
 | Variable | Uso |
 |---|---|
-| `JWT_SECRET` | Obligatoria, mínimo 32 caracteres. La misma para Auth, Catalog y Sales. Genérala con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
+| `JWT_SECRET` | Obligatoria, mínimo 32 caracteres. La misma para Auth, Catalog, Sales y Observability. Genérala con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `JWT_EXPIRES_IN` | Duración del token. Por defecto `30m`. |
 | `GOOGLE_CLIENT_ID` | Client ID de Google Cloud (es público). El *client secret* **no** se usa ni se guarda. Debe tener `http://localhost:5173` en «Orígenes autorizados de JavaScript». Auth necesita salida a Internet para descargar las llaves públicas de Google: por eso es el único servicio en la red `auth_salida`. |
+| `AUTH_REDIS_PASSWORD` | Obligatoria en Docker. Contraseña de `auth-redis`, donde Auth guarda los intentos de login. Compose arma con ella `REDIS_URL`. |
 
 ## Endpoints de Auth
 
@@ -50,7 +51,7 @@ Reglas de contraseña: 8 a 72 bytes, con letras y números. Se guarda con **bcry
 { "sub": "2", "rol": "cliente", "nombre": "Ana", "iss": "tienda-auth", "aud": "tienda-api", "jti": "e83215eb-4ed9-4f80-911a-be65654eea4a", "iat": 1797281000, "exp": 1797288200 }
 ```
 
-La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere expiración y `jti`. Auth limita login por correo e IP durante una ventana de 60 segundos. Responde `429` y `Retry-After` cuando se alcanza el límite. El Gateway reemplaza el encabezado interno de IP. El contador está en memoria del proceso.
+La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere expiración y `jti`. Auth limita login por correo e IP durante una ventana de 60 segundos. Responde `429` y `Retry-After` cuando se alcanza el límite. El Gateway reemplaza el encabezado interno de IP. Los contadores viven en `auth-redis` (claves `auth:login:ip:<ip>` y `auth:login:cuenta:<correo>`, con expiración de 60 s), así que el límite es el mismo para todas las réplicas de Auth y no se reinicia al reiniciar el servicio. Si Redis no responde, Auth usa un contador en memoria y registra `dependency_unavailable`; sin `REDIS_URL` (arranque local) usa siempre memoria. Cómo ver los contadores: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#32-redis-auth-redis-catalog-redis).
 
 ## Matriz de permisos
 
@@ -116,5 +117,5 @@ En una sola transacción: `SELECT … FOR UPDATE` del pedido → validación de 
 ## Pruebas automatizadas
 
 ```powershell
-node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 ```

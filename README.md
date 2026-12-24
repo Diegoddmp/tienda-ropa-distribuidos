@@ -35,14 +35,14 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `observability` en la red privada `internal`. Cada base escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. La red `edge` conecta frontend y Gateway con sus puertos publicados.
+Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `observability` en la red privada `internal`. Cada base PostgreSQL escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. Lo mismo ocurre con Redis (`auth_cache`, `catalog_cache`) y MongoDB (`logs_data`). Cómo conectarse a cada base para probar: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases). La red `edge` conecta frontend y Gateway con sus puertos publicados.
 
 Los seis Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`.
 
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health/ready'
 Invoke-RestMethod 'http://localhost:3000/api/auth/health'
-docker compose logs --tail 100 frontend api-gateway auth catalog sales observability auth-db catalog-db sales-db
+docker compose logs --tail 100 frontend api-gateway auth catalog sales observability auth-db catalog-db sales-db auth-redis catalog-redis logs-db
 docker compose stop
 ```
 
@@ -128,9 +128,21 @@ $env:SALES_URL = 'http://127.0.0.1:3003'
 npm.cmd start --prefix services/api-gateway
 ```
 
-Auth, Catalog, Sales y el Gateway escuchan en `127.0.0.1` de forma predeterminada. `AUTH_HOST` permite cambiar la interfaz de escucha de Auth. Los puertos y destinos del ejemplo son los valores predeterminados.
+**Terminal 5 · Observability (opcional, para el panel de logs)**
 
-**Terminal 5 · Frontend**
+```powershell
+$env:OBSERVABILITY_PORT = '3004'
+$s = (Resolve-Path services).Path
+$env:LOG_ROOT = $s
+$env:LOG_SOURCES = "api-gateway=$s\api-gateway\logs\api-gateway,auth=$s\auth\logs\auth,catalog=$s\catalog\logs\catalog,sales=$s\sales\logs\sales"
+npm.cmd start --prefix services/observability
+```
+
+Para que el Gateway lo use, agrega `$env:OBSERVABILITY_URL = 'http://127.0.0.1:3004'` en la Terminal 4 antes de arrancarlo.
+
+Auth, Catalog, Sales, Observability y el Gateway escuchan en `127.0.0.1` de forma predeterminada. `AUTH_HOST` permite cambiar la interfaz de escucha de Auth. Los puertos y destinos del ejemplo son los valores predeterminados.
+
+**Terminal 6 · Frontend**
 
 ```powershell
 npm.cmd run dev --prefix client -- --host localhost --port 5173 --strictPort
@@ -157,9 +169,13 @@ Las pruebas de abajo cubren los contratos REST, el formato de errores, la dispon
 
 ```powershell
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+npm.cmd test --prefix services/catalog
+npm.cmd test --prefix services/observability
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
 ```
+
+Las dos líneas `npm.cmd test` prueban la caché de Catalog con un Redis simulado y la ingesta de logs con un MongoDB simulado. Resultados esperados y cómo probar contra las bases reales: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#5-pruebas-automáticas).
 
 La prueba de punta a punta usa un proyecto Docker de prueba ya levantado, con datos ficticios y un administrador creado para ella. Recorre login, producto, checkout aprobado, rechazado, repetido e idempotente, último stock, cancelación con reembolso, permisos y observabilidad.
 
@@ -193,4 +209,4 @@ foreach ($ruta in $rutas) {
 }
 ```
 
-`/health` comprueba cada proceso. La disponibilidad de Auth, Catalog y Sales consulta PostgreSQL. El Gateway consulta `/health/ready` en los tres servicios, informa el estado de cada destino y devuelve `503` si alguno falla. Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.
+`/health` comprueba cada proceso. La disponibilidad de Auth y Catalog consulta PostgreSQL y su Redis, la de Sales consulta PostgreSQL y la de Observability consulta MongoDB. El Gateway consulta `/health/ready` en todos los servicios, informa el estado de cada destino y devuelve `503` si falla Auth, Catalog o Sales (Observability no es obligatorio). Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.

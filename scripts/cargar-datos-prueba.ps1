@@ -16,6 +16,13 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $OutputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
 
+# catalog-redis guarda una cache de lecturas del catalogo (TTL de 60 s). Como este script escribe
+# directo en catalog-db, se vacia esa cache para que la tienda muestre el cambio al recargar.
+# Solo contiene cache: se reconstruye sola desde catalog-db. Si Redis no esta levantado, se ignora.
+function Clear-CacheCatalogo {
+    docker compose -p $Proyecto exec -T catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning FLUSHDB' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Aviso: no se pudo vaciar la cache de catalog-redis; los cambios se veran en maximo 60 s.' -ForegroundColor Yellow }
+}
 $bases = @(
     @{ Servicio = 'auth-db';    Archivo = 'database/datos-prueba/auth.sql' },
     @{ Servicio = 'catalog-db'; Archivo = 'database/datos-prueba/catalog.sql' },
@@ -30,5 +37,6 @@ foreach ($base in $bases) {
     if ($LASTEXITCODE -ne 0) { throw "Fallo la carga en $($base.Servicio). Las bases anteriores ya quedaron cargadas." }
 }
 
+Clear-CacheCatalogo
 Write-Host "`nDatos de prueba cargados. Abre http://localhost:5173" -ForegroundColor Green
 Write-Host 'Cuentas: admin@tienda.test (administrador), ana@tienda.test y luis@tienda.test (clientes). Clave: Prueba123!'

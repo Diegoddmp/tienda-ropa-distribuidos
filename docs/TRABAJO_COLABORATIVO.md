@@ -1,26 +1,27 @@
 # Trabajo colaborativo
 
-Cada equipo puede arrancar su propia base de desarrollo siguiendo el README. El volumen predeterminado recibe el esquema y las categorías iniciales del repositorio. Para probar altas y compras, usa datos ficticios en ese volumen o la suite con el pool en memoria. Las credenciales pertenecen al `.env` local de cada equipo.
+Cada equipo puede arrancar sus propias bases de desarrollo siguiendo el README. Cada servicio crea sus tablas y categorías iniciales con sus migraciones al arrancar. El mapa completo del código está en [Arquitectura](ARQUITECTURA.md). Para probar altas y compras, usa datos ficticios en ese volumen o la suite con el pool en memoria. Las credenciales pertenecen al `.env` local de cada equipo.
 
 ## Responsabilidades y archivos de partida
 
 | Componente | Responsabilidad actual | Archivos |
 |---|---|---|
-| Auth | Expone salud y disponibilidad. Es el punto de entrada futuro de las rutas de identidad. | `services/auth/server.js`, `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js`, `services/auth/src/container.js` |
-| Catalog | Gestiona productos, categorías y variantes. Lee el stock e inicializa el de las variantes nuevas. | `services/catalog/src/services/ProductAdminService.js`, `services/catalog/src/services/CategoryService.js`, `services/catalog/src/container.js` |
-| Sales | Registra compras, ajustes, movimientos y cambios de estado. Emite eventos por Socket.IO. | `services/sales/src/services/OrderService.js`, `services/sales/src/services/InventoryService.js`, `services/sales/server.js`, `services/sales/src/infrastructure/realtime/socketServer.js` |
-| API Gateway | Publica las rutas, reenvía polling y WebSocket y agrega la disponibilidad de los servicios. | `services/api-gateway/server.js`, `compose.yaml` |
+| Auth | Registro, login, Google, sesiones y revocación. Limita los intentos de login con Redis. | `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js`, `services/auth/src/container.js` |
+| Catalog | Gestiona productos, categorías y variantes. Lee el stock e inicializa el de las variantes nuevas. Guarda lecturas en caché de Redis. | `services/catalog/src/services/ProductAdminService.js`, `services/catalog/src/services/CategoryService.js`, `services/catalog/src/repositories/cached/`, `services/catalog/src/container.js` |
+| Sales | Registra compras, ajustes, movimientos y cambios de estado. Emite eventos por Socket.IO. | `services/sales/src/services/OrderService.js`, `services/sales/src/services/InventoryService.js`, `services/sales/src/services/CheckoutService.js`, `services/sales/src/infrastructure/realtime/socketServer.js` |
+| Observability | Ingiere los logs de todos los servicios en MongoDB y los consulta para el panel de administración. | `services/observability/src/infrastructure/ingest/LogIngestor.js`, `services/observability/src/repositories/MongoLogStore.js`, `services/observability/src/container.js` |
+| API Gateway | Publica las rutas, reenvía polling y WebSocket y agrega la disponibilidad de los servicios. | `services/api-gateway/src/routing/serviceRegistry.js`, `services/api-gateway/src/app.js`, `compose.yaml` |
 
 | Línea de trabajo | Archivos que conviene revisar al empezar |
 |---|---|
-| Seguridad | `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js` y `services/auth/server.js` para identidad. `services/api-gateway/server.js` y los routers de Catalog y Sales para definir acceso. `services/sales/src/infrastructure/realtime/socketServer.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `services/auth/migrations/` describen usuarios y roles. |
+| Seguridad | `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js` para identidad. `packages/shared/src/security/` para la verificación del JWT. `services/catalog/src/routes/index.js` y `services/sales/src/routes/index.js` para definir acceso. `services/sales/src/infrastructure/realtime/socketServer.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `services/auth/migrations/` describen usuarios y roles. |
 | Transacciones | `services/sales/src/services/OrderService.js` y `services/sales/src/services/InventoryService.js` para la compra, los bloqueos y el stock. `services/catalog/src/services/ProductAdminService.js` para el alta atómica con variantes. `tests/realtime.test.cjs` cubre confirmación y reversión simuladas. |
-| Errores | `services/api-gateway/server.js` para fallos del proxy. Los `server.js` y `config/db.js` de cada servicio para disponibilidad de PostgreSQL. Los routers de Catalog y Sales para validaciones y fallos de negocio. |
-| Observabilidad | Los `server.js` del Gateway y de cada servicio como entradas HTTP. `services/sales/src/infrastructure/realtime/socketServer.js` como entrada de conexiones en tiempo real. `compose.yaml` define los procesos y las comprobaciones de salud. |
+| Errores | `services/api-gateway/src/proxy/createServiceProxy.js` para fallos del proxy. `packages/shared/src/errors/` para el formato común y `packages/shared/src/http/health.js` para la disponibilidad de las bases. Los servicios de `src/services/` de Catalog y Sales para validaciones y fallos de negocio. |
+| Observabilidad | `packages/shared/src/logging/` para los logs HTTP y de eventos de todos los servicios. `services/sales/src/infrastructure/realtime/socketServer.js` como entrada de conexiones en tiempo real. `compose.yaml` define los procesos y las comprobaciones de salud. |
 
 ## Retirada del monolito
 
-Compose usa `client/` y `services/`. Las pruebas y el servidor de datos simulados viven en `tests/`. El contrato anterior y su historial quedan disponibles en Git. Los esquemas SQL de referencia se conservan en `database/`.
+Compose usa `client/` y `services/`. Las pruebas y el servidor de datos simulados viven en `tests/`. El contrato anterior y su historial quedan disponibles en Git. Los esquemas viven en las migraciones de cada servicio (`services/<servicio>/migrations/`) y `database/datos-prueba/` solo contiene datos ficticios para pruebas.
 
 
 ## Auditoría de dependencias
