@@ -10,11 +10,12 @@ const { assertHttpError } = require('../scripts/assert-http-error.cjs');
 
 test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 15000 }, async (t) => {
   const server = await createMemoryServer();
+  // Sales publica cada evento en el bus de eventos; se registra qué consulta SQL fue la última.
   const emissions = [];
-  const originalEmit = server.io.emit.bind(server.io);
-  server.io.emit = (event, ...args) => {
-    emissions.push({ event, query: server.state.log.at(-1) });
-    return originalEmit(event, ...args);
+  const publicar = server.eventBus.publicar.bind(server.eventBus);
+  server.eventBus.publicar = (mensaje) => {
+    emissions.push({ event: mensaje.evento, query: server.state.log.at(-1) });
+    return publicar(mensaje);
   };
   // admin: sala "admins"; cliente: dueño de los pedidos; otro: otro cliente; anonimo: sin token.
   const clients = {

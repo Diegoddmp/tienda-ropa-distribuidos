@@ -9,7 +9,7 @@ const { InventoryRepository } = require('./repositories/InventoryRepository');
 const { OrderRepository } = require('./repositories/OrderRepository');
 const { PaymentRepository } = require('./repositories/PaymentRepository');
 const { CatalogClient } = require('./infrastructure/clients/CatalogClient');
-const { NullNotifier } = require('./infrastructure/realtime/SocketNotifier');
+const { NullNotifier } = require('./infrastructure/events/EventBusNotifier');
 const { SimulatedCardGateway } = require('./domain/payment/SimulatedCardGateway');
 const { InventoryService } = require('./services/InventoryService');
 const { OrderService } = require('./services/OrderService');
@@ -30,7 +30,7 @@ function buildContainer(overrides = {}) {
     const paymentGateway = overrides.paymentGateway || new SimulatedCardGateway();
     const sessionChecker = overrides.sessionChecker || new SessionChecker();
     const auth = createAuthMiddleware({ sessionChecker });
-    // El notificador real (Socket.IO) se conecta en app.js cuando existe el servidor HTTP.
+    // El notificador real publica en el bus de eventos (lo arma app.js); sin él, NullNotifier.
     const notifier = overrides.notifier || new NullNotifier();
 
     // ---- repositorios ----

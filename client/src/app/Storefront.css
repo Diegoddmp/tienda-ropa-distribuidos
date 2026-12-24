@@ -53,6 +53,10 @@
 .fashion-store .fashion-collection-heading h2 { font-family: var(--fashion-display); color: var(--fashion-plum); font-size: clamp(27px, 3.2vw, 42px); font-weight: 400; letter-spacing: -.037em; }
 .fashion-store .fashion-collection-heading > span { font-size: 11px; color: var(--fashion-muted); }
 .fashion-store .fashion-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0 24px; }
+.fashion-store .fashion-publicos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.fashion-store .fashion-publico { padding: 10px 22px; border-bottom: 2px solid transparent; color: var(--fashion-muted); font-family: var(--fashion-display); font-size: 20px; text-decoration: none; letter-spacing: -.02em; }
+.fashion-store .fashion-publico:hover { color: var(--fashion-plum); }
+.fashion-store .fashion-publico.active { color: var(--fashion-plum); border-bottom-color: var(--fashion-accent); }
 .fashion-store .fashion-categories { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .fashion-store .fashion-category { padding: 9px 16px; border: 1px solid var(--fashion-line); border-radius: 30px; color: var(--fashion-plum); background: var(--fashion-paper); font-size: 12px; cursor: pointer; transition: background .2s, color .2s; }
 .fashion-store .fashion-category:hover { background: var(--fashion-blush); }

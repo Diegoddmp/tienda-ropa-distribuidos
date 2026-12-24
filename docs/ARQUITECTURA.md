@@ -16,12 +16,13 @@ La tienda es un sistema de **microservicios** con **persistencia políglota**: c
    │   auth   │◄───┤ catalog  │◄──►│  sales   │                │  │ observability │
    │          │◄───┼──────────┼────┤          │                │  │               │
    │          │◄───┼──────────┼────┼──────────┼────────────────┘  └───────┬───────┘
-   └──┬────┬──┘    └──┬────┬──┘    └────┬─────┘   (verificar sesión JWT)  │ lee los archivos
-      │    │          │    │            │                                 │ de log de todos
-      ▼    ▼          ▼    ▼            ▼                                 ▼
-  auth-db auth-   catalog- catalog-  sales-db                          logs-db
-  (Postg) redis   db       redis     (Postgres)                        (MongoDB)
-          (Redis) (Postg)  (Redis)
+   └──┬────┬──┘    └──┬────┬──┘    └─┬────┬───┘   (verificar sesión JWT)  │ lee los archivos
+      │    │          │    │         │    │ publica eventos               │ de log de todos
+      ▼    ▼          ▼    ▼         ▼    ▼                               ▼
+  auth-db auth-   catalog- catalog- sales- event-bus ──▶ realtime      logs-db
+  (Postg) redis   db       redis    db     (Redis       Socket.IO      (MongoDB)
+          (Redis) (Postg)  (Redis)  (Postg) pub/sub)    ▲ WebSocket
+                                                        └── el Gateway le pasa /socket.io/
 ```
 
 ## Diagrama de arquitectura
@@ -45,7 +46,8 @@ flowchart LR
     subgraph servicios["Microservicios · red internal"]
         auth["auth :3001<br/>login, JWT, Google"]
         catalog["catalog :3002<br/>productos y categorías"]
-        sales["sales :3003<br/>stock, checkout, pedidos, Socket.IO"]
+        sales["sales :3003<br/>stock, checkout, pedidos"]
+        realtime["realtime :3005<br/>Socket.IO (escalable)"]
         obs["observability :3004<br/>ingesta y consulta de logs"]
     end
 
@@ -56,6 +58,7 @@ flowchart LR
         catalogredis[("catalog-redis<br/>Redis")]
         salesdb[("sales-db<br/>PostgreSQL")]
         logsdb[("logs-db<br/>MongoDB")]
+        eventbus[("event-bus<br/>Redis pub/sub")]
     end
 
     cliente --> frontend
@@ -65,6 +68,7 @@ flowchart LR
     gateway --> auth
     gateway --> catalog
     gateway --> sales
+    gateway -->|/socket.io/| realtime
 
     console -->|red admin: login| auth
     console -->|red admin: /api/logs| obs
@@ -80,32 +84,44 @@ flowchart LR
     catalog --> catalogredis
     sales --> salesdb
     obs --> logsdb
+    sales -->|publica eventos| eventbus
+    eventbus -->|suscripción| realtime
+    realtime -.->|verificar sesión| auth
     obs -.->|lee archivos de log<br/>solo lectura| servicios
 ```
 
-| Contenedor | Puerto | Redes | Habla con |
-|---|---|---|---|
-| `frontend` | 5173 (publicado) | `edge` | el navegador; el navegador llama al Gateway |
-| `api-gateway` | 3000 (publicado) | `edge`, `internal` | auth, catalog, sales |
-| `admin-console` | 5175 (publicado) | `admin_edge`, `admin` | auth (login) y observability (logs) |
-| `auth` | 3001 | `internal`, `auth_data`, `auth_cache`, `auth_salida`, `admin` | auth-db, auth-redis, Google |
-| `catalog` | 3002 | `internal`, `catalog_data`, `catalog_cache` | catalog-db, catalog-redis, sales, auth |
-| `sales` | 3003 | `internal`, `sales_data` | sales-db, catalog, auth |
-| `observability` | 3004 | `internal`, `logs_data`, `admin` | logs-db, auth; lee los volúmenes de logs |
-| 6 bases | 5432 / 6379 / 27017 internos | una red privada cada una | solo su servicio |
+| Contenedor        | Puerto                       | Redes                                                                   | Habla con                                   |
+| ----------------- | ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------- |
+| `frontend`      | 5173 (publicado)             | `edge`                                                                | el navegador; el navegador llama al Gateway |
+| `api-gateway`   | 3000 (publicado)             | `edge`, `internal`                                                  | auth, catalog, sales, realtime              |
+| `admin-console` | 5175 (publicado)             | `admin_edge`, `admin`                                               | auth (login) y observability (logs)         |
+| `auth`          | 3001                         | `internal`, `auth_data`, `auth_cache`, `auth_salida`, `admin` | auth-db, auth-redis, Google                 |
+| `catalog`       | 3002                         | `internal`, `catalog_data`, `catalog_cache`                       | catalog-db, catalog-redis, sales, auth      |
+| `sales`         | 3003                         | `internal`, `sales_data`, `events`                                  | sales-db, catalog, auth, event-bus          |
+| `realtime`      | 3005                         | `internal`, `events`                                                | event-bus, auth; los navegadores por WebSocket |
+| `observability` | 3004                         | `internal`, `logs_data`, `admin`                                  | logs-db, auth; lee los volúmenes de logs   |
+| 6 bases           | 5432 / 6379 / 27017 internos | una red privada cada una                                                | solo su servicio                            |
+| `event-bus`     | 6379 interno                 | `events`                                                              | solo Sales (publica) y Realtime (escucha)   |
 
 ## Bases de datos (una o más por servicio, nunca compartidas)
 
-| Servicio | Base | Tipo | Qué guarda | Por qué ese tipo |
-|---|---|---|---|---|
-| Auth | `auth-db` | PostgreSQL (relacional) | usuarios, roles, direcciones, sesiones revocadas, auditoría | integridad referencial y unicidad de correo |
-| Auth | `auth-redis` | Redis (clave-valor) | contador de intentos de login por IP y por cuenta | contadores con expiración automática, compartidos entre réplicas |
-| Catalog | `catalog-db` | PostgreSQL | categorías, productos, variantes, altas de stock pendientes | relaciones y alta atómica producto + variantes |
-| Catalog | `catalog-redis` | Redis | caché de lecturas públicas (lista y detalle de productos, categorías) | lecturas muy frecuentes; patrón *cache-aside* con TTL |
-| Sales | `sales-db` | PostgreSQL | inventario, pedidos, detalle, pagos simulados, movimientos | transacciones ACID y bloqueos `FOR UPDATE` en la compra |
-| Observability | `logs-db` | MongoDB (documentos) | logs JSON de todos los servicios | cada log es un documento con campos variables; índices por fecha, servicio y nivel; TTL de 14 días |
+| Servicio      | Base              | Tipo                    | Qué guarda                                                              | Por qué ese tipo                                                                                    |
+| ------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Auth          | `auth-db`       | PostgreSQL (relacional) | usuarios, roles, direcciones, sesiones revocadas, auditoría             | integridad referencial y unicidad de correo                                                          |
+| Auth          | `auth-redis`    | Redis (clave-valor)     | contador de intentos de login por IP y por cuenta                        | contadores con expiración automática, compartidos entre réplicas                                  |
+| Catalog       | `catalog-db`    | PostgreSQL              | categorías, productos, variantes, altas de stock pendientes             | relaciones y alta atómica producto + variantes                                                      |
+| Catalog       | `catalog-redis` | Redis                   | caché de lecturas públicas (lista y detalle de productos, categorías) | lecturas muy frecuentes; patrón *cache-aside* con TTL                                             |
+| Sales         | `sales-db`      | PostgreSQL              | inventario, pedidos, detalle, pagos simulados, movimientos               | transacciones ACID y bloqueos `FOR UPDATE` en la compra                                            |
+| Observability | `logs-db`       | MongoDB (documentos)    | logs JSON de todos los servicios                                         | cada log es un documento con campos variables; índices por fecha, servicio y nivel; TTL de 14 días |
+| Sales → Realtime | `event-bus`   | Redis (pub/sub)         | nada: solo transporta los eventos en tiempo real (canal `tienda:tiempo-real`) | publicar y suscribirse es inmediato; varias réplicas de Realtime reciben el mismo evento          |
 
-Cada base vive en una red Docker privada (`auth_data`, `auth_cache`, `catalog_data`, `catalog_cache`, `sales_data`, `logs_data`) que solo comparte con su servicio. Si Redis cae, Auth y Catalog siguen funcionando (memoria / PostgreSQL) y lo registran como `dependency_unavailable`.
+Cada base vive en una red Docker privada (`auth_data`, `auth_cache`, `catalog_data`, `catalog_cache`, `sales_data`, `logs_data`) que solo comparte con su servicio. El bus de eventos usa la red `events`, que solo comparten Sales, Realtime y `event-bus`. Si Redis cae, Auth y Catalog siguen funcionando (memoria / PostgreSQL) y lo registran como `dependency_unavailable`.
+
+### ¿Por qué Catalog tiene dos bases?
+
+- **`catalog-db` (PostgreSQL) es la fuente de verdad.** Ahí viven categorías, productos (con su público `hombre`, `mujer`, `ninos` o `unisex`), variantes y altas de stock pendientes. Toda escritura va aquí, dentro de una transacción.
+- **`catalog-redis` (Redis) es solo una caché.** Guarda una copia en JSON de las lecturas públicas más pedidas (lista de productos, detalle, categorías) durante 60 s. Si se vacía o se cae, no se pierde nada: Catalog vuelve a leer de PostgreSQL y la rellena (*cache-aside*). Al editar un producto se borran sus claves.
+- El **stock no se guarda en la caché**: es de Sales y siempre se consulta en vivo.
 
 Cómo conectarse a cada base (DBeaver, `redis-cli`, MongoDB Compass o `mongosh`) y qué consultar para probarla: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases).
 
@@ -173,7 +189,8 @@ erDiagram
         int categoria_id FK
         varchar nombre
         numeric precio
-        varchar imagen_url
+        varchar imagen_url "/img/productos/<publico>/<archivo>"
+        varchar publico "hombre, mujer, ninos o unisex"
         boolean activo
         boolean inventario_pendiente "stock aún no confirmado por Sales"
     }
@@ -278,24 +295,25 @@ erDiagram
     }
 ```
 
-`carritos`, `carrito_detalle`, `notificaciones` y `eventos_outbox` están en el esquema, pero la tienda actual no las usa: el carrito vive en el navegador y los avisos se envían por Socket.IO.
+`carritos`, `carrito_detalle`, `notificaciones` y `eventos_outbox` están en el esquema, pero la tienda actual no las usa: el carrito vive en el navegador y los avisos viajan por el bus de eventos y Realtime los envía por Socket.IO.
 
-### auth-redis y catalog-redis (Redis)
+### auth-redis, catalog-redis y event-bus (Redis)
 
-| Base | Clave | Valor | Expira |
-|---|---|---|---|
-| `auth-redis` | `auth:login:ip:<ip>` | intentos de login desde esa IP (límite 30) | 60 s |
-| `auth-redis` | `auth:login:cuenta:<correo>` | intentos de login de esa cuenta (límite 8) | 60 s |
-| `catalog-redis` | `catalog:productos:publicos` | JSON de la lista de productos (sin stock) | 60 s o al editar |
-| `catalog-redis` | `catalog:productos:detalle:<id>` | JSON de un producto | 60 s o al editar |
-| `catalog-redis` | `catalog:categorias:lista` | JSON de las categorías | 60 s o al editar |
+| Base              | Clave                              | Valor                                       | Expira           |
+| ----------------- | ---------------------------------- | ------------------------------------------- | ---------------- |
+| `auth-redis`    | `auth:login:ip:<ip>`             | intentos de login desde esa IP (límite 30) | 60 s             |
+| `auth-redis`    | `auth:login:cuenta:<correo>`     | intentos de login de esa cuenta (límite 8) | 60 s             |
+| `catalog-redis` | `catalog:productos:publicos`     | JSON de la lista de productos (sin stock)   | 60 s o al editar |
+| `catalog-redis` | `catalog:productos:detalle:<id>` | JSON de un producto                         | 60 s o al editar |
+| `catalog-redis` | `catalog:categorias:lista`       | JSON de las categorías                     | 60 s o al editar |
+| `event-bus`     | canal `tienda:tiempo-real` (no es una clave) | `{ evento, salas, datos, origen, emitidoEn }` | no se guarda |
 
 ### logs-db (MongoDB) · base `observability`
 
-| Colección | Documento | Índices |
-|---|---|---|
-| `logs` | `{ timestamp, level, service, type, event, message, requestId, method, path, status, durationMs, …, _q }`, uno por registro de log | `timestamp` (TTL 14 días), `service`, `level`, `event`, `requestId` |
-| `ingest_offsets` | `{ _id: "<servicio>/<archivo>", service, file, dia, offset, size, gz }`, hasta dónde se leyó cada archivo | `service` + `dia` |
+| Colección         | Documento                                                                                                                             | Índices                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `logs`           | `{ timestamp, level, service, type, event, message, requestId, method, path, status, durationMs, …, _q }`, uno por registro de log | `timestamp` (TTL 14 días), `service`, `level`, `event`, `requestId` |
+| `ingest_offsets` | `{ _id: "<servicio>/<archivo>", service, file, dia, offset, size, gz }`, hasta dónde se leyó cada archivo                         | `service` + `dia`                                                          |
 
 ## Estructura del repositorio
 
@@ -305,7 +323,8 @@ services/
   api-gateway/          enrutamiento hacia los servicios (proxy inverso)
   auth/                 identidad, login, JWT, Google
   catalog/              categorías, productos, variantes
-  sales/                inventario, checkout, pedidos, pagos, Socket.IO
+  sales/                inventario, checkout, pedidos, pagos; publica eventos en el bus
+  realtime/             Socket.IO: escucha el bus y entrega los eventos a los navegadores
   observability/        ingesta y consulta de logs
 client/                 tienda (React) organizada por funcionalidad; no contiene nada de logs
 admin-console/          consola de administración de logs (React + nginx), separada de la tienda
@@ -317,16 +336,16 @@ docs/                   documentación
 
 Antes cada servicio tenía su propia copia de estos archivos en `lib/`. Ahora hay una sola:
 
-| Carpeta | Contenido |
-|---|---|
-| `src/errors/` | `AppError` y el manejador uniforme de errores HTTP |
-| `src/logging/` | logger Winston con rotación diaria, log HTTP (Morgan), etiquetas de ruta |
-| `src/context/` | Request ID por petición (`X-Request-ID`) con AsyncLocalStorage |
-| `src/security/` | verificación del JWT, middlewares `requerirAutenticacion` / `soloAdministrador`, verificación de sesión con Auth |
-| `src/internal/` | `InternalHttpClient` para llamar a otro servicio y protección de rutas `/internal` |
-| `src/database/` | pool de PostgreSQL, migraciones versionadas y `TransactionManager` (Unit of Work) |
-| `src/http/` | rutas `/health` y `/health/ready`, arranque estándar del servicio |
-| `src/validation/` | validación de identificadores |
+| Carpeta             | Contenido                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `src/errors/`     | `AppError` y el manejador uniforme de errores HTTP                                                                    |
+| `src/logging/`    | logger Winston con rotación diaria, log HTTP (Morgan), etiquetas de ruta                                               |
+| `src/context/`    | Request ID por petición (`X-Request-ID`) con AsyncLocalStorage                                                       |
+| `src/security/`   | verificación del JWT, middlewares `requerirAutenticacion` / `soloAdministrador`, verificación de sesión con Auth |
+| `src/internal/`   | `InternalHttpClient` para llamar a otro servicio y protección de rutas `/internal`                                 |
+| `src/database/`   | pool de PostgreSQL, migraciones versionadas y `TransactionManager` (Unit of Work)                                     |
+| `src/http/`       | rutas `/health` y `/health/ready`, arranque estándar del servicio                                                  |
+| `src/validation/` | validación de identificadores                                                                                          |
 
 ## Estructura interna de cada servicio (misma en todos)
 
@@ -334,7 +353,7 @@ Antes cada servicio tenía su propia copia de estos archivos en `lib/`. Ahora ha
 services/<servicio>/
   server.js            arranque: carga .env, valida configuración, migra la base y escucha
   src/
-    app.js             construye Express (+ Socket.IO en Sales); acepta dependencias sustitutas para pruebas
+    app.js             construye Express (+ Socket.IO en Realtime); acepta dependencias sustitutas para pruebas
     container.js       composition root: crea todas las clases y les inyecta sus dependencias
     config/            variables de entorno (env.js) y logger del servicio
     routes/            QUÉ URL atiende qué controlador y con qué permisos
@@ -351,67 +370,71 @@ Flujo de una petición: **route → controller → service → repository → ba
 
 ### Para encontrar algo rápido
 
-| Busco… | Está en |
-|---|---|
-| Qué rutas tiene un servicio | `services/<servicio>/src/routes/index.js` |
-| Una regla de negocio | `services/<servicio>/src/services/` o `src/domain/` |
-| Una consulta SQL | `services/<servicio>/src/repositories/` |
-| Cómo se conecta un servicio con otro | `services/<servicio>/src/infrastructure/clients/` |
-| Qué ruta pública va a qué servicio | `services/api-gateway/src/routing/serviceRegistry.js` |
-| El checkout (pago + pedido + stock) | `services/sales/src/services/CheckoutService.js` |
-| Estados permitidos de un pedido | `services/sales/src/domain/OrderStatus.js` |
-| Tarjetas de prueba | `services/sales/src/domain/payment/SimulatedCardGateway.js` |
-| Eventos en tiempo real | `services/sales/src/infrastructure/realtime/` |
-| Límite de intentos de login | `services/auth/src/infrastructure/login-attempts/` |
-| Firma del JWT | `services/auth/src/infrastructure/security/JwtTokenSigner.js` |
-| Caché del catálogo | `services/catalog/src/repositories/cached/` y `src/infrastructure/cache/` |
-| Ingesta de logs a MongoDB | `services/observability/src/infrastructure/ingest/LogIngestor.js` |
-| Una pantalla del frontend | `client/src/features/<funcionalidad>/` |
-| Las llamadas del frontend a la API | `client/src/features/<funcionalidad>/*Api.js` |
+| Busco…                               | Está en                                                                      |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| Qué rutas tiene un servicio          | `services/<servicio>/src/routes/index.js`                                   |
+| Una regla de negocio                  | `services/<servicio>/src/services/` o `src/domain/`                       |
+| Una consulta SQL                      | `services/<servicio>/src/repositories/`                                     |
+| Cómo se conecta un servicio con otro | `services/<servicio>/src/infrastructure/clients/`                           |
+| Qué ruta pública va a qué servicio | `services/api-gateway/src/routing/serviceRegistry.js`                       |
+| El checkout (pago + pedido + stock)   | `services/sales/src/services/CheckoutService.js`                            |
+| Estados permitidos de un pedido       | `services/sales/src/domain/OrderStatus.js`                                  |
+| Tarjetas de prueba                    | `services/sales/src/domain/payment/SimulatedCardGateway.js`                 |
+| Eventos en tiempo real                | publica: `services/sales/src/infrastructure/events/`; bus: `packages/shared/src/events/eventBus.js`; entrega: `services/realtime/` |
+| Público (hombre, mujer, niños)        | `services/catalog/migrations/003_publico_y_tipos.sql`, `client/src/features/catalog/publicos.js` |
+| Fotos del catálogo y sus licencias    | `imagenes/productos/<publico>/`, `imagenes/productos/CREDITOS.md`         |
+| Límite de intentos de login          | `services/auth/src/infrastructure/login-attempts/`                          |
+| Firma del JWT                         | `services/auth/src/infrastructure/security/JwtTokenSigner.js`               |
+| Caché del catálogo                  | `services/catalog/src/repositories/cached/` y `src/infrastructure/cache/` |
+| Ingesta de logs a MongoDB             | `services/observability/src/infrastructure/ingest/LogIngestor.js`           |
+| Una pantalla del frontend             | `client/src/features/<funcionalidad>/`                                      |
+| Las llamadas del frontend a la API    | `client/src/features/<funcionalidad>/*Api.js`                               |
 
 ## Principios SOLID aplicados
 
-| Principio | Dónde se ve |
-|---|---|
-| **S** Responsabilidad única | Cada capa tiene un solo motivo de cambio: un cambio de SQL toca solo `repositories/`; un cambio de formato JSON, solo `controllers/`. Antes una ruta de 300 líneas mezclaba HTTP, SQL, transacciones, logs y Socket.IO. |
-| **O** Abierto/cerrado | Agregar un microservicio al Gateway es agregar una entrada en `serviceRegistry.js`. Cambiar la pasarela de pago es otra clase que implemente `PaymentGateway`, sin tocar el checkout. |
-| **L** Sustitución de Liskov | `CachedProductRepository` se usa exactamente donde iría `ProductRepository`; `MongoLogStore` y `FileLogStore` son intercambiables; `MemoryLoginAttemptStore` y `RedisLoginAttemptStore` también. |
-| **I** Segregación de interfaces | Los servicios reciben solo las dependencias que usan (por ejemplo, `PaymentService` no recibe el inventario). Los repositorios están separados por agregado (pedidos, pagos, inventario). |
+| Principio                              | Dónde se ve                                                                                                                                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **S** Responsabilidad única     | Cada capa tiene un solo motivo de cambio: un cambio de SQL toca solo `repositories/`; un cambio de formato JSON, solo `controllers/`. Antes una ruta de 300 líneas mezclaba HTTP, SQL, transacciones, logs y Socket.IO.                            |
+| **O** Abierto/cerrado            | Agregar un microservicio al Gateway es agregar una entrada en `serviceRegistry.js`. Cambiar la pasarela de pago es otra clase que implemente `PaymentGateway`, sin tocar el checkout.                                                               |
+| **L** Sustitución de Liskov     | `CachedProductRepository` se usa exactamente donde iría `ProductRepository`; `MongoLogStore` y `FileLogStore` son intercambiables; `MemoryLoginAttemptStore` y `RedisLoginAttemptStore` también.                                          |
+| **I** Segregación de interfaces | Los servicios reciben solo las dependencias que usan (por ejemplo, `PaymentService` no recibe el inventario). Los repositorios están separados por agregado (pedidos, pagos, inventario).                                                            |
 | **D** Inversión de dependencias | Los servicios de negocio dependen de abstracciones inyectadas (`catalogClient`, `notifier`, `paymentGateway`, `cache`, `logStore`), nunca de `fetch`, `pg`, Redis o Socket.IO directamente. `container.js` decide las implementaciones. |
 
 ## Patrones de diseño
 
-| Patrón | Dónde |
-|---|---|
-| **API Gateway** | `services/api-gateway` |
-| **Database per Service** / persistencia políglota | `compose.yaml` |
-| **Repository** | `src/repositories/` de cada servicio |
-| **Unit of Work** | `packages/shared/src/database/TransactionManager.js` |
-| **Dependency Injection / Composition Root** | `src/container.js` de cada servicio |
-| **Factory** | `createSalesServer`, `createCatalogServer`, `createAuthServer`, `createObservabilityServer`, `createGateway`, `createLogger` |
-| **Strategy** | `PaymentGateway` → `SimulatedCardGateway`; `LoginAttemptStore` (memoria/Redis); `CacheStore` (Redis/memoria/sin caché); `LogStore` (archivos/MongoDB) |
-| **Decorator** | `Cached*Repository` (Catalog); `ResilientLoginAttemptStore` (Auth: si Redis falla, usa memoria) |
-| **Cache-Aside** | caché del catálogo en Redis |
-| **Adapter** | `CatalogClient`, `SalesClient`, `GoogleIdTokenVerifier`, `MongoConnection`, `InternalHttpClient` |
-| **Proxy** | `services/api-gateway/src/proxy/createServiceProxy.js` |
-| **Observer / Publisher** | `SocketNotifier` publica `order:new`, `order:status` e `inventory:update` |
-| **Null Object** | `NullNotifier`, `NoCacheStore` |
-| **State** (máquina de estados) | `services/sales/src/domain/OrderStatus.js` |
-| **Template Method** | `startService` (validar → preparar → crear → escuchar) |
-| **Chain of Responsibility** | middlewares de Express (Request ID → log → CORS → autenticación → rol → controlador) |
-| **Outbox + compensación** | Catalog encola el stock inicial (`altas_inventario`) y lo sincroniza con Sales |
-| **Idempotencia** | `Idempotency-Key` en el checkout (`CheckoutService`) |
+| Patrón                                                  | Dónde                                                                                                                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **API Gateway**                                    | `services/api-gateway`                                                                                                                                          |
+| **Database per Service** / persistencia políglota | `compose.yaml`                                                                                                                                                  |
+| **Repository**                                     | `src/repositories/` de cada servicio                                                                                                                            |
+| **Unit of Work**                                   | `packages/shared/src/database/TransactionManager.js`                                                                                                            |
+| **Dependency Injection / Composition Root**        | `src/container.js` de cada servicio                                                                                                                             |
+| **Factory**                                        | `createRealtimeServer`, `createSalesServer`, `createCatalogServer`, `createAuthServer`, `createObservabilityServer`, `createGateway`, `createLogger`                          |
+| **Strategy**                                       | `EventBus` (Redis/memoria); `PaymentGateway` → `SimulatedCardGateway`; `LoginAttemptStore` (memoria/Redis); `CacheStore` (Redis/memoria/sin caché); `LogStore` (archivos/MongoDB) |
+| **Decorator**                                      | `Cached*Repository` (Catalog); `ResilientLoginAttemptStore` (Auth: si Redis falla, usa memoria)                                                               |
+| **Cache-Aside**                                    | caché del catálogo en Redis                                                                                                                                     |
+| **Adapter**                                        | `CatalogClient`, `SalesClient`, `GoogleIdTokenVerifier`, `MongoConnection`, `InternalHttpClient`                                                        |
+| **Proxy**                                          | `services/api-gateway/src/proxy/createServiceProxy.js`                                                                                                          |
+| **Observer / Publisher**                           | `EventBusNotifier` (Sales) publica `order:new`, `order:status` e `inventory:update` en el bus; `EventRelay` (Realtime) se suscribe y los entrega                                                                                 |
+| **Null Object**                                    | `NullNotifier`, `NoCacheStore`                                                                                                                                |
+| **State** (máquina de estados)                    | `services/sales/src/domain/OrderStatus.js`                                                                                                                      |
+| **Template Method**                                | `startService` (validar → preparar → crear → escuchar)                                                                                                       |
+| **Chain of Responsibility**                        | middlewares de Express (Request ID → log → CORS → autenticación → rol → controlador)                                                                        |
+| **Outbox + compensación**                         | Catalog encola el stock inicial (`altas_inventario`) y lo sincroniza con Sales                                                                                  |
+| **Idempotencia**                                   | `Idempotency-Key` en el checkout (`CheckoutService`)                                                                                                          |
 
 ## Comunicación entre servicios
 
-| Origen → destino | Para qué | Cómo |
-|---|---|---|
-| Gateway → Auth, Catalog, Sales | peticiones de la tienda | proxy HTTP y WebSocket |
-| Consola de administración → Auth, Observability | login del administrador y consulta de logs | nginx de la consola por la red privada `admin` (solo `/api/auth/login`, `/me`, `/logout` y `/api/logs`) |
-| Sales → Catalog | nombre, talla, color y precio vigente de las variantes | `GET /internal/variantes` con `X-Internal-Token` |
-| Catalog → Sales | stock para mostrar, stock inicial de variantes nuevas, aviso de cambios | `GET/POST /internal/inventario` |
-| Catalog, Sales, Observability → Auth | confirmar que la sesión del JWT sigue vigente | `GET /api/auth/me` |
-| Observability → logs de todos | consola de administración | lee los volúmenes de logs (solo lectura) y los ingiere en MongoDB |
+| Origen → destino                                 | Para qué                                                               | Cómo                                                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Gateway → Auth, Catalog, Sales                   | peticiones de la tienda                                                 | proxy HTTP                                                                                                        |
+| Gateway → Realtime                               | conexiones Socket.IO de los navegadores (`/socket.io/`)                 | proxy WebSocket                                                                                                   |
+| Sales → event-bus → Realtime                     | avisos de stock y pedidos en tiempo real                                | Redis pub/sub, canal `tienda:tiempo-real`; cada réplica de Realtime entrega solo a sus propias conexiones         |
+| Consola de administración → Auth, Observability | login del administrador y consulta de logs                              | nginx de la consola por la red privada `admin` (solo `/api/auth/login`, `/me`, `/logout` y `/api/logs`) |
+| Sales → Catalog                                  | nombre, talla, color y precio vigente de las variantes                  | `GET /internal/variantes` con `X-Internal-Token`                                                              |
+| Catalog → Sales                                  | stock para mostrar, stock inicial de variantes nuevas, aviso de cambios | `GET/POST /internal/inventario`                                                                                 |
+| Catalog, Sales, Realtime, Observability → Auth   | confirmar que la sesión del JWT sigue vigente                          | `GET /api/auth/me`                                                                                              |
+| Observability → logs de todos                    | consola de administración                                              | lee los volúmenes de logs (solo lectura) y los ingiere en MongoDB                                                |
 
 Todas las llamadas propagan `X-Request-ID`, así que una compra se puede seguir en los logs de todos los servicios.
 
@@ -425,6 +448,7 @@ npm.cmd ci --prefix services/api-gateway
 npm.cmd ci --prefix services/auth
 npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
+npm.cmd ci --prefix services/realtime
 npm.cmd ci --prefix services/observability
 npm.cmd ci --prefix client
 npm.cmd ci --prefix admin-console
@@ -438,6 +462,7 @@ Sin `REDIS_URL`, Auth y Catalog usan memoria; sin `MONGO_URL`, Observability lee
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
+npm.cmd test --prefix services/realtime
 npm.cmd test --prefix admin-console
 ```
 

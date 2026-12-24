@@ -15,7 +15,7 @@ const RANGOS = [
 ];
 const NIVELES = ['error', 'warn', 'info', 'http', 'debug'];
 const TIPOS = ['http', 'error', 'business', 'security', 'transaction', 'application'];
-const SERVICIOS = ['api-gateway', 'auth', 'catalog', 'sales'];
+const SERVICIOS = ['api-gateway', 'auth', 'catalog', 'sales', 'realtime'];
 const REFRESCO_MS = 15_000;
 const FILTROS_VACIOS = { servicio: '', nivel: '', tipo: '', evento: '', requestId: '', q: '' };
 

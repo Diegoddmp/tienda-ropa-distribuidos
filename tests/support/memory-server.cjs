@@ -91,18 +91,33 @@ async function createMemoryServer(port = 0) {
   const catalogClient = {
     obtenerVariantes: async (ids) => new Map(ids.map(Number).filter((id) => id === 1).map((id) => [id, variant()]))
   };
-  const { server, io } = require('../../services/sales/src/app').createSalesServer({ pool, catalogClient });
+  // Tiempo real distribuido, como en Docker: Sales publica en el bus y Realtime entrega por
+  // Socket.IO. Aquí el bus es en memoria y una misma URL reparte /socket.io/ a Realtime y el
+  // resto a Sales (lo que hace el API Gateway).
+  const { MemoryEventBus } = require('../../packages/shared');
+  const eventBus = new MemoryEventBus();
+  const { server } = require('../../services/sales/src/app').createSalesServer({ pool, catalogClient, eventBus });
+  const realtime = require('../../services/realtime/src/app').createRealtimeServer({ eventBus });
+  await realtime.listo;
+  const io = realtime.io;
   const manejarSales = server.listeners('request')[0];
   server.removeListener('request', manejarSales);
+  server.on('upgrade', (req, socket, head) => realtime.server.emit('upgrade', req, socket, head));
   server.on('request', (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
+    if (path.startsWith('/socket.io/')) return realtime.server.emit('request', req, res);
     if (req.method !== 'GET' || !['/api/productos', '/api/productos/1'].includes(path)) return manejarSales(req, res);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(path.endsWith('/1') ? product() : [product()]));
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return { state, io, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => io.close(resolve)) };
+  const close = async () => {
+    // io.close() cierra también las conexiones a medio abrir (sus temporizadores retienen el proceso).
+    await new Promise((resolve) => io.close(() => resolve()));
+    await new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); });
+  };
+  return { state, io, eventBus, url: `http://127.0.0.1:${server.address().port}`, close };
 }
 
 module.exports = { createMemoryServer };

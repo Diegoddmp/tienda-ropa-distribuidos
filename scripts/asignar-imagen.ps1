@@ -1,5 +1,6 @@
 # Pone una foto a un producto del catalogo.
-# Copia el archivo a imagenes/productos/ (la tienda lo sirve en /img/productos/...) y guarda esa
+# Copia el archivo a imagenes/productos/<publico>/ (hombre, mujer, ninos o unisex, segun el producto;
+# la tienda lo sirve en /img/productos/<publico>/...) y guarda esa
 # ruta en productos.imagen_url de catalog-db. La foto se ve al recargar la tienda; no hay que reconstruir.
 # Uso, desde la raiz del repositorio con la tienda levantada:
 #   powershell -ExecutionPolicy Bypass -File scripts/asignar-imagen.ps1 -Producto 1001        (abre una ventana para elegir la foto)
@@ -37,6 +38,9 @@ function Invoke-Catalogo([string]$sql) {
 
 $nombre = Invoke-Catalogo "SELECT nombre FROM productos WHERE id = $Producto;"
 if (-not $nombre) { throw "No existe el producto $Producto." }
+# El publico decide la carpeta. Solo se aceptan los valores que permite la base.
+$publico = (Invoke-Catalogo "SELECT publico FROM productos WHERE id = $Producto;" | Out-String).Trim()
+if (@('hombre', 'mujer', 'ninos', 'unisex') -notcontains $publico) { $publico = 'unisex' }
 
 if ($Quitar) {
     Invoke-Catalogo "UPDATE productos SET imagen_url = NULL WHERE id = $Producto;" | Out-Null
@@ -66,13 +70,15 @@ if ($origen.Length -gt 5MB) { throw 'La foto pesa mas de 5 MB: reducela antes de
 
 # Nombre de archivo seguro y unico por producto: producto-1001.jpg
 $destinoNombre = "producto-$Producto$extension"
-$carpeta = Join-Path $raiz 'imagenes\productos'
+$base = Join-Path $raiz 'imagenes\productos'
+$carpeta = Join-Path $base $publico
 New-Item -ItemType Directory -Force -Path $carpeta | Out-Null
-Get-ChildItem -LiteralPath $carpeta -Filter "producto-$Producto.*" | Remove-Item -Confirm:$false
+# Borra la foto anterior del producto, este en la carpeta que este (por si cambio de publico).
+Get-ChildItem -LiteralPath $base -Recurse -File -Filter "producto-$Producto.*" | Remove-Item -Confirm:$false
 Copy-Item -LiteralPath $origen.FullName -Destination (Join-Path $carpeta $destinoNombre)
 
 # ?v= cambia en cada carga para que el navegador no muestre la foto anterior guardada en cache.
-$ruta = "/img/productos/${destinoNombre}?v=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
+$ruta = "/img/productos/$publico/${destinoNombre}?v=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
 Invoke-Catalogo "UPDATE productos SET imagen_url = '$ruta' WHERE id = $Producto;" | Out-Null
 Write-Host "Producto $Producto ($nombre) -> $ruta" -ForegroundColor Green
 Write-Host 'Recarga http://localhost:5173 para verla.'

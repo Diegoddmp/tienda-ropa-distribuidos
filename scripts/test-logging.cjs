@@ -28,6 +28,10 @@ function readLogs(service, type = 'application') {
         .flatMap(file => readFileSync(join(path, file), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
 }
 
+function readLogsSiExisten(service) {
+    try { return readLogs(service); } catch { return []; }
+}
+
 async function waitFor(label, inspect) {
     for (let i = 0; i < 100; i++) {
         const result = inspect();
@@ -86,7 +90,9 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
         });
         assert.equal(authLogs.filter(e => e.event === 'dependency_unavailable').length, 1);
         assert.ok(authLogs.filter(e => e.type === 'http').every(e => e.path === '/[sin-ruta]'));
+        // Socket.IO vive en el servicio Realtime: Sales no registra /socket.io/, y Realtime solo si se habilita.
         assert.ok(!salesLogs.some(e => e.type === 'http' && e.path === '/socket.io/'));
+        assert.ok(!readLogsSiExisten('realtime').some(e => e.type === 'http' && e.path === '/socket.io/'));
         assert.ok(salesLogs.some(e => e.event === 'stock_insufficient' && e.level === 'warn' && e.status === 409));
         assert.ok(salesLogs.some(e => e.event === 'payment_approved' && e.level === 'info'));
         assert.ok(salesLogs.some(e => e.event === 'transaction_rolled_back' && e.level === 'debug'));
@@ -105,9 +111,9 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
         await fetch(authUrl + '/health');
         await (await fetch(polling)).text();
         await waitFor('registro de salud habilitado', () => readLogs('auth').some(e => e.type === 'http' && e.path === '/health'));
-        await waitFor('registro de polling habilitado', () => readLogs('sales').some(e => e.type === 'http' && e.path === '/socket.io/'));
+        await waitFor('registro de polling habilitado', () => readLogs('realtime').some(e => e.type === 'http' && e.path === '/socket.io/'));
 
-        for (const service of ['auth', 'sales']) {
+        for (const service of ['auth', 'sales', 'realtime']) {
             const entries = readLogs(service);
             assert.ok(entries.every(e => e.service === service && e.timestamp === new Date(e.timestamp).toISOString()));
             assert.doesNotMatch(JSON.stringify(entries), /LOG_SENTINEL|password=ficticio|\bSELECT\b|Error: /);

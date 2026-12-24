@@ -1,10 +1,12 @@
 # Tienda Virtual de Ropa · Sistemas Distribuidos
 
-React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`. Auth expone el estado del proceso en `/api/auth/health`.
+React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario` y `/api/pagos` a Sales en `3003`, y `/socket.io/` a Realtime en `3005`. Los WebSockets también están distribuidos: Sales publica los eventos en un bus Redis (`event-bus`) y Realtime, que puede tener varias réplicas, los entrega a los navegadores. Auth expone el estado del proceso en `/api/auth/health`.
 
 **Los logs no forman parte de la tienda.** Se consultan en la **consola de administración**, una aplicación aparte en `http://localhost:5175` (otra ventana, solo para administradores). Su propio nginx llega a Auth (login) y a Observability (`/api/logs`, puerto `3004`) por la red privada `admin`. El Gateway de la tienda no publica `/api/logs`. Detalles: [Observabilidad](docs/OBSERVABILIDAD.md).
 
-**Bases propias por servicio (relacionales y NoSQL):** Auth usa `auth-db` (PostgreSQL) y `auth-redis` (Redis, intentos de login); Catalog usa `catalog-db` (PostgreSQL) y `catalog-redis` (Redis, caché); Sales usa `sales-db` (PostgreSQL); Observability usa `logs-db` (MongoDB, logs). Cada base es un contenedor propio con credenciales y red privada propias. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles: [Arquitectura](docs/ARQUITECTURA.md).
+**Bases propias por servicio (relacionales y NoSQL):** Auth usa `auth-db` (PostgreSQL) y `auth-redis` (Redis, intentos de login); Catalog usa `catalog-db` (PostgreSQL) y `catalog-redis` (Redis, caché); Sales usa `sales-db` (PostgreSQL); Sales y Realtime comparten solo el bus de eventos `event-bus` (Redis pub/sub, no guarda datos); Observability usa `logs-db` (MongoDB, logs). Cada base es un contenedor propio con credenciales y red privada propias. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles: [Arquitectura](docs/ARQUITECTURA.md).
+
+**Catálogo por público:** cada producto es de `hombre`, `mujer`, `ninos` o `unisex`. La tienda tiene el menú Mujer · Hombre · Niños, y las fotos están en `imagenes/productos/<publico>/` con sus licencias en `imagenes/productos/CREDITOS.md`.
 
 > **¿Dónde está cada cosa?** La estructura en capas, los principios SOLID, los patrones de diseño y una tabla para encontrar cualquier parte del código están en [Arquitectura](docs/ARQUITECTURA.md).
 
@@ -38,9 +40,9 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Abre `http://localhost:5173` para la tienda. El navegador usa `http://localhost:3000` para la API y Socket.IO. Los logs se ven en otra ventana, en la consola de administración: `http://localhost:5175`. Solo esos tres puertos se publican, y únicamente en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog` y `sales` en la red privada `internal`. Cada base PostgreSQL escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. Lo mismo ocurre con Redis (`auth_cache`, `catalog_cache`) y MongoDB (`logs_data`). Cómo conectarse a cada base para probar: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases). La red `edge` conecta frontend y Gateway con sus puertos publicados. La red `admin_edge` publica la consola y la red privada `admin` la une solo con Auth y Observability.
+Abre `http://localhost:5173` para la tienda. El navegador usa `http://localhost:3000` para la API y Socket.IO. Los logs se ven en otra ventana, en la consola de administración: `http://localhost:5175`. Solo esos tres puertos se publican, y únicamente en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `realtime` en la red privada `internal`. Cada base PostgreSQL escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. Lo mismo ocurre con Redis (`auth_cache`, `catalog_cache`, y `events` para el bus de eventos) y MongoDB (`logs_data`). Cómo conectarse a cada base para probar: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases). La red `edge` conecta frontend y Gateway con sus puertos publicados. La red `admin_edge` publica la consola y la red privada `admin` la une solo con Auth y Observability.
 
-Los siete Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend y la consola de administración se compilan con Node.js 24 y Nginx sirve sus archivos estáticos. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`.
+Los ocho Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend y la consola de administración se compilan con Node.js 24 y Nginx sirve sus archivos estáticos. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador, caché y bus de eventos). Las migraciones están en `services/<servicio>/migrations/`.
 
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health/ready'
@@ -93,6 +95,7 @@ npm.cmd ci --prefix services/api-gateway
 npm.cmd ci --prefix services/auth
 npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
+npm.cmd ci --prefix services/realtime
 ```
 
 Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su propia base (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) y crea sus tablas al arrancar. Catalog y Sales necesitan además el mismo `INTERNAL_TOKEN` (mínimo 32 caracteres), y `SALES_URL=http://127.0.0.1:3003` y `CATALOG_URL=http://127.0.0.1:3002` respectivamente. Para observabilidad local, arranca `services/observability` con `LOG_SOURCES` apuntando a las carpetas `logs/` de cada servicio. Sin `REDIS_URL` Auth y Catalog usan memoria, y sin `MONGO_URL` Observability lee los archivos directamente, así que en local no hace falta levantar Redis ni MongoDB. Docker Compose ya configura todo esto. Copia los respectivos `.env.example` a `.env` dentro de cada servicio y completa los valores locales. Configura `SESSION_AUTH_URL=http://127.0.0.1:3001` en Catalog, Sales y Observability para aplicar revocación también fuera de Docker. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
@@ -128,8 +131,19 @@ $env:GATEWAY_PORT = '3000'
 $env:AUTH_URL = 'http://127.0.0.1:3001'
 $env:CATALOG_URL = 'http://127.0.0.1:3002'
 $env:SALES_URL = 'http://127.0.0.1:3003'
+$env:REALTIME_URL = 'http://127.0.0.1:3005'
 npm.cmd start --prefix services/api-gateway
 ```
+
+**Terminal 4b · Realtime (WebSockets, opcional)**
+
+```powershell
+$env:REALTIME_PORT = '3005'
+$env:EVENT_BUS_URL = 'redis://127.0.0.1:6379'   # el mismo valor también en Sales
+npm.cmd start --prefix services/realtime
+```
+
+Sales publica los eventos en un Redis y Realtime los entrega. Sin `EVENT_BUS_URL` en ambos, la tienda funciona igual pero no recibe avisos en vivo (el stock se ve al recargar). Para tener un Redis local: `docker run --rm -p 6379:6379 redis:8-alpine`.
 
 **Terminal 5 · Observability (opcional, para el panel de logs)**
 
@@ -137,7 +151,7 @@ npm.cmd start --prefix services/api-gateway
 $env:OBSERVABILITY_PORT = '3004'
 $s = (Resolve-Path services).Path
 $env:LOG_ROOT = $s
-$env:LOG_SOURCES = "api-gateway=$s\api-gateway\logs\api-gateway,auth=$s\auth\logs\auth,catalog=$s\catalog\logs\catalog,sales=$s\sales\logs\sales"
+$env:LOG_SOURCES = "api-gateway=$s\api-gateway\logs\api-gateway,auth=$s\auth\logs\auth,catalog=$s\catalog\logs\catalog,sales=$s\sales\logs\sales,realtime=$s\realtime\logs\realtime"
 npm.cmd start --prefix services/observability
 ```
 
@@ -180,6 +194,7 @@ Las pruebas de abajo cubren los contratos REST, el formato de errores, la dispon
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
+npm.cmd test --prefix services/realtime
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
 npm.cmd test --prefix admin-console
@@ -187,7 +202,7 @@ npm.cmd run lint --prefix admin-console
 npm.cmd run build --prefix admin-console
 ```
 
-Las dos líneas `npm.cmd test` de `services/` prueban la caché de Catalog con un Redis simulado y la ingesta de logs con un MongoDB simulado. Resultados esperados y cómo probar contra las bases reales: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#5-pruebas-automáticas).
+Las líneas `npm.cmd test` de `services/` prueban la caché de Catalog con un Redis simulado, la ingesta de logs con un MongoDB simulado y la entrega de eventos de Realtime con un bus en memoria. Resultados esperados y cómo probar contra las bases reales: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#5-pruebas-automáticas).
 
 La prueba de punta a punta usa un proyecto Docker de prueba ya levantado, con datos ficticios y un administrador creado para ella. Recorre login, producto, checkout aprobado, rechazado, repetido e idempotente, último stock, cancelación con reembolso, permisos y observabilidad.
 
@@ -221,4 +236,4 @@ foreach ($ruta in $rutas) {
 }
 ```
 
-`/health` comprueba cada proceso. La disponibilidad de Auth y Catalog consulta PostgreSQL y su Redis, la de Sales consulta PostgreSQL y la de Observability consulta MongoDB. El Gateway consulta `/health/ready` en Auth, Catalog y Sales, informa el estado de cada destino y devuelve `503` si alguno falla. Observability no pasa por el Gateway: si se detiene, la tienda sigue vendiendo y solo la consola de logs responde `502`. Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.
+`/health` comprueba cada proceso. La disponibilidad de Auth y Catalog consulta PostgreSQL y su Redis, la de Sales consulta PostgreSQL, la de Realtime el bus de eventos y la de Observability consulta MongoDB. El Gateway consulta `/health/ready` en Auth, Catalog y Sales, informa el estado de cada destino y devuelve `503` si alguno falla. Observability no pasa por el Gateway: si se detiene, la tienda sigue vendiendo y solo la consola de logs responde `502`. Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Realtime (Socket.IO) mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.

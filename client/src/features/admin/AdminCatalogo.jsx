@@ -1,3 +1,4 @@
+import { etiquetaPublico } from '../catalog/publicos';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { guardarElementoCatalogo, listarCategorias, listarProductosAdministracion } from './adminCatalogoApi';
@@ -78,7 +79,7 @@ function TablaProductos({ productos, categorias, productoId, seleccionar, abrir 
               <ImagenCatalogo src={producto.imagen_url} nombre={producto.nombre} />
               {producto.nombre}
             </div></th>
-            <td>{producto.categoria}</td>
+            <td>{producto.categoria}{producto.publico ? ` · ${etiquetaPublico(producto.publico)}` : ""}</td>
             <td className="admin-panel__money">{MONEDA.format(producto.precio)}</td>
             <td>{estadoRegistro(producto)}</td>
             <td><div className="admin-catalogo__acciones">

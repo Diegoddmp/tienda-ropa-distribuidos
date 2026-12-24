@@ -1,12 +1,16 @@
 import { obtenerProductos } from './catalogApi';
 import { useState, useEffect, useCallback } from 'react';
 import ProductImage from '../../shared/ui/ProductImage';
-import { Link, useLocation, useOutletContext } from 'react-router-dom';
+import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import socket from '../../shared/api/socket';
 import { readApiError, publicErrorMessage } from '../../shared/api/apiError';
+import { PUBLICOS, correspondePublico, etiquetaPublico, publicoValido } from './publicos';
 
 const ProductCatalog = () => {
   const { hash } = useLocation();
+  // Público elegido (Mujer, Hombre, Niños) en la URL: /?publico=mujer. Así funcionan los enlaces del menú.
+  const [searchParams] = useSearchParams();
+  const publico = publicoValido(searchParams.get('publico'));
   const { addToCart } = useOutletContext() || {};
   const [products, setProducts] = useState([]);
   const [selectedVariantByProduct, setSelectedVariantByProduct] = useState({});
@@ -108,9 +112,12 @@ const ProductCatalog = () => {
     );
   }
 
-  const categories = ['TODAS', ...new Set(products.map((p) => p.categoria).filter(Boolean))];
-  const filteredProducts = products.filter((product) => {
-    const matchesCategory = selectedCategory === 'TODAS' || product.categoria === selectedCategory;
+  // Primero el público y luego el tipo de prenda: las categorías mostradas son las de ese público.
+  const productosDelPublico = products.filter((product) => correspondePublico(product, publico));
+  const categories = ['TODAS', ...new Set(productosDelPublico.map((p) => p.categoria).filter(Boolean))];
+  const categoriaActiva = categories.includes(selectedCategory) ? selectedCategory : 'TODAS';
+  const filteredProducts = productosDelPublico.filter((product) => {
+    const matchesCategory = categoriaActiva === 'TODAS' || product.categoria === categoriaActiva;
     const matchesSearch =
       product.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       product.descripcion?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -137,13 +144,19 @@ const ProductCatalog = () => {
       )}
       <section id="catalogo" className="fashion-collection" aria-label="Catálogo de productos">
         <div className="fashion-collection-heading">
-          <h2>La colección</h2>
+          <h2>{publico ? `Colección ${etiquetaPublico(publico)}` : 'La colección'}</h2>
           <span role="status">{filteredProducts.length} {filteredProducts.length === 1 ? 'prenda' : 'prendas'}</span>
         </div>
+        <nav className="fashion-publicos" aria-label="Filtrar por público">
+          <Link to="/#catalogo" className={`fashion-publico ${publico ? '' : 'active'}`} aria-current={publico ? undefined : 'page'}>Todo</Link>
+          {PUBLICOS.map((p) => (
+            <Link key={p.id} to={`/?publico=${p.id}#catalogo`} className={`fashion-publico ${publico === p.id ? 'active' : ''}`} aria-current={publico === p.id ? 'page' : undefined}>{p.etiqueta}</Link>
+          ))}
+        </nav>
         <div className="fashion-toolbar">
           <div className="fashion-categories" role="group" aria-label="Filtrar por categoría">
             {categories.map((cat) => (
-              <button key={cat} type="button" className={`fashion-category ${selectedCategory === cat ? 'active' : ''}`} aria-pressed={selectedCategory === cat} onClick={() => setSelectedCategory(cat)}>
+              <button key={cat} type="button" className={`fashion-category ${categoriaActiva === cat ? 'active' : ''}`} aria-pressed={categoriaActiva === cat} onClick={() => setSelectedCategory(cat)}>
                 {cat === 'TODAS' ? 'Ver todo' : cat}
               </button>
             ))}
@@ -180,7 +193,7 @@ const ProductCatalog = () => {
                     </button>
                   </div>
                   <div className="fashion-card-body">
-                    <p className="fashion-card-category">{product.categoria || 'Colección'}</p>
+                    <p className="fashion-card-category">{[etiquetaPublico(product.publico), product.categoria].filter(Boolean).join(' · ') || 'Colección'}</p>
                     <div className="fashion-card-heading">
                       <h3><Link to={`/producto/${product.id}`} className="fashion-card-title">{product.nombre}</Link></h3>
                       <span className="fashion-price">${parseFloat(product.precio).toFixed(2)}</span>

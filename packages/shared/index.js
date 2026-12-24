@@ -24,5 +24,6 @@ module.exports = {
     // http y validación
     ...require('./src/http/health'),
     ...require('./src/http/startService'),
-    ...require('./src/validation/ids')
+    ...require('./src/validation/ids'),
+    ...require('./src/events/eventBus')
 };

@@ -143,6 +143,7 @@ export function FormularioProducto({ producto, categorias, ocupado, cerrar, guar
     const valores = {
       nombre, precio, categoria_id: Number(datos.get('categoria_id')),
       descripcion: datos.get('descripcion').trim(), imagen_url: imagenUrl || null,
+      publico: datos.get('publico'),
     };
     if (!producto) {
       valores.variantes = filas.map((id) => leerVariante(datos, 'v' + id + '-', true));
@@ -162,6 +163,14 @@ export function FormularioProducto({ producto, categorias, ocupado, cerrar, guar
             <select name="categoria_id" defaultValue={producto?.categoria_id ?? ''} required>
               <option value="" disabled>Selecciona una categoría</option>
               {categorias.map((categoria) => <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>)}
+            </select>
+          </label>
+          <label>Público
+            <select name="publico" defaultValue={producto?.publico ?? 'unisex'} required>
+              <option value="mujer">Mujer</option>
+              <option value="hombre">Hombre</option>
+              <option value="ninos">Niños</option>
+              <option value="unisex">Unisex</option>
             </select>
           </label>
           <label>Precio (USD)<input name="precio" type="number" min="0.01" max="99999999.99" step="0.01" defaultValue={producto?.precio} required /></label>

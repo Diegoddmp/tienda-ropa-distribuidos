@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import { ShoppingCart } from '../features/cart/ShoppingCart';
 import CartDrawer from '../features/cart/CartDrawer';
+import { PUBLICOS } from '../features/catalog/publicos';
 import { useCart } from '../features/cart/useCart';
 import { forgetTrackedOrder, readTrackedOrder, rememberTrackedOrder } from '../features/orders/trackedOrderStorage';
 
@@ -68,6 +69,7 @@ export default function StorefrontLayout() {
         <nav className="fashion-nav" aria-label="Navegación principal">
           <Link to="/" aria-current={location.pathname === '/' ? 'page' : undefined}>Colección</Link>
           <Link to={isAdmin ? '/admin' : '/#catalogo'} aria-current={isAdmin ? 'page' : undefined}>{isAdmin ? 'Administración' : 'Explorar prendas'}</Link>
+          {!isAdmin && PUBLICOS.map((p) => <Link key={p.id} to={`/?publico=${p.id}#catalogo`}>{p.etiqueta}</Link>)}
           {usuario && <Link to="/mis-pedidos" aria-current={location.pathname === '/mis-pedidos' ? 'page' : undefined}>Mis pedidos</Link>}
         </nav>
         <div className="fashion-header-actions">

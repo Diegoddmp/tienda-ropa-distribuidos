@@ -3,6 +3,8 @@
 const { AppError, idEnteroValido } = require('@tienda/shared');
 
 const TALLAS = Object.freeze(['XS', 'S', 'M', 'L', 'XL', 'UNICA']);
+// Público al que va dirigida la prenda (la categoría indica el tipo de prenda).
+const PUBLICOS = Object.freeze(['hombre', 'mujer', 'ninos', 'unisex']);
 const MAX_STOCK = 2147483647;
 const largo = (texto) => [...texto].length;
 
@@ -16,6 +18,9 @@ function errorDeProducto(datos) {
     }
     if (largo(datos.nombre.trim()) > 120) {
         return 'El nombre no puede superar 120 caracteres';
+    }
+    if (datos.publico != null && !PUBLICOS.includes(datos.publico)) {
+        return 'El público debe ser hombre, mujer, ninos o unisex';
     }
     if (datos.descripcion != null &&
         (typeof datos.descripcion !== 'string' || largo(datos.descripcion) > 1000)) {
@@ -39,13 +44,14 @@ function errorDeProducto(datos) {
 function datosProducto(body) {
     const error = errorDeProducto(body);
     if (error) throw new AppError(400, error);
-    const { categoria_id, nombre, descripcion, precio, imagen_url } = body;
+    const { categoria_id, nombre, descripcion, precio, imagen_url, publico } = body;
     return {
         categoriaId: categoria_id,
         nombre: nombre.trim(),
         descripcion: descripcion || '',
         precio,
-        imagenUrl: imagen_url || null
+        imagenUrl: imagen_url || null,
+        publico: publico || 'unisex'
     };
 }
 
@@ -95,5 +101,5 @@ function datosCategoria(body = {}) {
 }
 
 module.exports = {
-    TALLAS, datosProducto, variantesIniciales, datosVariante, stockInicialValido, datosCategoria
+    TALLAS, PUBLICOS, datosProducto, variantesIniciales, datosVariante, stockInicialValido, datosCategoria
 };

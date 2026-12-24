@@ -20,7 +20,7 @@ const config = Object.freeze({
     // Archivos de logs de los demás servicios (montados en solo lectura)
     logRoot,
     logSources: process.env.LOG_SOURCES ||
-        `api-gateway=${logRoot}/gateway/api-gateway,auth=${logRoot}/auth/auth,catalog=${logRoot}/catalog/catalog,sales=${logRoot}/sales/sales`,
+        `api-gateway=${logRoot}/gateway/api-gateway,auth=${logRoot}/auth/auth,catalog=${logRoot}/catalog/catalog,sales=${logRoot}/sales/sales,realtime=${logRoot}/realtime/realtime`,
     // MongoDB (opcional): sin MONGO_URL se consultan los archivos directamente.
     mongoUrl: process.env.MONGO_URL || '',
     mongoDb: process.env.MONGO_DB || 'observability',

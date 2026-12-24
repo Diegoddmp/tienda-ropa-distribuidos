@@ -6,8 +6,11 @@ let tokenDelHandshake = null;
 // Crear la conexión con el servidor.
 // auth es una función: Socket.IO la llama en cada conexión y reconexión,
 // así siempre envía el token de la sesión actual (o ninguno si es anónimo).
+// Solo WebSocket: es una única conexión TCP que se queda en la misma réplica de Realtime.
+// Con long-polling cada petición podría caer en otra réplica y la sesión se perdería.
 const socket = io(API_URL, {
   autoConnect: false,
+  transports: ["websocket"],
   auth: (cb) => {
     tokenDelHandshake = tokenSesion();
     cb(tokenDelHandshake ? { token: tokenDelHandshake } : {});

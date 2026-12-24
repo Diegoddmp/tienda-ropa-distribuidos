@@ -16,6 +16,7 @@ class ProductRepository {
             p.descripcion,
             p.precio,
             p.imagen_url,
+            p.publico,
             c.nombre AS categoria,
             COALESCE(
                 (
@@ -43,7 +44,7 @@ class ProductRepository {
     // Listado administrativo: conserva los registros desactivados y en sincronización.
     async listarAdministracion(db = this.pool) {
         const { rows } = await db.query(
-            `SELECT p.id, p.categoria_id, p.nombre, p.descripcion, p.precio, p.imagen_url,
+            `SELECT p.id, p.categoria_id, p.nombre, p.descripcion, p.precio, p.imagen_url, p.publico,
                 p.activo, p.inventario_pendiente, c.nombre AS categoria,
                 COALESCE(v.variantes, '[]'::json) AS variantes
          FROM productos p
@@ -85,28 +86,29 @@ class ProductRepository {
     }
 
     // El producto nace con inventario pendiente: no se vende hasta que Sales confirme su stock.
-    async crear({ categoriaId, nombre, descripcion, precio, imagenUrl }, db = this.pool) {
+    async crear({ categoriaId, nombre, descripcion, precio, imagenUrl, publico = 'unisex' }, db = this.pool) {
         const { rows } = await db.query(
             `INSERT INTO productos
-             (categoria_id, nombre, descripcion, precio, imagen_url, inventario_pendiente)
-             VALUES ($1, $2, $3, $4, $5, TRUE)
+             (categoria_id, nombre, descripcion, precio, imagen_url, publico, inventario_pendiente)
+             VALUES ($1, $2, $3, $4, $5, $6, TRUE)
              RETURNING *`,
-            [categoriaId, nombre, descripcion, precio, imagenUrl]
+            [categoriaId, nombre, descripcion, precio, imagenUrl, publico]
         );
         return rows[0];
     }
 
-    async actualizar(id, { categoriaId, nombre, descripcion, precio, imagenUrl }, db = this.pool) {
+    async actualizar(id, { categoriaId, nombre, descripcion, precio, imagenUrl, publico = 'unisex' }, db = this.pool) {
         const { rows } = await db.query(
             `UPDATE productos SET
             categoria_id = $1,
             nombre = $2,
             descripcion = $3,
             precio = $4,
-            imagen_url = $5
-         WHERE id = $6 AND activo = TRUE
+            imagen_url = $5,
+            publico = $6
+         WHERE id = $7 AND activo = TRUE
          RETURNING *`,
-            [categoriaId, nombre, descripcion, precio, imagenUrl, id]
+            [categoriaId, nombre, descripcion, precio, imagenUrl, publico, id]
         );
         return rows[0] || null;
     }

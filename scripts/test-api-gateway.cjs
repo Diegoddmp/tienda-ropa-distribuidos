@@ -47,11 +47,14 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         }
         res.writeHead(200, { 'X-Test-Upstream': 'sales' }).end();
     });
+    // Tiempo real: servicio propio. /socket.io/ ya no va a Sales.
+    const realtime = createServer((_req, res) => res.writeHead(200, { 'X-Test-Upstream': 'realtime' }).end());
     const auth = createAuthServer({ query: async () => {} });
     const gateway = createGateway({
         authUrl: await listen(auth),
         catalogUrl: await listen(catalog),
-        salesUrl: await listen(sales)
+        salesUrl: await listen(sales),
+        realtimeUrl: await listen(realtime)
     });
     try {
         const url = await listen(gateway);
@@ -103,10 +106,12 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
         await assertHttpError(purchase, 502);
         assert.equal(purchaseAttempts, 1);
 
-        for (const path of ['/api/pedidos/1', '/api/inventario', '/socket.io/?EIO=4&transport=polling']) {
+        for (const path of ['/api/pedidos/1', '/api/inventario']) {
             const response = await fetch(url + path);
             assert.equal(response.headers.get('x-test-upstream'), 'sales');
         }
+        const socketPolling = await fetch(url + '/socket.io/?EIO=4&transport=polling');
+        assert.equal(socketPolling.headers.get('x-test-upstream'), 'realtime', 'Socket.IO va al servicio Realtime');
         assert.equal((await fetch(url + '/api/pedidos-extra')).status, 404);
 
         await close(sales);
@@ -130,17 +135,19 @@ test('Gateway conserva el contrato HTTP y no reintenta una compra interrumpida',
     } finally {
         await close(gateway);
         await close(auth);
+        await close(realtime);
         if (sales.listening) await close(sales);
         if (catalog.listening) await close(catalog);
     }
 });
 
-test('Gateway transporta polling, upgrade, reconexión y eventos de ventas en memoria', { timeout: 15000 }, async t => {
+test('Gateway transporta polling, upgrade, reconexión y eventos de ventas (Sales → bus → Realtime)', { timeout: 15000 }, async t => {
     const sales = await createMemoryServer();
     const gateway = createGateway({
         authUrl: 'http://127.0.0.1:1',
         catalogUrl: 'http://127.0.0.1:1',
-        salesUrl: sales.url
+        salesUrl: sales.url,
+        realtimeUrl: sales.url
     });
     const clients = [];
     const waitForEvent = (emitter, event) => once(emitter, event, { signal: t.signal });

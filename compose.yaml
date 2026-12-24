@@ -7,6 +7,8 @@ name: tienda-ropa
 #                 → catalog-redis Redis   (caché de lecturas del catálogo, cache-aside)
 #   sales         → sales-db   PostgreSQL (inventario, pedidos, pagos simulados, movimientos)
 #   observability → logs-db    MongoDB    (logs JSON de todos los servicios como documentos)
+#   sales → event-bus Redis pub/sub → realtime (Socket.IO): los avisos en tiempo real viajan por un
+#           bus de eventos, así Sales no mantiene sockets y Realtime puede tener varias réplicas.
 # Relacional donde hay transacciones; NoSQL donde el dato es clave-valor o documento.
 # Cada base tiene su propio contenedor, credenciales y red privada que solo comparte con
 # su servicio: ningún otro servicio puede conectarse a ella.
@@ -88,6 +90,7 @@ services:
       AUTH_URL: http://auth:3001
       CATALOG_URL: http://catalog:3002
       SALES_URL: http://sales:3003
+      REALTIME_URL: http://realtime:3005
     ports:
       - "127.0.0.1:3000:3000"
     networks:
@@ -101,6 +104,8 @@ services:
       catalog:
         condition: service_started
       sales:
+        condition: service_started
+      realtime:
         condition: service_started
     healthcheck:
       <<: *healthcheck
@@ -242,13 +247,18 @@ services:
       DB_NAME: ${SALES_DB_NAME:-sales_db}
       DB_PASSWORD: ${SALES_DB_PASSWORD:?Configura SALES_DB_PASSWORD en el archivo .env}
       CATALOG_URL: http://catalog:3002
+      # Publica aquí los eventos (stock, pedidos); Realtime los entrega por WebSocket.
+      EVENT_BUS_URL: redis://:${EVENT_BUS_PASSWORD:?Configura EVENT_BUS_PASSWORD en el archivo .env}@event-bus:6379
     networks:
       - internal
       - sales_data
+      - events
     volumes:
       - sales_logs:/app/logs
     depends_on:
       sales-db:
+        condition: service_healthy
+      event-bus:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
@@ -268,6 +278,43 @@ services:
       - sales_data
     healthcheck: *db-healthcheck
 
+  # ---------------- Realtime (Socket.IO) + event-bus (Redis pub/sub) ----------------
+  # Único servicio con WebSockets. Se suscribe al canal tienda:tiempo-real del bus y reenvía cada
+  # evento a sus conexiones (sala admins o usuario:<id>). Cada réplica atiende sus propios sockets,
+  # así que se puede escalar: docker compose up -d --scale realtime=2
+  realtime:
+    build:
+      context: .
+      dockerfile: services/realtime/Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      <<: [*log-environment, *jwt-environment]
+      SESSION_AUTH_URL: http://auth:3001
+      REALTIME_PORT: "3005"
+      EVENT_BUS_URL: redis://:${EVENT_BUS_PASSWORD:?Configura EVENT_BUS_PASSWORD en el archivo .env}@event-bus:6379
+    networks:
+      - internal
+      - events
+    volumes:
+      - realtime_logs:/app/logs
+    depends_on:
+      event-bus:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      start_period: 15s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3005/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  # Bus de eventos: Redis usado solo como pub/sub (no guarda datos). Solo Sales y Realtime lo ven.
+  event-bus:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${EVENT_BUS_PASSWORD:?Configura EVENT_BUS_PASSWORD en el archivo .env}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --appendonly no"]
+    networks:
+      - events
+
   # ---------------- Observabilidad + logs-db (MongoDB) ----------------
   # Lee los archivos de log de cada servicio (solo lectura), los ingiere en MongoDB
   # y el panel de administración consulta MongoDB.
@@ -282,7 +329,7 @@ services:
       SESSION_AUTH_URL: http://auth:3001
       OBSERVABILITY_PORT: "3004"
       LOG_ROOT: /logs
-      LOG_SOURCES: api-gateway=/logs/gateway/api-gateway,auth=/logs/auth/auth,catalog=/logs/catalog/catalog,sales=/logs/sales/sales
+      LOG_SOURCES: api-gateway=/logs/gateway/api-gateway,auth=/logs/auth/auth,catalog=/logs/catalog/catalog,sales=/logs/sales/sales,realtime=/logs/realtime/realtime
       MONGO_URL: mongodb://${LOGS_DB_USER:-logs_user}:${LOGS_DB_PASSWORD:?Configura LOGS_DB_PASSWORD en el archivo .env}@logs-db:27017/?authSource=admin
       MONGO_DB: ${LOGS_DB_NAME:-observability}
       LOG_INGEST_INTERVAL_MS: ${LOG_INGEST_INTERVAL_MS:-5000}
@@ -297,6 +344,7 @@ services:
       - auth_logs:/logs/auth:ro
       - catalog_logs:/logs/catalog:ro
       - sales_logs:/logs/sales:ro
+      - realtime_logs:/logs/realtime:ro
     depends_on:
       logs-db:
         condition: service_healthy
@@ -361,6 +409,9 @@ networks:
     internal: true
   logs_data:
     internal: true
+  # Bus de eventos: solo Sales (publica), Realtime (escucha) y event-bus.
+  events:
+    internal: true
   # Consola de administración: admin_edge publica el puerto 5175; admin la une solo con Auth y Observability.
   admin_edge:
   admin:
@@ -375,4 +426,5 @@ volumes:
   auth_logs:
   catalog_logs:
   sales_logs:
+  realtime_logs:
   observability_logs:

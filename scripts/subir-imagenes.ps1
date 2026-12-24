@@ -1,6 +1,7 @@
 # Sube de una sola vez todas las fotos de una carpeta al catalogo.
 # Cada foto debe empezar con el numero del producto: 1001.jpg, 1002-jean.png, 1005_gorra.webp ...
-# Copia cada foto a imagenes/productos/ (la tienda la sirve en /img/productos/...) y guarda su ruta en
+# Copia cada foto a imagenes/productos/<publico>/ (hombre, mujer, ninos o unisex, segun el producto;
+# la tienda la sirve en /img/productos/<publico>/...) y guarda su ruta en
 # productos.imagen_url de catalog-db, todo en una sola transaccion. No hay que reconstruir la tienda.
 # Uso, desde la raiz del repositorio con la tienda levantada:
 #   powershell -ExecutionPolicy Bypass -File scripts/subir-imagenes.ps1                         (abre una ventana para elegir la carpeta)
@@ -44,10 +45,14 @@ if (-not $Carpeta) {
 $Carpeta = $Carpeta.Trim().Trim('"')
 if (-not (Test-Path -LiteralPath $Carpeta -PathType Container)) { throw "No existe la carpeta '$Carpeta'." }
 
-# Productos que existen: id -> nombre
+# Productos que existen: id -> nombre, e id -> publico (decide la carpeta de la foto)
 $productos = @{}
-foreach ($fila in (Invoke-Catalogo 'SELECT id, nombre FROM productos;')) {
-    if ($fila -match '^(\d+)\|(.*)$') { $productos[[int]$Matches[1]] = $Matches[2] }
+$publicos = @{}
+foreach ($fila in (Invoke-Catalogo 'SELECT id, publico, nombre FROM productos;')) {
+    if ($fila -match '^(\d+)\|(hombre|mujer|ninos|unisex)\|(.*)$') {
+        $productos[[int]$Matches[1]] = $Matches[3]
+        $publicos[[int]$Matches[1]] = $Matches[2]
+    }
 }
 
 $extensiones = @('.jpg', '.jpeg', '.png', '.webp', '.svg')
@@ -71,16 +76,19 @@ if ($elegidas.Count -eq 0) {
 
 # Copiar las fotos y armar un solo UPDATE por transaccion.
 $destino = Join-Path $raiz 'imagenes\productos'
-New-Item -ItemType Directory -Force -Path $destino | Out-Null
 $version = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $sql = "BEGIN;`n"
 $rutas = @{}
 foreach ($id in ($elegidas.Keys | Sort-Object)) {
     $foto = $elegidas[$id]
     $nombreArchivo = "producto-$id$($foto.Extension.ToLowerInvariant())"
-    Get-ChildItem -LiteralPath $destino -Filter "producto-$id.*" | Remove-Item -Confirm:$false
-    Copy-Item -LiteralPath $foto.FullName -Destination (Join-Path $destino $nombreArchivo)
-    $rutas[$id] = "/img/productos/${nombreArchivo}?v=$version"
+    $publico = $publicos[$id]
+    $carpeta = Join-Path $destino $publico
+    New-Item -ItemType Directory -Force -Path $carpeta | Out-Null
+    # Borra la foto anterior del producto, este en la carpeta que este (por si cambio de publico).
+    Get-ChildItem -LiteralPath $destino -Recurse -File -Filter "producto-$id.*" | Remove-Item -Confirm:$false
+    Copy-Item -LiteralPath $foto.FullName -Destination (Join-Path $carpeta $nombreArchivo)
+    $rutas[$id] = "/img/productos/$publico/${nombreArchivo}?v=$version"
     $sql += "UPDATE productos SET imagen_url = '$($rutas[$id])' WHERE id = $id;`n"
 }
 $sql += "COMMIT;`n"

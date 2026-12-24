@@ -13,7 +13,8 @@ docker compose ps
 ```
 
 - `--build` es importante: sin él, Docker puede reutilizar imágenes viejas y las bases quedan sin tablas.
-- Debes ver 13 contenedores `healthy`: frontend, admin-console, api-gateway, auth, catalog, sales, observability, las 3 bases PostgreSQL (auth-db, catalog-db, sales-db), los 2 Redis (auth-redis, catalog-redis) y MongoDB (logs-db).
+- Debes ver 15 contenedores `healthy`: frontend, admin-console, api-gateway, auth, catalog, sales, realtime, observability, las 3 bases PostgreSQL (auth-db, catalog-db, sales-db), los 3 Redis (auth-redis, catalog-redis y event-bus, el bus de eventos) y MongoDB (logs-db).
+- Si `docker compose ps` no muestra los puertos `5433`, `5434`, `5435` y `27018`, la tienda se levantó sin `compose.dbeaver.yaml`: vuelve a ejecutar el primer comando, o agrega `COMPOSE_FILE=compose.yaml;compose.dbeaver.yaml` a tu `.env` para que `docker compose` lo incluya siempre.
 - Tienda: http://localhost:5173 · API: http://localhost:3000 · Consola de logs (solo administradores, otra ventana): http://localhost:5175.
 - Si el Gateway o el frontend no arrancan con «port is already allocated», otro proyecto usa los puertos 3000 o 5173. Revisa con `docker ps` y detén ese proyecto con `docker compose -p <nombre> stop`.
 
@@ -54,7 +55,20 @@ Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en
 
 ### Imágenes de los productos
 
-La base no guarda la foto, solo su ruta: la columna `productos.imagen_url` de `catalog-db`. Los archivos van en la carpeta `imagenes/` del repositorio, que el frontend sirve en `http://localhost:5173/img/...` sin reconstruir nada. Los productos de prueba usan las ilustraciones de `imagenes/productos/`.
+La base no guarda la foto, solo su ruta: la columna `productos.imagen_url` de `catalog-db`. Los archivos van en la carpeta `imagenes/` del repositorio, que el frontend sirve en `http://localhost:5173/img/...` sin reconstruir nada. Las fotos están separadas por público, igual que la columna `productos.publico`:
+
+```
+imagenes/productos/
+  hombre/    camisas, jeans, chaquetas, zapatos...
+  mujer/     vestidos, blusas, faldas, bolsos...
+  ninos/     ropa y calzado infantil
+  unisex/    gorra, zapatillas, hoodie (se muestran en Hombre y en Mujer)
+  CREDITOS.md   autor, licencia y fuente de cada foto
+```
+
+Los 24 productos de prueba (8 de hombre, 7 de mujer, 6 de niños y 3 unisex) usan fotos con licencia libre (dominio público, CC0, CC BY o CC BY-SA) de Wikimedia Commons y Flickr. Si agregas fotos de otra fuente, anota su licencia en `CREDITOS.md`.
+
+En la tienda, el menú **Mujer · Hombre · Niños** filtra el catálogo (`/?publico=mujer`, `/?publico=hombre`, `/?publico=ninos`). En el panel de administración, el formulario del producto tiene el campo **Público**.
 
 **Todas las fotos de una vez.** Pon las fotos en una carpeta y nombra cada una con el número del producto al inicio: `1001.jpg`, `1002-jean.png`, `1005_gorra.webp`. Luego:
 
@@ -70,12 +84,14 @@ Se abre una ventana para elegir la carpeta (o agrega `-Carpeta "C:\ruta\a\mis\fo
 powershell -ExecutionPolicy Bypass -File scripts/asignar-imagen.ps1 -Producto 1001
 ```
 
-Se abre una ventana de Windows para elegir la foto. Si prefieres escribir la ruta, agrega `-Archivo "C:\ruta\a\tu\foto.jpg"` (en el Explorador: clic derecho sobre la foto > «Copiar como ruta de acceso»). El script copia la foto como `imagenes/productos/producto-1001.jpg` y guarda la ruta en la base. Recarga la tienda para verla. Para dejar el producto sin imagen usa `-Quitar` en lugar de `-Archivo`.
+Se abre una ventana de Windows para elegir la foto. Si prefieres escribir la ruta, agrega `-Archivo "C:\ruta\a\tu\foto.jpg"` (en el Explorador: clic derecho sobre la foto > «Copiar como ruta de acceso»). El script copia la foto en la carpeta del público del producto, por ejemplo `imagenes/productos/hombre/producto-1001.jpg`, y guarda la ruta en la base. Recarga la tienda para verla. Para dejar el producto sin imagen usa `-Quitar` en lugar de `-Archivo`.
 
-También puedes hacerlo a mano: copia el archivo a `imagenes/productos/` y en DBeaver (conexión `catalog_db`) ejecuta:
+También puedes hacerlo a mano: copia el archivo a `imagenes/productos/<publico>/` y en DBeaver (conexión `catalog_db`) ejecuta:
 
 ```sql
-UPDATE productos SET imagen_url = '/img/productos/mi-foto.jpg' WHERE id = 1001;
+UPDATE productos SET imagen_url = '/img/productos/hombre/mi-foto.jpg' WHERE id = 1001;
+-- Productos por público:
+SELECT publico, COUNT(*) FROM productos GROUP BY publico;
 ```
 
 `imagen_url` también acepta una dirección completa de Internet (`https://...`). Si la ruta no existe, la tienda muestra «Imagen no disponible». Si lo haces a mano, la tienda puede seguir mostrando la imagen anterior hasta 60 s por la caché de `catalog-redis`; para verla al instante vacía la caché (sección 3.2). Los scripts lo hacen solos.
@@ -180,7 +196,7 @@ SELECT version, aplicada_en FROM schema_migrations ORDER BY version;
 
 > Usa DBeaver para **consultar**. Si modificas datos a mano (por ejemplo el stock), no quedan registrados en `movimientos_inventario`; para eso usa el panel de administración. Si cambias productos o categorías a mano en `catalog_db`, la tienda puede mostrar el dato anterior hasta 60 s por la caché de Redis (ver 3.2).
 
-### 3.2 Redis (auth-redis, catalog-redis)
+### 3.2 Redis (auth-redis, catalog-redis, event-bus)
 
 Redis no publica puertos: se usa `redis-cli` dentro del contenedor. La contraseña se toma de la variable del propio contenedor, así que no hace falta escribirla. DBeaver Community no abre Redis.
 
@@ -188,7 +204,10 @@ Redis no publica puertos: se usa `redis-cli` dentro del contenedor. La contrase�
 # Abrir una consola de Redis (escribe exit para salir)
 docker compose exec catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'
 docker compose exec auth-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'
+docker compose exec event-bus sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'
 ```
+
+**¿Por qué Catalog tiene dos bases?** `catalog-db` (PostgreSQL) es la fuente de verdad: ahí se escribe todo. `catalog-redis` es solo una copia temporal de las lecturas más pedidas (60 s); si se vacía no se pierde nada, porque Catalog vuelve a leer de PostgreSQL.
 
 **catalog-redis · caché del catálogo (patrón cache-aside).** Abre la tienda (o llama a `GET /api/productos`) y luego, dentro de la consola:
 
@@ -206,6 +225,16 @@ Qué probar:
 3. `docker compose stop catalog-redis`: la tienda sigue mostrando productos (lee de PostgreSQL) y `docker compose logs catalog` muestra `dependency_unavailable`. Luego `docker compose start catalog-redis`.
 
 El stock **no** se guarda en la caché: siempre se consulta en vivo a Sales. Los scripts `cargar-datos-prueba.ps1`, `asignar-imagen.ps1` y `subir-imagenes.ps1` vacían esta caché automáticamente después de escribir en `catalog-db`.
+
+**event-bus · bus de eventos en tiempo real (pub/sub).** No guarda datos: Sales publica cada evento en el canal `tienda:tiempo-real` y todas las réplicas de Realtime lo reciben y lo envían a sus navegadores. Para verlo pasar, abre la consola de `event-bus` y ejecuta:
+
+```
+SUBSCRIBE tienda:tiempo-real           # deja la consola escuchando (Ctrl+C para salir)
+```
+
+Luego, como administrador, cambia el stock de una variante en el panel: en la consola aparece el mensaje `{"evento":"inventory:update",...}` y la tienda abierta en otra pestaña se actualiza sola. `PUBSUB NUMSUB tienda:tiempo-real` muestra cuántas réplicas de Realtime están escuchando.
+
+Para probar que los WebSockets están distribuidos, levanta dos réplicas: `docker compose up -d --scale realtime=2`. El Gateway reparte las conexiones entre ambas, y cada navegador sigue recibiendo cada evento una sola vez. Vuelve a una réplica con `--scale realtime=1`.
 
 **auth-redis · intentos de login.** Intenta iniciar sesión con una clave incorrecta y, dentro de la consola:
 
@@ -268,10 +297,11 @@ docker compose exec catalog-db pg_isready
 docker compose exec sales-db pg_isready
 docker compose exec auth-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'
 docker compose exec catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'
+docker compose exec event-bus sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'
 docker compose exec logs-db mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'
 ```
 
-Cada servicio también lo comprueba en su `/health/ready`: Auth (PostgreSQL + Redis), Catalog (PostgreSQL + Redis), Sales (PostgreSQL) y Observability (MongoDB). Si una base no responde, ese endpoint devuelve `503` con el nombre de la dependencia en los logs.
+Cada servicio también lo comprueba en su `/health/ready`: Auth (PostgreSQL + Redis), Catalog (PostgreSQL + Redis), Sales (PostgreSQL), Realtime (event-bus) y Observability (MongoDB). Si una base no responde, ese endpoint devuelve `503` con el nombre de la dependencia en los logs.
 
 ## 4. Pruebas manuales en la tienda
 
@@ -333,6 +363,7 @@ Sin Docker. Usan simulaciones en memoria de PostgreSQL, Redis y MongoDB, así qu
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
+npm.cmd test --prefix services/realtime
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
 npm.cmd test --prefix admin-console

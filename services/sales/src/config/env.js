@@ -7,6 +7,8 @@ const config = Object.freeze({
     port: Number(process.env.SALES_PORT || 3003),
     host: process.env.SALES_HOST || '127.0.0.1',
     catalogUrl: process.env.CATALOG_URL || 'http://127.0.0.1:3002',
+    // Bus de eventos de tiempo real (Redis). Vacío = sin avisos en tiempo real.
+    eventBusUrl: process.env.EVENT_BUS_URL || '',
     corsOrigins: ['http://localhost:5173', 'http://localhost:5174'],
     logDir: process.env.LOG_DIR || resolve(__dirname, '../../logs'),
     migrationsDir: resolve(__dirname, '../../migrations')

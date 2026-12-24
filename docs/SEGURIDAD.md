@@ -2,12 +2,13 @@
 
 ## Arquitectura
 
-Auth emite los JWT. Catalog, Sales y Observability comprueban firma, emisor, audiencia y expiración, y usan `SESSION_AUTH_URL` para verificar la cuenta y la revocación en Auth. Las rutas públicas siguen disponibles cuando no se puede comprobar la sesión. Las protegidas responden `503` hasta que Auth se recupere.
+Auth emite los JWT. Catalog, Sales, Realtime y Observability comprueban firma, emisor, audiencia y expiración, y usan `SESSION_AUTH_URL` para verificar la cuenta y la revocación en Auth. Las rutas públicas siguen disponibles cuando no se puede comprobar la sesión. Las protegidas responden `503` hasta que Auth se recupere.
 
 ```
 Navegador ──Authorization: Bearer <JWT>──▶ API Gateway :3000 ──▶ Auth    (firma JWT, bcrypt, Google)
                                                              ├─▶ Catalog (verifica JWT, rol admin para escribir)
-                                                             └─▶ Sales   (verifica JWT, dueño/rol, Socket.IO)
+                                                             ├─▶ Sales   (verifica JWT, dueño/rol)
+                                                             └─▶ Realtime (Socket.IO: verifica JWT en el handshake)
 ```
 
 El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio vuelve a validar el token aunque esté en la red interna (defensa en profundidad).
@@ -17,7 +18,7 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 | `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js` | Registro, login, Google y `/me` |
 | `services/auth/src/infrastructure/security/JwtTokenSigner.js` | Firma del JWT (solo en Auth) |
 | `packages/shared/src/security/` | Verificación del JWT y middlewares `requerirAutenticacion`, `requerirRol`, `soloAdministrador` (una sola copia para todos los servicios) |
-| `services/sales/src/infrastructure/realtime/socketServer.js` | Autenticación del handshake y salas de Socket.IO |
+| `services/realtime/src/infrastructure/socketServer.js` | Autenticación del handshake y salas de Socket.IO |
 | `services/auth/scripts/crear-admin.cjs` | Crea o promueve un administrador |
 
 ## Variables de entorno (`.env` en la raíz)
@@ -68,12 +69,14 @@ La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere e
 
 ## Socket.IO
 
-El cliente envía el token en el handshake: `io(url, { auth: { token } })`.
+Los WebSockets los atiende el servicio **Realtime**, no Sales. Sales publica cada evento en el bus (`event-bus`, Redis en la red privada `events`) con las salas de destino, y Realtime lo entrega. El bus tiene contraseña (`EVENT_BUS_PASSWORD`) y solo lo ven Sales y Realtime.
+
+El cliente envía el token en el handshake: `io(url, { auth: { token }, transports: ["websocket"] })`.
 
 - Sin token, la conexión es anónima y solo recibe `inventory:update`, que el catálogo necesita y no contiene datos personales.
 - Con un token válido, el socket entra a la sala `usuario:<id>`. Si es administrador, también entra a `admins`.
 - Con un token inválido o expirado, la conexión se rechaza con `connect_error` y el mensaje `No autorizado`.
-- Las conexiones autenticadas se cierran al expirar el JWT. Con Auth disponible, Sales verifica su revocación cada 15 segundos.
+- Las conexiones autenticadas se cierran al expirar el JWT. Con Auth disponible, Realtime verifica su revocación cada 15 segundos.
 - `order:new` y `order:status` se envían solo a `admins` y a la sala del dueño del pedido. Antes se enviaban a todos, con el nombre del cliente incluido.
 
 ## Transacciones (Tema 6)

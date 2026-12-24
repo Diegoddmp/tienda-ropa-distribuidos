@@ -14,10 +14,10 @@ const { createCors } = require('./middleware/cors');
 /**
  * Solo publica las rutas de la tienda. Los logs NO pasan por aquí: se consultan en la
  * consola de administración (admin-console), que tiene su propio punto de entrada.
- * @param {{ authUrl, catalogUrl, salesUrl, responseTimeout?, dockerDns?, origins? }} opciones
+ * @param {{ authUrl, catalogUrl, salesUrl, realtimeUrl?, responseTimeout?, dockerDns?, origins? }} opciones
  */
 function createGateway({
-    authUrl, catalogUrl, salesUrl,
+    authUrl, catalogUrl, salesUrl, realtimeUrl,
     responseTimeout = 15000,
     dockerDns = config.dockerDns,
     origins = config.frontendOrigins
@@ -34,7 +34,7 @@ function createGateway({
     const agent = dockerDns ? createDockerDnsAgent() : undefined;
 
     // Un proxy por servicio registrado.
-    const servicios = buildServiceRegistry({ authUrl, catalogUrl, salesUrl }).map((servicio) => {
+    const servicios = buildServiceRegistry({ authUrl, catalogUrl, salesUrl, realtimeUrl }).map((servicio) => {
         const health = new URL('/health/ready', servicio.url);
         return {
             ...servicio,

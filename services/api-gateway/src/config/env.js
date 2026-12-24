@@ -11,7 +11,9 @@ const config = Object.freeze({
     upstreams: {
         authUrl: process.env.AUTH_URL || 'http://127.0.0.1:3001',
         catalogUrl: process.env.CATALOG_URL || 'http://127.0.0.1:3002',
-        salesUrl: process.env.SALES_URL || 'http://127.0.0.1:3003'
+        salesUrl: process.env.SALES_URL || 'http://127.0.0.1:3003',
+        // Tiempo real (Socket.IO): servicio propio, separado de Sales.
+        realtimeUrl: process.env.REALTIME_URL || 'http://127.0.0.1:3005'
     }
 });
 

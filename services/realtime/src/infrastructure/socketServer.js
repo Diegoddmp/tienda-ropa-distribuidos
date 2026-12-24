@@ -1,10 +1,9 @@
-// Configuración de las conexiones Socket.IO de Sales.
+// Conexiones Socket.IO del servicio Realtime (antes vivían dentro de Sales).
 // - Sin token: conexión anónima. Solo recibe 'inventory:update' (el catálogo lo necesita).
 // - Con token válido: entra a la sala de su usuario y, si es administrador, a 'admins'.
 // - Con token inválido o expirado: se rechaza la conexión.
 const { Server } = require('socket.io');
-const { verificarToken, esAdministrador } = require('@tienda/shared');
-const { SALA_ADMINS, salaUsuario } = require('./SocketNotifier');
+const { verificarToken, esAdministrador, SALA_ADMINS, salaUsuario } = require('@tienda/shared');
 
 const INTERVALO_COMPROBACION_MS = 15_000;
 

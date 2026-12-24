@@ -4,6 +4,7 @@ import ProductImage from "../../shared/ui/ProductImage";
 import { useParams, Link, useOutletContext } from "react-router-dom";
 import socket from "../../shared/api/socket";
 import { readApiError, publicErrorMessage } from "../../shared/api/apiError";
+import { etiquetaPublico } from "./publicos";
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -92,7 +93,7 @@ const ProductDetail = () => {
           <ProductImage key={product.id} src={product.imagen_url} alt={product.nombre} priority />
         </div>
         <div className="fashion-detail-info">
-          <span className="fashion-eyebrow">{product.categoria || 'La colección'}</span>
+          <span className="fashion-eyebrow">{[etiquetaPublico(product.publico), product.categoria].filter(Boolean).join(' · ') || 'La colección'}</span>
           <h1>{product.nombre}</h1>
           <p className="fashion-reference">Referencia / {product.id}</p>
           <div className="fashion-detail-price">${parseFloat(product.precio).toFixed(2)}</div>

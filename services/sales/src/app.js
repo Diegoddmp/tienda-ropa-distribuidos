@@ -1,6 +1,7 @@
-// Construye el servidor HTTP + Socket.IO de Sales (patrón Factory).
+// Construye el servidor HTTP de Sales (patrón Factory).
+// Sales no abre WebSockets: publica sus eventos en el bus y el servicio Realtime los entrega.
 // No abre puertos ni aplica migraciones: eso lo hace server.js. Así las pruebas pueden
-// crear el servidor con dependencias sustitutas: createSalesServer({ pool, catalogClient }).
+// crear el servidor con dependencias sustitutas: createSalesServer({ pool, catalogClient, eventBus }).
 const { createServer } = require('node:http');
 const express = require('express');
 const cors = require('cors');
@@ -12,8 +13,7 @@ const { config } = require('./config/env');
 const { logger } = require('./config/logger');
 const { buildContainer } = require('./container');
 const { createRoutes } = require('./routes');
-const { createSocketServer } = require('./infrastructure/realtime/socketServer');
-const { SocketNotifier } = require('./infrastructure/realtime/SocketNotifier');
+const { EventBusNotifier } = require('./infrastructure/events/EventBusNotifier');
 
 function createSalesServer(overrides = {}) {
     const app = express();
@@ -21,9 +21,9 @@ function createSalesServer(overrides = {}) {
     const httpLogger = createHttpLogger(logger);
     const sessionChecker = overrides.sessionChecker || new SessionChecker();
 
-    // Tiempo real: el notificador de negocio publica por este servidor Socket.IO.
-    const io = createSocketServer({ httpServer: server, corsOrigins: config.corsOrigins, sessionChecker, logger, httpLogger });
-    const container = buildContainer({ ...overrides, sessionChecker, notifier: new SocketNotifier({ io }) });
+    // Tiempo real distribuido: los eventos de negocio se publican en el bus (Redis en Docker).
+    const notifier = overrides.eventBus ? new EventBusNotifier({ bus: overrides.eventBus }) : undefined;
+    const container = buildContainer({ ...overrides, sessionChecker, notifier });
 
     // Middlewares transversales
     app.use(requestIdMiddleware());
@@ -44,7 +44,10 @@ function createSalesServer(overrides = {}) {
     app.use(notFound);
     app.use(createErrorHandler({ logger }));
 
-    return { app, server, io, container };
+    // Al cerrar el servidor se cierra también la conexión con el bus de eventos.
+    server.on('close', () => { overrides.eventBus?.cerrar?.(); });
+
+    return { app, server, container };
 }
 
 module.exports = { createSalesServer };
