@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 const API = process.env.API_URL || 'http://localhost:3000';
+// Consola de administración: único acceso a los logs (la API de la tienda no los publica).
+const CONSOLA = process.env.CONSOLA_URL || 'http://localhost:5175';
 const ADMIN = { correo: process.env.ADMIN_CORREO, password: process.env.ADMIN_PASSWORD };
 if (!ADMIN.correo || !ADMIN.password) throw new Error('Define ADMIN_CORREO y ADMIN_PASSWORD del administrador de prueba');
 
@@ -21,8 +23,16 @@ async function paso(nombre, fn) {
   }
 }
 
-async function api(ruta, { token, method = 'GET', body, headers = {} } = {}) {
-  const r = await fetch(API + ruta, {
+async function api(ruta, opciones) {
+  return pedir(API, ruta, opciones);
+}
+
+async function consola(ruta, opciones) {
+  return pedir(CONSOLA, ruta, opciones);
+}
+
+async function pedir(base, ruta, { token, method = 'GET', body, headers = {} } = {}) {
+  const r = await fetch(base + ruta, {
     method,
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
@@ -74,8 +84,22 @@ await paso('Crear producto (Catalog) registra el stock inicial en Sales', async 
 
 await paso('El cliente no puede crear productos ni leer logs', async () => {
   assert.equal((await api('/api/productos', { token: cliente, method: 'POST', body: {} })).status, 403);
-  assert.equal((await api('/api/logs', { token: cliente })).status, 403);
-  assert.equal((await api('/api/logs')).status, 401);
+  assert.equal((await consola('/api/logs', { token: cliente })).status, 403);
+  assert.equal((await consola('/api/logs')).status, 401);
+});
+
+await paso('Los logs no están en la API de la tienda; solo en la consola de administración', async () => {
+  assert.equal((await api('/api/logs', { token: admin })).status, 404);
+  assert.equal((await api('/api/logs/resumen', { token: admin })).status, 404);
+  const login = await consola('/api/auth/login', { method: 'POST', body: ADMIN });
+  assert.equal(login.status, 200, JSON.stringify(login.datos));
+  assert.equal(login.datos.usuario.rol, 'administrador');
+  assert.equal((await consola('/api/logs?limite=1', { token: login.datos.token })).status, 200);
+  // La consola no reenvía nada de la tienda ni el registro de cuentas.
+  for (const ruta of ['/api/productos', '/api/pedidos', '/api/auth/registro']) {
+    assert.equal((await consola(ruta, { token: login.datos.token })).status, 404, ruta);
+  }
+  assert.equal((await consola('/api/auth/logout', { method: 'POST', token: login.datos.token })).status, 204);
 });
 
 await paso('Pago rechazado: 402, sin pedido ni descuento de stock', async () => {
@@ -199,17 +223,17 @@ await paso('Errores uniformes y sin datos sensibles', async () => {
   assert.equal(interno.status, 404, 'el Gateway no expone rutas internas');
 });
 
-await paso('Request ID correlacionado Gateway ↔ Sales ↔ Catalog en /api/logs', async () => {
+await paso('Request ID correlacionado Gateway ↔ Sales ↔ Catalog en la consola de logs', async () => {
   assert.ok(ridPago);
   let registros = [];
   for (let i = 0; i < 10 && new Set(registros.map((r) => r.service)).size < 3; i++) {
     await new Promise((r) => setTimeout(r, 500));
-    registros = (await api(`/api/logs?requestId=${ridPago}&limite=50`, { token: admin })).datos.registros;
+    registros = (await consola(`/api/logs?requestId=${ridPago}&limite=50`, { token: admin })).datos.registros;
   }
   const servicios = new Set(registros.map((r) => r.service));
   assert.ok(servicios.has('api-gateway') && servicios.has('sales') && servicios.has('catalog'), [...servicios].join(','));
   assert.ok(registros.some((r) => r.event === 'payment_approved'));
-  const resumen = await api('/api/logs/resumen', { token: admin });
+  const resumen = await consola('/api/logs/resumen', { token: admin });
   assert.equal(resumen.status, 200);
   assert.ok(resumen.datos.totales.solicitudes > 0);
   assert.ok(resumen.datos.negocio.some((e) => e.nombre === 'payment_approved'));
@@ -217,9 +241,10 @@ await paso('Request ID correlacionado Gateway ↔ Sales ↔ Catalog en /api/logs
 
 await paso('Cerrar sesión revoca el JWT en Auth, Sales, Catalog y Observability', async () => {
   assert.equal((await api('/api/auth/logout', { method: 'POST', token: admin })).status, 204);
-  for (const ruta of ['/api/auth/me', '/api/pedidos', '/api/logs']) {
+  for (const ruta of ['/api/auth/me', '/api/pedidos']) {
     assert.equal((await api(ruta, { token: admin })).status, 401, ruta);
   }
+  assert.equal((await consola('/api/logs', { token: admin })).status, 401, 'consola /api/logs');
   assert.equal((await api('/api/categorias', { token: admin, method: 'POST', body: {} })).status, 401);
   assert.equal((await api('/api/pedidos', { token: cliente })).status, 200);
 });

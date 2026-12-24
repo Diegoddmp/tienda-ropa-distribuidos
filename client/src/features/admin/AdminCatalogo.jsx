@@ -228,7 +228,6 @@ export default function AdminCatalogo() {
           <nav className="admin-panel__tabs" aria-label="Secciones de administración">
             <Link to="/admin">Pedidos e inventario</Link>
             <Link to="/admin/catalogo" aria-current="page">Categorías y productos</Link>
-            <Link to="/admin/observabilidad">Observabilidad</Link>
           </nav>
         </div>
         <button className="admin-catalogo__boton" onClick={refrescar}>Actualizar listado</button>

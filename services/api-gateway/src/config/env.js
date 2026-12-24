@@ -11,9 +11,7 @@ const config = Object.freeze({
     upstreams: {
         authUrl: process.env.AUTH_URL || 'http://127.0.0.1:3001',
         catalogUrl: process.env.CATALOG_URL || 'http://127.0.0.1:3002',
-        salesUrl: process.env.SALES_URL || 'http://127.0.0.1:3003',
-        // Observabilidad es opcional: si no está configurada, /api/logs responde 404.
-        observabilityUrl: process.env.OBSERVABILITY_URL || undefined
+        salesUrl: process.env.SALES_URL || 'http://127.0.0.1:3003'
     }
 });
 

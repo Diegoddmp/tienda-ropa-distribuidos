@@ -1,6 +1,8 @@
 # Tienda Virtual de Ropa · Sistemas Distribuidos
 
-React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`, y `/api/logs` a Observability en `3004`. Auth expone el estado del proceso en `/api/auth/health`.
+React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`. Auth expone el estado del proceso en `/api/auth/health`.
+
+**Los logs no forman parte de la tienda.** Se consultan en la **consola de administración**, una aplicación aparte en `http://localhost:5175` (otra ventana, solo para administradores). Su propio nginx llega a Auth (login) y a Observability (`/api/logs`, puerto `3004`) por la red privada `admin`. El Gateway de la tienda no publica `/api/logs`. Detalles: [Observabilidad](docs/OBSERVABILIDAD.md).
 
 **Bases propias por servicio (relacionales y NoSQL):** Auth usa `auth-db` (PostgreSQL) y `auth-redis` (Redis, intentos de login); Catalog usa `catalog-db` (PostgreSQL) y `catalog-redis` (Redis, caché); Sales usa `sales-db` (PostgreSQL); Observability usa `logs-db` (MongoDB, logs). Cada base es un contenedor propio con credenciales y red privada propias. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles: [Arquitectura](docs/ARQUITECTURA.md).
 
@@ -9,6 +11,7 @@ React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe 
 | Funcionalidad | Documento |
 |---|---|
 | Levantar, cargar datos de prueba, conectar DBeaver y probar todo | [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md) |
+| Consola de administración de logs (separada de la tienda) | [Observabilidad](docs/OBSERVABILIDAD.md) |
 | Checkout con tarjeta simulada, idempotencia y reembolsos | [Pagos simulados](docs/PAGOS_SIMULADOS.md) |
 | Panel de observabilidad para administradores | [Observabilidad](docs/OBSERVABILIDAD.md) |
 
@@ -35,14 +38,14 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `observability` en la red privada `internal`. Cada base PostgreSQL escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. Lo mismo ocurre con Redis (`auth_cache`, `catalog_cache`) y MongoDB (`logs_data`). Cómo conectarse a cada base para probar: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases). La red `edge` conecta frontend y Gateway con sus puertos publicados.
+Abre `http://localhost:5173` para la tienda. El navegador usa `http://localhost:3000` para la API y Socket.IO. Los logs se ven en otra ventana, en la consola de administración: `http://localhost:5175`. Solo esos tres puertos se publican, y únicamente en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog` y `sales` en la red privada `internal`. Cada base PostgreSQL escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. Lo mismo ocurre con Redis (`auth_cache`, `catalog_cache`) y MongoDB (`logs_data`). Cómo conectarse a cada base para probar: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases). La red `edge` conecta frontend y Gateway con sus puertos publicados. La red `admin_edge` publica la consola y la red privada `admin` la une solo con Auth y Observability.
 
-Los seis Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`.
+Los siete Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend y la consola de administración se compilan con Node.js 24 y Nginx sirve sus archivos estáticos. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`.
 
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health/ready'
 Invoke-RestMethod 'http://localhost:3000/api/auth/health'
-docker compose logs --tail 100 frontend api-gateway auth catalog sales observability auth-db catalog-db sales-db auth-redis catalog-redis logs-db
+docker compose logs --tail 100 frontend admin-console api-gateway auth catalog sales observability auth-db catalog-db sales-db auth-redis catalog-redis logs-db
 docker compose stop
 ```
 
@@ -138,7 +141,13 @@ $env:LOG_SOURCES = "api-gateway=$s\api-gateway\logs\api-gateway,auth=$s\auth\log
 npm.cmd start --prefix services/observability
 ```
 
-Para que el Gateway lo use, agrega `$env:OBSERVABILITY_URL = 'http://127.0.0.1:3004'` en la Terminal 4 antes de arrancarlo.
+Para ver los logs, arranca también la consola de administración. En desarrollo, Vite reenvía `/api/auth` a Auth (`3001`) y `/api/logs` a Observability (`3004`), igual que su nginx en Docker:
+
+```powershell
+npm.cmd run dev --prefix admin-console
+```
+
+Abre `http://localhost:5175` e inicia sesión con una cuenta de administrador.
 
 Auth, Catalog, Sales, Observability y el Gateway escuchan en `127.0.0.1` de forma predeterminada. `AUTH_HOST` permite cambiar la interfaz de escucha de Auth. Los puertos y destinos del ejemplo son los valores predeterminados.
 
@@ -173,9 +182,12 @@ npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
+npm.cmd test --prefix admin-console
+npm.cmd run lint --prefix admin-console
+npm.cmd run build --prefix admin-console
 ```
 
-Las dos líneas `npm.cmd test` prueban la caché de Catalog con un Redis simulado y la ingesta de logs con un MongoDB simulado. Resultados esperados y cómo probar contra las bases reales: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#5-pruebas-automáticas).
+Las dos líneas `npm.cmd test` de `services/` prueban la caché de Catalog con un Redis simulado y la ingesta de logs con un MongoDB simulado. Resultados esperados y cómo probar contra las bases reales: [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md#5-pruebas-automáticas).
 
 La prueba de punta a punta usa un proyecto Docker de prueba ya levantado, con datos ficticios y un administrador creado para ella. Recorre login, producto, checkout aprobado, rechazado, repetido e idempotente, último stock, cancelación con reembolso, permisos y observabilidad.
 
@@ -209,4 +221,4 @@ foreach ($ruta in $rutas) {
 }
 ```
 
-`/health` comprueba cada proceso. La disponibilidad de Auth y Catalog consulta PostgreSQL y su Redis, la de Sales consulta PostgreSQL y la de Observability consulta MongoDB. El Gateway consulta `/health/ready` en todos los servicios, informa el estado de cada destino y devuelve `503` si falla Auth, Catalog o Sales (Observability no es obligatorio). Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.
+`/health` comprueba cada proceso. La disponibilidad de Auth y Catalog consulta PostgreSQL y su Redis, la de Sales consulta PostgreSQL y la de Observability consulta MongoDB. El Gateway consulta `/health/ready` en Auth, Catalog y Sales, informa el estado de cada destino y devuelve `503` si alguno falla. Observability no pasa por el Gateway: si se detiene, la tienda sigue vendiendo y solo la consola de logs responde `502`. Ante un fallo de conexión al reenviar una petición, devuelve `502`, o `504` si agota la espera. Catalog, Sales y Socket.IO mantienen sus destinos propios, y el Gateway reenvía cada solicitud una sola vez.

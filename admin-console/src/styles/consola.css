@@ -1,0 +1,54 @@
+/* Identidad visual de la consola: misma paleta que la tienda (copiada de client/src/app/Storefront.css). */
+.fashion-store {
+  --fashion-ink: #333333;
+  --fashion-muted: #695362;
+  --fashion-line: #e7ccd6;
+  --fashion-paper: #fffdfb;
+  --fashion-background: #fff;
+  --fashion-sand: #f6ebf3;
+  --fashion-rose: #e75480;
+  --fashion-blush: #fadadd;
+  --fashion-lilac: #c8a2c8;
+  --fashion-accent: #9d2951;
+  --fashion-accent-hover: #7b1b3e;
+  --fashion-plum: #421e38;
+  --fashion-focus: #8b3675;
+  --fashion-error: #962e4b;
+  --fashion-error-bg: #fceaf0;
+  --fashion-success: #315b4c;
+  --fashion-success-bg: #e8f4ee;
+  --fashion-shadow: 0 14px 36px rgb(95 32 68 / 9%);
+  --fashion-shadow-hover: 0 18px 42px rgb(95 32 68 / 17%);
+  --fashion-display: Georgia, 'Times New Roman', serif;
+  --fashion-text: 'Aptos', 'Segoe UI', system-ui, sans-serif;
+  background: var(--fashion-background);
+  color: var(--fashion-ink);
+  font-family: var(--fashion-text);
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+body { margin: 0; }
+#root { min-height: 100svh; display: flex; flex-direction: column; }
+.consola, .consola *, .consola *::before, .consola *::after { box-sizing: border-box; }
+.consola :is(h1, p) { margin: 0; }
+.consola :is(button, input, select) { font: inherit; }
+.consola { flex: 1; background: var(--fashion-sand); }
+
+.consola__main { width: 100%; max-width: 1680px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 72px) 72px; }
+
+/* Login */
+.consola-login { flex: 1; display: grid; place-items: center; padding: 32px 20px; }
+.consola-login__card { width: min(420px, 100%); display: grid; gap: 16px; padding: 36px 32px; border: 1px solid var(--fashion-line); border-radius: 20px; background: var(--fashion-paper); box-shadow: var(--fashion-shadow); }
+.consola-login__eyebrow { color: var(--fashion-accent); font-size: 11px; font-weight: 650; letter-spacing: 1.8px; text-transform: uppercase; }
+.consola-login h1 { color: var(--fashion-plum); font-family: var(--fashion-display); font-size: 36px; font-weight: 400; letter-spacing: -.04em; line-height: 1.05; }
+.consola-login__ayuda { color: var(--fashion-muted); font-size: 13px; }
+.consola-login__error { padding: 10px 12px; border-radius: 10px; background: var(--fashion-error-bg); color: var(--fashion-error); font-size: 13px; }
+.consola-login label { display: grid; gap: 6px; color: var(--fashion-muted); font-size: 12px; font-weight: 600; }
+.consola-login input { min-height: 42px; padding: 8px 12px; border: 1px solid #d3a9bd; border-radius: 10px; background: #fff; color: var(--fashion-ink); }
+.consola-login :is(input, button):focus-visible { outline: 2px solid var(--fashion-focus); outline-offset: 2px; }
+.consola-login button { min-height: 44px; border: 0; border-radius: 24px; background: var(--fashion-accent); color: #fff; font-weight: 650; cursor: pointer; }
+.consola-login button:hover:not(:disabled) { background: var(--fashion-accent-hover); }
+.consola-login button:disabled { opacity: .6; cursor: default; }

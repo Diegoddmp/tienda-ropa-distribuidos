@@ -227,7 +227,6 @@ function AdminPanel() {
           <nav className="admin-panel__tabs" aria-label="Secciones de administración">
             <Link to="/admin" aria-current="page">Pedidos e inventario</Link>
             <Link to="/admin/catalogo">Categorías y productos</Link>
-            <Link to="/admin/observabilidad">Observabilidad</Link>
           </nav>
         </div>
         <div className={`admin-panel__connection ${conectado ? "admin-panel__connection--online" : "admin-panel__connection--offline"}`} role="status">

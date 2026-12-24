@@ -300,6 +300,9 @@ test('Gateway devuelve 504 cuando un destino conectado no responde y 404 para un
         const url = await listen(gateway);
         await assertHttpError(await fetch(url + '/api/productos'), 504);
         await assertHttpError(await fetch(url + '/ruta-no-publicada'), 404);
+        // Los logs no se publican en la API de la tienda: solo en la consola de administración.
+        await assertHttpError(await fetch(url + '/api/logs'), 404);
+        await assertHttpError(await fetch(url + '/api/logs/resumen'), 404);
     } finally {
         await close(gateway);
         await close(slow);

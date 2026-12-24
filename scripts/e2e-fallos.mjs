@@ -13,6 +13,12 @@ function docker(...args) {
   return execFileSync('docker', args, { encoding: 'utf8' }).trim();
 }
 
+// Consola de administración del proyecto aislado (publica 5175 en otro puerto local).
+const consolaUrl = new URL(process.env.CONSOLA_URL ?? 'http://localhost:5176');
+if (!['localhost', '127.0.0.1'].includes(consolaUrl.hostname) || consolaUrl.port === '5175') {
+  throw new Error('CONSOLA_URL debe ser local y distinta de 5175 (la consola de la tienda real)');
+}
+
 const gateway = proyecto + '-api-gateway-1';
 assert.equal(docker('inspect', '-f', '{{index .Config.Labels "com.docker.compose.project"}}', gateway), proyecto);
 assert.match(docker('port', gateway, '3000/tcp'), new RegExp(':' + apiUrl.port + '$'));
@@ -24,6 +30,14 @@ async function api(ruta, { method = 'GET', token, body, headers } = {}) {
     body: body ? JSON.stringify(body) : undefined
   });
   return { status: r.status, data: await r.json().catch(() => null), headers: r.headers };
+}
+
+async function consola(ruta, { token } = {}) {
+  const r = await fetch(new URL(ruta, consolaUrl), {
+    signal: AbortSignal.timeout(8000),
+    headers: token ? { Authorization: 'Bearer ' + token } : {}
+  });
+  return { status: r.status, data: await r.json().catch(() => null) };
 }
 
 async function hasta(consulta, ms = 25_000) {
@@ -110,7 +124,7 @@ console.log('Auth detenido: catálogo e inventario públicos disponibles, sesió
 await conCaida('observability', async () => {
   assert.equal((await api('/health/ready')).status, 200);
   assert.equal((await api('/api/productos')).status, 200);
-  assert.ok([502, 504].includes((await api('/api/logs', { token })).status));
+  assert.ok([502, 504].includes((await consola('/api/logs', { token })).status));
 });
-assert.equal((await api('/api/logs', { token })).status, 200);
-console.log('Observability detenido: el negocio sigue disponible y los logs vuelven al reiniciar');
+await hasta(async () => (await consola('/api/logs', { token })).status === 200);
+console.log('Observability detenido: la tienda sigue disponible y la consola de logs se recupera al reiniciar');

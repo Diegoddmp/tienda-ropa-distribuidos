@@ -3,21 +3,96 @@
 La tienda es un sistema de **microservicios** con **persistencia políglota**: cada servicio es dueño de sus datos y elige la base que mejor se ajusta a ellos (relacional o NoSQL). Ningún servicio lee la base de otro; se comunican por HTTP interno.
 
 ```
-                          navegador
-                              │  :5173 (React)        :3000
-                              ▼                         ▼
-                         ┌──────────┐            ┌─────────────┐
-                         │ frontend │ ─────────► │ api-gateway │  único punto de entrada
-                         └──────────┘            └──────┬──────┘
-             ┌──────────────────┬───────────────────────┼─────────────────────┐
-             ▼                  ▼                       ▼                     ▼
-        ┌─────────┐        ┌─────────┐  /internal  ┌─────────┐          ┌───────────────┐
-        │  auth   │        │ catalog │ ◄─────────► │  sales  │          │ observability │
-        └──┬───┬──┘        └──┬───┬──┘             └────┬────┘          └───────┬───────┘
-           │   │              │   │                     │                       │
-   PostgreSQL Redis   PostgreSQL Redis             PostgreSQL                MongoDB
-    auth-db  auth-redis catalog-db catalog-redis    sales-db                  logs-db
+        CLIENTES (tienda)                               ADMINISTRADOR (otra ventana)
+     :5173 │           │ :3000                                     │ :5175
+           ▼           ▼                                           ▼
+   ┌──────────┐   ┌─────────────┐                          ┌───────────────┐
+   │ frontend │   │ api-gateway │  NO publica /api/logs     │ admin-console │  React + nginx
+   │  React   │   └──────┬──────┘                          └───┬───────┬───┘  (solo login y logs)
+   └──────────┘          │ red internal                        │       │ red admin (privada)
+         ┌───────────────┼───────────────┐              login  │       │ /api/logs
+         ▼               ▼               ▼                     │       ▼
+   ┌──────────┐    ┌──────────┐    ┌──────────┐                │  ┌───────────────┐
+   │   auth   │◄───┤ catalog  │◄──►│  sales   │                │  │ observability │
+   │          │◄───┼──────────┼────┤          │                │  │               │
+   │          │◄───┼──────────┼────┼──────────┼────────────────┘  └───────┬───────┘
+   └──┬────┬──┘    └──┬────┬──┘    └────┬─────┘   (verificar sesión JWT)  │ lee los archivos
+      │    │          │    │            │                                 │ de log de todos
+      ▼    ▼          ▼    ▼            ▼                                 ▼
+  auth-db auth-   catalog- catalog-  sales-db                          logs-db
+  (Postg) redis   db       redis     (Postgres)                        (MongoDB)
+          (Redis) (Postg)  (Redis)
 ```
+
+## Diagrama de arquitectura
+
+Si tu visor muestra Mermaid (GitHub o la vista previa de VS Code con la extensión de Mermaid), este diagrama se ve como imagen.
+
+```mermaid
+flowchart LR
+    cliente([Cliente])
+    admin([Administrador])
+
+    subgraph tienda["Tienda · puertos 5173 y 3000"]
+        frontend["frontend<br/>React + nginx :5173"]
+        gateway["api-gateway :3000<br/>sin /api/logs"]
+    end
+
+    subgraph consola["Consola de logs · puerto 5175"]
+        console["admin-console<br/>React + nginx :5175"]
+    end
+
+    subgraph servicios["Microservicios · red internal"]
+        auth["auth :3001<br/>login, JWT, Google"]
+        catalog["catalog :3002<br/>productos y categorías"]
+        sales["sales :3003<br/>stock, checkout, pedidos, Socket.IO"]
+        obs["observability :3004<br/>ingesta y consulta de logs"]
+    end
+
+    subgraph datos["Bases de datos · una red privada por base"]
+        authdb[("auth-db<br/>PostgreSQL")]
+        authredis[("auth-redis<br/>Redis")]
+        catalogdb[("catalog-db<br/>PostgreSQL")]
+        catalogredis[("catalog-redis<br/>Redis")]
+        salesdb[("sales-db<br/>PostgreSQL")]
+        logsdb[("logs-db<br/>MongoDB")]
+    end
+
+    cliente --> frontend
+    cliente -->|API y Socket.IO| gateway
+    admin --> console
+
+    gateway --> auth
+    gateway --> catalog
+    gateway --> sales
+
+    console -->|red admin: login| auth
+    console -->|red admin: /api/logs| obs
+
+    catalog <-->|/internal: stock y variantes| sales
+    catalog -.->|verificar sesión| auth
+    sales -.->|verificar sesión| auth
+    obs -.->|verificar sesión| auth
+
+    auth --> authdb
+    auth --> authredis
+    catalog --> catalogdb
+    catalog --> catalogredis
+    sales --> salesdb
+    obs --> logsdb
+    obs -.->|lee archivos de log<br/>solo lectura| servicios
+```
+
+| Contenedor | Puerto | Redes | Habla con |
+|---|---|---|---|
+| `frontend` | 5173 (publicado) | `edge` | el navegador; el navegador llama al Gateway |
+| `api-gateway` | 3000 (publicado) | `edge`, `internal` | auth, catalog, sales |
+| `admin-console` | 5175 (publicado) | `admin_edge`, `admin` | auth (login) y observability (logs) |
+| `auth` | 3001 | `internal`, `auth_data`, `auth_cache`, `auth_salida`, `admin` | auth-db, auth-redis, Google |
+| `catalog` | 3002 | `internal`, `catalog_data`, `catalog_cache` | catalog-db, catalog-redis, sales, auth |
+| `sales` | 3003 | `internal`, `sales_data` | sales-db, catalog, auth |
+| `observability` | 3004 | `internal`, `logs_data`, `admin` | logs-db, auth; lee los volúmenes de logs |
+| 6 bases | 5432 / 6379 / 27017 internos | una red privada cada una | solo su servicio |
 
 ## Bases de datos (una o más por servicio, nunca compartidas)
 
@@ -34,6 +109,194 @@ Cada base vive en una red Docker privada (`auth_data`, `auth_cache`, `catalog_da
 
 Cómo conectarse a cada base (DBeaver, `redis-cli`, MongoDB Compass o `mongosh`) y qué consultar para probarla: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases).
 
+## Modelo de datos de cada base
+
+Las tablas las crean las migraciones de `services/<servicio>/migrations/` al arrancar. Las relaciones entre bases distintas (por ejemplo `pedidos.usuario_id` → `usuarios.id`) no son llaves foráneas: cada base es independiente y la relación se mantiene por HTTP entre servicios. En los diagramas se marcan como comentario.
+
+### auth-db (PostgreSQL) · Auth
+
+```mermaid
+erDiagram
+    roles ||--o{ usuarios : "rol_id"
+    usuarios ||--o{ direcciones : "usuario_id"
+    usuarios ||--o{ auditoria_eventos : "usuario_id"
+    roles {
+        smallint id PK
+        varchar nombre UK
+        text descripcion
+    }
+    usuarios {
+        bigint id PK
+        smallint rol_id FK
+        varchar nombre
+        varchar apellido
+        varchar correo UK "único sin distinguir mayúsculas"
+        text password_hash "bcrypt"
+        varchar telefono
+        boolean activo
+        timestamptz creado_en
+    }
+    direcciones {
+        bigint id PK
+        bigint usuario_id FK
+        varchar ciudad
+        text direccion
+        boolean principal
+    }
+    auditoria_eventos {
+        bigint id PK
+        bigint usuario_id FK
+        varchar accion
+        varchar entidad
+        jsonb detalles
+    }
+    sesiones_revocadas {
+        uuid id PK "jti del JWT cerrado"
+        timestamptz expira_en
+    }
+```
+
+### catalog-db (PostgreSQL) · Catalog
+
+```mermaid
+erDiagram
+    categorias ||--o{ productos : "categoria_id"
+    productos ||--o{ variantes_producto : "producto_id"
+    productos ||--o{ altas_inventario : "producto_id"
+    categorias {
+        int id PK
+        varchar nombre UK
+        text descripcion
+    }
+    productos {
+        int id PK
+        int categoria_id FK
+        varchar nombre
+        numeric precio
+        varchar imagen_url
+        boolean activo
+        boolean inventario_pendiente "stock aún no confirmado por Sales"
+    }
+    variantes_producto {
+        int id PK "= inventario.variante_id en sales-db"
+        int producto_id FK
+        varchar talla "XS, S, M, L, XL, UNICA"
+        varchar color
+        varchar sku UK
+        boolean activo
+        boolean inventario_pendiente
+    }
+    altas_inventario {
+        bigint id PK
+        int producto_id FK
+        bigint usuario_id "usuario de auth-db"
+        jsonb variantes "stock inicial pendiente"
+        timestamptz reintentar_en "outbox hacia Sales"
+    }
+```
+
+### sales-db (PostgreSQL) · Sales
+
+```mermaid
+erDiagram
+    pedidos ||--|{ detalle_pedido : "pedido_id"
+    pedidos ||--o{ historial_estado_pedido : "pedido_id"
+    pedidos ||--o{ pagos : "pedido_id"
+    pedidos ||--o{ movimientos_inventario : "pedido_id"
+    pedidos ||--o{ notificaciones : "pedido_id"
+    carritos ||--o{ carrito_detalle : "carrito_id"
+    inventario {
+        int variante_id PK "variante de catalog-db"
+        int producto_id
+        int stock "nunca negativo"
+    }
+    pedidos {
+        bigint id PK
+        bigint usuario_id "usuario de auth-db"
+        varchar nombre_cliente
+        text direccion_entrega
+        numeric total
+        varchar estado "pendiente, preparando, enviado, entregado, cancelado"
+        timestamptz fecha_pedido
+    }
+    detalle_pedido {
+        bigint id PK
+        bigint pedido_id FK
+        int variante_id
+        int cantidad
+        numeric precio_unitario
+        varchar nombre_producto "copia al comprar"
+    }
+    historial_estado_pedido {
+        bigint id PK
+        bigint pedido_id FK
+        varchar estado_anterior
+        varchar estado_nuevo
+        bigint cambiado_por
+    }
+    movimientos_inventario {
+        bigint id PK
+        int variante_id
+        bigint pedido_id FK
+        varchar tipo "INGRESO, SALIDA, AJUSTE, DEVOLUCION"
+        int cantidad_delta
+        int stock_anterior
+        int stock_nuevo
+    }
+    pagos {
+        bigint id PK
+        varchar referencia UK
+        bigint pedido_id FK
+        uuid clave_idempotencia
+        numeric monto
+        varchar marca
+        char ultimos4 "nunca el número completo"
+        varchar estado "aprobado, rechazado, reembolsado..."
+    }
+    carritos {
+        bigint id PK
+        bigint usuario_id UK
+    }
+    carrito_detalle {
+        bigint id PK
+        bigint carrito_id FK
+        int variante_id
+        int cantidad
+    }
+    notificaciones {
+        bigint id PK
+        bigint usuario_id
+        bigint pedido_id FK
+        text mensaje
+        boolean leida
+    }
+    eventos_outbox {
+        bigint id PK
+        varchar tipo
+        jsonb payload
+        boolean publicado
+    }
+```
+
+`carritos`, `carrito_detalle`, `notificaciones` y `eventos_outbox` están en el esquema, pero la tienda actual no las usa: el carrito vive en el navegador y los avisos se envían por Socket.IO.
+
+### auth-redis y catalog-redis (Redis)
+
+| Base | Clave | Valor | Expira |
+|---|---|---|---|
+| `auth-redis` | `auth:login:ip:<ip>` | intentos de login desde esa IP (límite 30) | 60 s |
+| `auth-redis` | `auth:login:cuenta:<correo>` | intentos de login de esa cuenta (límite 8) | 60 s |
+| `catalog-redis` | `catalog:productos:publicos` | JSON de la lista de productos (sin stock) | 60 s o al editar |
+| `catalog-redis` | `catalog:productos:detalle:<id>` | JSON de un producto | 60 s o al editar |
+| `catalog-redis` | `catalog:categorias:lista` | JSON de las categorías | 60 s o al editar |
+
+### logs-db (MongoDB) · base `observability`
+
+| Colección | Documento | Índices |
+|---|---|---|
+| `logs` | `{ timestamp, level, service, type, event, message, requestId, method, path, status, durationMs, …, _q }`, uno por registro de log | `timestamp` (TTL 14 días), `service`, `level`, `event`, `requestId` |
+| `ingest_offsets` | `{ _id: "<servicio>/<archivo>", service, file, dia, offset, size, gz }`, hasta dónde se leyó cada archivo | `service` + `dia` |
+
 ## Estructura del repositorio
 
 ```
@@ -44,7 +307,8 @@ services/
   catalog/              categorías, productos, variantes
   sales/                inventario, checkout, pedidos, pagos, Socket.IO
   observability/        ingesta y consulta de logs
-client/                 frontend React organizado por funcionalidad
+client/                 tienda (React) organizada por funcionalidad; no contiene nada de logs
+admin-console/          consola de administración de logs (React + nginx), separada de la tienda
 tests/, scripts/        pruebas de integración y utilidades
 docs/                   documentación
 ```
@@ -142,11 +406,12 @@ Flujo de una petición: **route → controller → service → repository → ba
 
 | Origen → destino | Para qué | Cómo |
 |---|---|---|
-| Gateway → todos | peticiones del navegador | proxy HTTP y WebSocket |
+| Gateway → Auth, Catalog, Sales | peticiones de la tienda | proxy HTTP y WebSocket |
+| Consola de administración → Auth, Observability | login del administrador y consulta de logs | nginx de la consola por la red privada `admin` (solo `/api/auth/login`, `/me`, `/logout` y `/api/logs`) |
 | Sales → Catalog | nombre, talla, color y precio vigente de las variantes | `GET /internal/variantes` con `X-Internal-Token` |
 | Catalog → Sales | stock para mostrar, stock inicial de variantes nuevas, aviso de cambios | `GET/POST /internal/inventario` |
 | Catalog, Sales, Observability → Auth | confirmar que la sesión del JWT sigue vigente | `GET /api/auth/me` |
-| Observability → logs de todos | panel de administración | lee los volúmenes de logs (solo lectura) y los ingiere en MongoDB |
+| Observability → logs de todos | consola de administración | lee los volúmenes de logs (solo lectura) y los ingiere en MongoDB |
 
 Todas las llamadas propagan `X-Request-ID`, así que una compra se puede seguir en los logs de todos los servicios.
 
@@ -162,6 +427,7 @@ npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
 npm.cmd ci --prefix services/observability
 npm.cmd ci --prefix client
+npm.cmd ci --prefix admin-console
 ```
 
 Sin `REDIS_URL`, Auth y Catalog usan memoria; sin `MONGO_URL`, Observability lee los archivos de log directamente. Así el proyecto funciona en local sin levantar las bases NoSQL.
@@ -172,6 +438,7 @@ Sin `REDIS_URL`, Auth y Catalog usan memoria; sin `MONGO_URL`, Observability lee
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
+npm.cmd test --prefix admin-console
 ```
 
 Con `logs-db` levantado, la prueba de equivalencia archivos ↔ MongoDB se activa con `MONGO_TEST_URL=mongodb://logs_user:<clave>@127.0.0.1:27018/?authSource=admin` (requiere `compose.dbeaver.yaml`).

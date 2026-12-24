@@ -8,6 +8,7 @@
 .git
 .vscode
 client
+admin-console
 database
 docs
 imagenes

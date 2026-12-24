@@ -13,8 +13,8 @@ docker compose ps
 ```
 
 - `--build` es importante: sin él, Docker puede reutilizar imágenes viejas y las bases quedan sin tablas.
-- Debes ver 12 contenedores `healthy`: frontend, api-gateway, auth, catalog, sales, observability, las 3 bases PostgreSQL (auth-db, catalog-db, sales-db), los 2 Redis (auth-redis, catalog-redis) y MongoDB (logs-db).
-- Tienda: http://localhost:5173 · API: http://localhost:3000.
+- Debes ver 13 contenedores `healthy`: frontend, admin-console, api-gateway, auth, catalog, sales, observability, las 3 bases PostgreSQL (auth-db, catalog-db, sales-db), los 2 Redis (auth-redis, catalog-redis) y MongoDB (logs-db).
+- Tienda: http://localhost:5173 · API: http://localhost:3000 · Consola de logs (solo administradores, otra ventana): http://localhost:5175.
 - Si el Gateway o el frontend no arrancan con «port is already allocated», otro proyecto usa los puertos 3000 o 5173. Revisa con `docker ps` y detén ese proyecto con `docker compose -p <nombre> stop`.
 
 ## 2. Cargar datos de prueba
@@ -219,7 +219,7 @@ Con 8 intentos de la misma cuenta (o 30 de la misma IP) en 60 s, Auth responde `
 
 ### 3.3 MongoDB (logs-db)
 
-Observability lee los archivos de log de cada servicio cada 5 s (`LOG_INGEST_INTERVAL_MS`) y los guarda como documentos en MongoDB. El panel **Administración → Observabilidad** consulta MongoDB.
+Observability lee los archivos de log de cada servicio cada 5 s (`LOG_INGEST_INTERVAL_MS`) y los guarda como documentos en MongoDB. La consola de administración (`http://localhost:5175`) consulta MongoDB a través de Observability.
 
 | Dato | Valor |
 |---|---|
@@ -305,8 +305,17 @@ Qué revisar:
 Entra como `admin@tienda.test` y abre **Administración**.
 
 - **Pedidos e inventario**: cambia el pedido 1002 a «preparando» y luego cancela otro pedido pagado. El stock se devuelve y el pago pasa a «reembolsado».
-- **Observabilidad**: revisa indicadores, gráficas y registros. Pulsa un Request ID para ver la misma petición en Gateway, Sales y Catalog. Filtra por nivel `warn` para ver los pagos rechazados.
 - Un cliente (`ana@tienda.test`) no debe poder entrar a Administración.
+- La tienda no muestra logs en ninguna pantalla, ni siquiera al administrador.
+
+### Consola de logs (otra ventana)
+
+Abre `http://localhost:5175` y entra como `admin@tienda.test`.
+
+- Revisa indicadores, gráficas y registros. Pulsa un Request ID para ver la misma petición en Gateway, Sales y Catalog. Filtra por nivel `warn` para ver los pagos rechazados.
+- Entra con `ana@tienda.test`: la consola responde «Esta consola es solo para administradores» y no abre el panel.
+- `Invoke-WebRequest http://localhost:3000/api/logs` responde `404`: la API de la tienda no publica los logs.
+- `docker compose stop observability`: la tienda sigue vendiendo y la consola muestra que el servicio no está disponible. Luego `docker compose start observability`.
 
 ### Tolerancia a fallos
 
@@ -326,9 +335,12 @@ npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
 npm.cmd run lint --prefix client
 npm.cmd run build --prefix client
+npm.cmd test --prefix admin-console
+npm.cmd run lint --prefix admin-console
+npm.cmd run build --prefix admin-console
 ```
 
-Resultado esperado: 51 pruebas aprobadas en la primera línea, 5 en Catalog (caché con Redis simulado) y 15 en Observability (ingesta a MongoDB simulado), todas con 0 fallidas. En Observability aparece 1 omitida: es la prueba de equivalencia contra un MongoDB real, que solo corre si defines `MONGO_TEST_URL`. Para correrla, con la tienda levantada con `compose.dbeaver.yaml`:
+Resultado esperado: 51 pruebas aprobadas en la primera línea, 5 en Catalog (caché con Redis simulado), 15 en Observability (ingesta a MongoDB simulado) y 2 en la consola de administración, todas con 0 fallidas. En Observability aparece 1 omitida: es la prueba de equivalencia contra un MongoDB real, que solo corre si defines `MONGO_TEST_URL`. Para correrla, con la tienda levantada con `compose.dbeaver.yaml`:
 
 ```powershell
 $env:MONGO_TEST_URL = 'mongodb://logs_user:<LOGS_DB_PASSWORD>@localhost:27018/?authSource=admin'
@@ -345,7 +357,7 @@ $env:ADMIN_PASSWORD = 'Prueba123!'
 node scripts/e2e-docker.mjs
 ```
 
-Resultado esperado: 12 aprobadas, 0 fallidas.
+Resultado esperado: 16 aprobadas, 0 fallidas. Usa la consola en `http://localhost:5175` para los logs (cámbiala con `$env:CONSOLA_URL`).
 
 ## 6. Problemas frecuentes
 
@@ -353,7 +365,7 @@ Resultado esperado: 12 aprobadas, 0 fallidas.
 |---|---|
 | `required variable ... is missing a value` | Falta esa variable en `.env`. Compárala con `.env.example`. |
 | Las bases no tienen tablas | Imágenes viejas. Ejecuta `docker compose up -d --build --wait`. |
-| `port is already allocated` | Otro proyecto usa 3000, 5173, 5433-5435 o 27018. Detenlo con `docker compose -p <nombre> stop`. |
+| `port is already allocated` | Otro proyecto usa 3000, 5173, 5175, 5433-5435 o 27018. Detenlo con `docker compose -p <nombre> stop`. |
 | DBeaver o Compass: «Connection refused» | La tienda no se levantó con `compose.dbeaver.yaml`. Repite el paso 1. |
 | Compass: «Authentication failed» | Falta `?authSource=admin` al final de la cadena, o la contraseña no es la de `LOGS_DB_PASSWORD`. Si cambiaste esa contraseña después del primer arranque, MongoDB conserva la anterior: borra el volumen con `docker compose down` y `docker volume rm tienda-ropa_logs_db_data` (pierdes solo los logs ingeridos; los archivos siguen en `logs/` y se vuelven a ingerir). |
 | `redis-cli`: `NOAUTH` o `WRONGPASS` | Usa el comando con `-a "$REDIS_PASSWORD"` entre comillas simples, como en la sección 3.2, para que la variable se lea dentro del contenedor. |
@@ -365,11 +377,12 @@ Resultado esperado: 12 aprobadas, 0 fallidas.
 
 ## Tolerancia a fallos
 
-Levanta un proyecto aislado con nombre `tienda-verificacion-local`. Usa un override local de Compose que publique el Gateway en `127.0.0.1:3100:3000` y el frontend en `127.0.0.1:5174:5173` con `ports: !override`. Antes de compilar el frontend, asigna `VITE_API_URL=http://localhost:3100` en PowerShell. Conserva el mismo nombre de proyecto al cargar los datos y al consultar los logs.
+Levanta un proyecto aislado con nombre `tienda-verificacion-local`. Usa un override local de Compose que publique el Gateway en `127.0.0.1:3100:3000`, el frontend en `127.0.0.1:5174:5173` y la consola de administración en `127.0.0.1:5176:5175` con `ports: !override`. Antes de compilar el frontend, asigna `VITE_API_URL=http://localhost:3100` en PowerShell. Conserva el mismo nombre de proyecto al cargar los datos y al consultar los logs.
 
 ```powershell
 $env:PROYECTO_PRUEBA = 'tienda-verificacion-local'
 $env:API_URL = 'http://localhost:3100'
+$env:CONSOLA_URL = 'http://localhost:5176'
 $env:ADMIN_CORREO = 'admin@tienda.test'
 $env:ADMIN_PASSWORD = Read-Host 'Contraseña del administrador ficticio'
 powershell.exe -ExecutionPolicy Bypass -File .\scripts\cargar-datos-prueba.ps1 -Proyecto $env:PROYECTO_PRUEBA
@@ -378,4 +391,4 @@ node scripts/e2e-fallos.mjs
 node scripts/verify-websockets.mjs
 ```
 
-La prueba de fallos detiene Sales, Catalog, Auth y Observability por separado y los vuelve a iniciar. Comprueba la recuperación de un alta de stock que sobrevive a un reinicio de Catalog, la disponibilidad de las lecturas independientes y el rechazo controlado de las operaciones que necesitan el destino detenido.
+La prueba de fallos detiene Sales, Catalog, Auth y Observability por separado y los vuelve a iniciar. Con Observability detenido comprueba que la tienda sigue disponible y que la consola de logs responde `502` y se recupera al reiniciarlo. Comprueba la recuperación de un alta de stock que sobrevive a un reinicio de Catalog, la disponibilidad de las lecturas independientes y el rechazo controlado de las operaciones que necesitan el destino detenido.

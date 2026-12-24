@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { buscarLogs, obtenerResumenLogs } from './observabilidadApi';
-import { readApiError, publicErrorMessage } from '../../shared/api/apiError';
-import '../admin/AdminPanel.css';
-import './Observabilidad.css';
+import { buscarLogs, obtenerResumenLogs } from './logsApi';
+import { readApiError, publicErrorMessage } from '../shared/api/apiError';
+import './PanelLogs.css';
 
-// Panel propio de observabilidad: todo sale de los logs JSON reales (Winston/Morgan)
-// que lee el servicio interno /api/logs. No hay datos ficticios ni plataformas externas.
+// Panel de logs de la consola de administración: todo sale de los logs JSON reales (Winston/Morgan)
+// que Observability guarda en MongoDB. No forma parte de la tienda ni pasa por su API Gateway.
 
 const RANGOS = [
   { id: '15m', etiqueta: '15 min', ms: 15 * 60_000 },
@@ -229,7 +227,7 @@ function Tarjeta({ titulo, valor, detalle, tono }) {
   );
 }
 
-export default function Observabilidad() {
+export default function PanelLogs({ usuario, onCerrarSesion }) {
   const [rango, setRango] = useState('24h');
   const [personalizado, setPersonalizado] = useState({ desde: '', hasta: '' });
   const [borrador, setBorrador] = useState(FILTROS_VACIOS);
@@ -340,14 +338,13 @@ export default function Observabilidad() {
     <div className="admin-panel obs">
       <header className="admin-panel__header">
         <div>
-          <p className="admin-panel__eyebrow"><Link to="/">← LUNARIA</Link> / ADMINISTRACIÓN / OBSERVABILIDAD</p>
-          <h1 className="admin-panel__title">Observabilidad</h1>
+          <p className="admin-panel__eyebrow">LUNARIA / CONSOLA DE ADMINISTRACIÓN / LOGS</p>
+          <h1 className="admin-panel__title">Logs y observabilidad</h1>
           <p className="admin-panel__subtitle">Indicadores calculados con los logs reales de Gateway, Auth, Catalog y Sales.</p>
-          <nav className="admin-panel__tabs" aria-label="Secciones de administración">
-            <Link to="/admin">Pedidos e inventario</Link>
-            <Link to="/admin/catalogo">Categorías y productos</Link>
-            <Link to="/admin/observabilidad" aria-current="page">Observabilidad</Link>
-          </nav>
+          <p className="obs-usuario">
+            Sesión de <strong>{usuario?.nombre || usuario?.correo || 'administrador'}</strong>
+            <button type="button" className="obs-btn" onClick={onCerrarSesion}>Cerrar sesión</button>
+          </p>
         </div>
         <div className="obs-refresh">
           <label className="obs-switch">

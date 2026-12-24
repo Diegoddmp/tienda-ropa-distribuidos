@@ -1,7 +1,8 @@
 // Punto de entrada de Observability: valida configuración, inicia el ingestor (si hay MongoDB)
 // y escucha. La construcción de la aplicación está en src/app.js.
 // Servicio interno: lee los logs JSON de Gateway, Auth, Catalog y Sales (volúmenes en solo
-// lectura) y los expone a administradores vía Gateway en /api/logs. Sin Grafana/Loki/Prometheus.
+// lectura) y los expone a administradores en /api/logs. Solo la consola de administración
+// (admin-console) llega a este servicio; el API Gateway de la tienda no lo publica.
 const { startService, secretoJwt } = require('@tienda/shared');
 
 if (require.main === module) {

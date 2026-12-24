@@ -11,7 +11,8 @@ name: tienda-ropa
 # Cada base tiene su propio contenedor, credenciales y red privada que solo comparte con
 # su servicio: ningún otro servicio puede conectarse a ella.
 # Los servicios se comunican entre sí por HTTP en la red "internal" (DNS de Compose).
-# Solo frontend (5173) y Gateway (3000) se publican, y únicamente en 127.0.0.1.
+# Se publican, únicamente en 127.0.0.1: frontend (5173) y Gateway (3000) para la tienda, y la
+# consola de administración (5175), que es el único acceso a los logs. La tienda no los muestra.
 #
 # Las imágenes de los servicios se construyen desde la raíz del repositorio (context: .)
 # porque todas incluyen la librería común packages/shared (@tienda/shared).
@@ -87,7 +88,6 @@ services:
       AUTH_URL: http://auth:3001
       CATALOG_URL: http://catalog:3002
       SALES_URL: http://sales:3003
-      OBSERVABILITY_URL: http://observability:3004
     ports:
       - "127.0.0.1:3000:3000"
     networks:
@@ -101,8 +101,6 @@ services:
       catalog:
         condition: service_started
       sales:
-        condition: service_started
-      observability:
         condition: service_started
     healthcheck:
       <<: *healthcheck
@@ -131,6 +129,8 @@ services:
       - internal
       - auth_data
       - auth_cache
+      # Login de la consola de administración (su nginx llega a Auth por esta red).
+      - admin
       # Salida a Internet solo para Auth: descarga las llaves publicas de Google
       # para verificar el ID token. Ningun otro servicio ni base usa esta red.
       - auth_salida
@@ -289,6 +289,8 @@ services:
     networks:
       - internal
       - logs_data
+      # Solo la consola de administración consulta /api/logs (el Gateway no lo publica).
+      - admin
     volumes:
       - observability_logs:/app/logs
       - gateway_logs:/logs/gateway:ro
@@ -302,6 +304,28 @@ services:
       <<: *healthcheck
       start_period: 20s
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3004/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  # ---------------- Consola de administración (logs) ----------------
+  # Aplicación separada de la tienda y solo para administradores (otra ventana: localhost:5175).
+  # Su nginx es el gateway de administración: deja pasar el login de Auth y /api/logs de
+  # Observability por la red privada "admin". No llega a Catalog, Sales ni a ninguna base.
+  admin-console:
+    build:
+      context: ./admin-console
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5175:5175"
+    networks:
+      - admin_edge
+      - admin
+    depends_on:
+      auth:
+        condition: service_started
+      observability:
+        condition: service_started
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5175/"]
 
   logs-db:
     image: mongo:8
@@ -336,6 +360,10 @@ networks:
   sales_data:
     internal: true
   logs_data:
+    internal: true
+  # Consola de administración: admin_edge publica el puerto 5175; admin la une solo con Auth y Observability.
+  admin_edge:
+  admin:
     internal: true
 
 volumes:

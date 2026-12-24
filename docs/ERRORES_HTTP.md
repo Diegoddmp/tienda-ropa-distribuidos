@@ -48,11 +48,16 @@ services:
     ports: !override ["127.0.0.1:15173:5173"]
   api-gateway:
     ports: !override ["127.0.0.1:13000:3000"]
+  admin-console:
+    ports: !override ["127.0.0.1:15175:5175"]
 '@ | Set-Content -Encoding ascii -LiteralPath $overrideErrores
 @(
     ('AUTH_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
     ('CATALOG_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
     ('SALES_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
+    ('AUTH_REDIS_PASSWORD=' + [guid]::NewGuid().ToString('N')),
+    ('CATALOG_REDIS_PASSWORD=' + [guid]::NewGuid().ToString('N')),
+    ('LOGS_DB_PASSWORD=' + [guid]::NewGuid().ToString('N')),
     ('INTERNAL_TOKEN=' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')),
     ('JWT_SECRET=' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
 ) | Set-Content -Encoding ascii -LiteralPath $envErrores

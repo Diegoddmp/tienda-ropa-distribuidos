@@ -11,7 +11,6 @@ import AdminPanel from '../features/admin/AdminPanel';
 import AdminCatalogo from '../features/admin/AdminCatalogo';
 import OrderTracking from '../features/orders/OrderTracking';
 import Checkout from '../features/checkout/Checkout';
-import Observabilidad from '../features/observability/Observabilidad';
 import StorefrontLayout from './StorefrontLayout';
 import './App.css';
 import './Storefront.css';
@@ -30,7 +29,6 @@ export default function App() {
           {/* Rutas protegidas: sin sesión redirigen a /login; /admin además exige rol. */}
           <Route path="/admin" element={<RutaProtegida rol="administrador"><AdminPanel /></RutaProtegida>} />
           <Route path="/admin/catalogo" element={<RutaProtegida rol="administrador"><AdminCatalogo /></RutaProtegida>} />
-          <Route path="/admin/observabilidad" element={<RutaProtegida rol="administrador"><Observabilidad /></RutaProtegida>} />
           <Route path="/checkout" element={<RutaProtegida><Checkout /></RutaProtegida>} />
           <Route path="/mis-pedidos" element={<RutaProtegida><MisPedidos /></RutaProtegida>} />
           <Route path="/seguimiento/:id" element={<RutaProtegida><OrderTracking /></RutaProtegida>} />

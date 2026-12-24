@@ -13,7 +13,9 @@ const config = Object.freeze({
     serviceName: 'observability',
     port: Number(process.env.OBSERVABILITY_PORT || 3004),
     host: process.env.OBSERVABILITY_HOST || '127.0.0.1',
-    corsOrigins: ['http://localhost:5173', 'http://localhost:5174'],
+    // Solo la consola de administración. En Docker y con Vite la consola usa el mismo origen
+    // (su nginx o su proxy reenvían /api/logs), así que CORS solo aplica a otros usos locales.
+    corsOrigins: ['http://localhost:5175'],
     logDir: process.env.LOG_DIR || resolve(__dirname, '../../logs'),
     // Archivos de logs de los demás servicios (montados en solo lectura)
     logRoot,

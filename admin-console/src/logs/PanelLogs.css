@@ -1,4 +1,4 @@
-/* Observabilidad: misma identidad del panel de administración. */
+/* Panel de logs: misma identidad visual que la administración de la tienda. */
 .admin-panel.obs .obs-refresh { display: grid; justify-items: end; gap: 8px; flex-shrink: 0; }
 .admin-panel.obs .obs-refresh small { color: var(--admin-muted); font-size: 10px; }
 .admin-panel.obs .obs-switch input { accent-color: var(--fashion-accent); }
@@ -96,3 +96,5 @@
 .admin-panel.obs .obs-chart svg { max-width: 100%; height: auto; }
 .admin-panel.obs .obs-tooltip, .admin-panel.obs .obs-rid { border-radius: 9px; }
 .admin-panel.obs .obs-hbars__track { border-radius: 10px; }
+
+.admin-panel.obs .obs-usuario { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; color: var(--admin-muted); font-size: 12px; }

@@ -7,13 +7,15 @@
 //   prefixes   prefijos de /api que atiende
 //   websocket  true si también recibe /socket.io/
 //   required   true si /health/ready del Gateway depende de él
+//
+// Observability (/api/logs) no está en esta tabla a propósito: los logs son solo para
+// administración y se consultan por la consola de administración, no por la API de la tienda.
 
-function buildServiceRegistry({ authUrl, catalogUrl, salesUrl, observabilityUrl }) {
+function buildServiceRegistry({ authUrl, catalogUrl, salesUrl }) {
     const servicios = [
         { name: 'auth', url: authUrl, prefixes: ['/api/auth'], required: true },
         { name: 'sales', url: salesUrl, prefixes: ['/api/pedidos', '/api/inventario', '/api/pagos'], websocket: true, required: true },
-        { name: 'catalog', url: catalogUrl, prefixes: ['/api/productos', '/api/categorias'], required: true },
-        { name: 'observability', url: observabilityUrl, prefixes: ['/api/logs'], required: false }
+        { name: 'catalog', url: catalogUrl, prefixes: ['/api/productos', '/api/categorias'], required: true }
     ];
     return servicios.filter((servicio) => servicio.url);
 }
