@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { authHeader } = require('./test-tokens.cjs');
 const { assertHttpError } = require('./assert-http-error.cjs');
 const { createMemoryServer } = require('../tests/support/memory-server.cjs');
-const { validarTarjeta, luhnValido, TARJETAS_PRUEBA } = require('../services/sales/lib/tarjetas');
+const { validarTarjeta, luhnValido, TARJETAS_PRUEBA } = require('../services/sales/src/domain/payment/SimulatedCardGateway');
 
 const VISA_OK = { numero: '4242 4242 4242 4242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' };
 const VISA_RECHAZO = { ...VISA_OK, numero: '4000 0000 0000 0002' };

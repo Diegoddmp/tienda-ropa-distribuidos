@@ -1,0 +1,18 @@
+# Contexto de build de los microservicios = raíz del repositorio.
+# Solo se necesitan packages/shared y services/<servicio>; el resto se excluye.
+**/node_modules
+**/logs
+**/*.log
+**/.env
+**/.env.*
+.git
+.vscode
+client
+database
+docs
+imagenes
+scripts
+tests
+*.dump
+*.backup
+*.tgz

@@ -1,0 +1,18 @@
+{
+  "name": "@tienda/shared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Librería común de los microservicios: errores HTTP, logs, Request ID, seguridad JWT, comunicación interna, migraciones y transacciones.",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "1.12.1",
+    "pg": "^8.23.1",
+    "winston": "3.19.0",
+    "winston-daily-rotate-file": "5.0.0"
+  }
+}

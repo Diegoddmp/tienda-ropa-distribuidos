@@ -11,7 +11,7 @@ const { authHeader } = require('./test-tokens.cjs');
 const { assertHttpError } = require('./assert-http-error.cjs');
 const { createObservabilityServer } = require('../services/observability/server');
 const { LectorLogs, fuentesDesdeEntorno } = require('../services/observability/lib/lector');
-const { requestIdMiddleware, requestIdValido } = require('../services/sales/lib/request-context');
+const { requestIdMiddleware, requestIdValido } = require('../packages/shared');
 
 const hoy = new Date().toISOString().slice(0, 10);
 const ayer = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);

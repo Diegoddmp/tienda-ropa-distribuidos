@@ -86,43 +86,21 @@ async function createMemoryServer(port = 0) {
     },
   };
 
-  // Inyecta la dependencia antes de cargar las rutas; no requiere cambios en su código.
-  const root = '../../services/sales';
-  const dbPath = require.resolve(root + '/config/db');
-  const inventoryPath = require.resolve(root + '/routes/inventario.routes');
-  const ordersPath = require.resolve(root + '/routes/pedidos.routes');
-  const modules = [dbPath, inventoryPath, ordersPath];
-  // Sales consulta precios y nombres a Catalog por HTTP: aquí se sustituye por datos fijos.
-  const catalogStub = {
-    obtenerVariantes: async (ids) => new Map(ids.map(Number).filter((id) => id === 1).map((id) => [id, variant()])),
-    urlCatalogo: () => 'http://catalogo-en-memoria'
+  // Las dependencias se inyectan por constructor (composition root de Sales):
+  // pool en memoria y un cliente de Catalog con datos fijos en lugar de HTTP.
+  const catalogClient = {
+    obtenerVariantes: async (ids) => new Map(ids.map(Number).filter((id) => id === 1).map((id) => [id, variant()]))
   };
-  const catalogPath = require.resolve(root + '/lib/catalogo');
-  modules.push(catalogPath, require.resolve(root + '/routes/pagos.routes'), require.resolve(root + '/routes/internal.routes'));
-  const previousModules = modules.map(path => require.cache[path]);
-  require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { pool } };
-  require.cache[catalogPath] = { id: catalogPath, filename: catalogPath, loaded: true, exports: catalogStub };
-  modules.slice(1).forEach((path) => { if (!path.endsWith('catalogo.js')) delete require.cache[path]; });
-
-  let server;
-  let io;
-  try {
-    ({ server, io } = require(root + '/server').createSalesServer());
-    const manejarSales = server.listeners('request')[0];
-    server.removeListener('request', manejarSales);
-    server.on('request', (req, res) => {
-      const path = new URL(req.url, 'http://localhost').pathname;
-      if (req.method !== 'GET' || !['/api/productos', '/api/productos/1'].includes(path)) return manejarSales(req, res);
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(path.endsWith('/1') ? product() : [product()]));
-    });
-  } finally {
-    modules.forEach((path, index) => {
-      if (previousModules[index]) require.cache[path] = previousModules[index];
-      else delete require.cache[path];
-    });
-  }
+  const { server, io } = require('../../services/sales/src/app').createSalesServer({ pool, catalogClient });
+  const manejarSales = server.listeners('request')[0];
+  server.removeListener('request', manejarSales);
+  server.on('request', (req, res) => {
+    const path = new URL(req.url, 'http://localhost').pathname;
+    if (req.method !== 'GET' || !['/api/productos', '/api/productos/1'].includes(path)) return manejarSales(req, res);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(path.endsWith('/1') ? product() : [product()]));
+  });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
   return { state, io, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => io.close(resolve)) };
 }
