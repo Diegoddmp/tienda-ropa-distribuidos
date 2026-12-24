@@ -2,7 +2,7 @@
 
 React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`, y `/api/logs` a Observability en `3004`. Auth expone el estado del proceso en `/api/auth/health`.
 
-**Bases propias por servicio (relacionales y NoSQL):** Auth usa `auth-db` (PostgreSQL) y `auth-redis` (Redis, intentos de login); Catalog usa `catalog-db` (PostgreSQL) y `catalog-redis` (Redis, caché); Sales usa `sales-db` (PostgreSQL); Observability usa `logs-db` (MongoDB, logs). Cada base es un contenedor propio con credenciales y red privada propias. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles y migración de datos: [Una base de datos por servicio](docs/SEPARACION_BASES.md).
+**Bases propias por servicio (relacionales y NoSQL):** Auth usa `auth-db` (PostgreSQL) y `auth-redis` (Redis, intentos de login); Catalog usa `catalog-db` (PostgreSQL) y `catalog-redis` (Redis, caché); Sales usa `sales-db` (PostgreSQL); Observability usa `logs-db` (MongoDB, logs). Cada base es un contenedor propio con credenciales y red privada propias. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles: [Arquitectura](docs/ARQUITECTURA.md).
 
 > **¿Dónde está cada cosa?** La estructura en capas, los principios SOLID, los patrones de diseño y una tabla para encontrar cualquier parte del código están en [Arquitectura](docs/ARQUITECTURA.md).
 
@@ -11,7 +11,6 @@ React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe 
 | Levantar, cargar datos de prueba, conectar DBeaver y probar todo | [Conexiones y pruebas](docs/CONEXIONES_Y_PRUEBAS.md) |
 | Checkout con tarjeta simulada, idempotencia y reembolsos | [Pagos simulados](docs/PAGOS_SIMULADOS.md) |
 | Panel de observabilidad para administradores | [Observabilidad](docs/OBSERVABILIDAD.md) |
-| Separación de una base única restaurada | [Una base de datos por servicio](docs/SEPARACION_BASES.md) |
 
 > **Seguridad:** el `.env` de la raíz necesita `JWT_SECRET` (mínimo 32 caracteres) y `GOOGLE_CLIENT_ID`. Crear un administrador, la matriz de permisos y las transacciones de pedidos están en [Seguridad y transacciones](docs/SEGURIDAD.md).
 
@@ -38,7 +37,7 @@ docker compose ps
 
 Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `observability` en la red privada `internal`. Cada base escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. La red `edge` conecta frontend y Gateway con sus puertos publicados.
 
-Los seis Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`; `database/schema_final.sql` y `database/seed.sql` quedan como referencia del esquema anterior. La base de la tienda que ya existe en Windows conserva su propio puerto y sus datos.
+Los seis Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`.
 
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health/ready'
@@ -73,11 +72,9 @@ powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
 
 Carga `database/datos-prueba/auth.sql` en `auth-db`, `catalog.sql` en `catalog-db` y `sales.sql` en `sales-db`. Se puede repetir sin duplicar datos. Cuentas: `admin@tienda.test` (administrador), `ana@tienda.test` y `luis@tienda.test` (clientes), todas con la clave `Prueba123!`. La camiseta talla L tiene 1 unidad y el jean talla L está agotado, para probar esos casos.
 
-`docker compose stop` conserva los contenedores y el volumen. Para volver a levantar el proyecto usa `docker compose up -d --wait`. Para respaldar o restaurar una base en un proyecto separado, consulta el [procedimiento de PostgreSQL](docs/POSTGRES_DOCKER.md).
+`docker compose stop` conserva los contenedores y el volumen. Para volver a levantar el proyecto usa `docker compose up -d --wait`.
 
 La [guía de logs](docs/LOGS.md) explica cómo ver los registros en Docker Desktop y PowerShell, configurar niveles y contar registros por nivel.
-
-La tienda migrada de la máquina original se inicia con el proyecto separado `tienda-ropa-migrada`. Su volumen tiene la base única anterior: antes de arrancarla con esta versión hay que [separar sus datos](docs/SEPARACION_BASES.md) en las tres bases. Sus [comandos de arranque y reversión](docs/OPERACION_MIGRADA.md) se aplican en la máquina que contiene el volumen restaurado. Para desarrollo en otras máquinas, usa el arranque anterior con un volumen propio.
 
 El [mapa de trabajo colaborativo](docs/TRABAJO_COLABORATIVO.md) identifica dónde continuar seguridad, transacciones, manejo de errores y observabilidad, y documenta el resultado de `npm audit`.
 
@@ -151,7 +148,7 @@ Crea al menos una variante con stock inicial al registrar un producto. Si el sto
 
 - La única creación de pedidos es `POST /api/pagos/checkout` con JWT e `Idempotency-Key`. La ruta heredada `POST /api/pedidos` devuelve `405` a usuarios autenticados.
 - Categorías ofrece CRUD en `/api/categorias`. Las variantes usan `/api/productos/:productoId/variantes`. Las lecturas son públicas y las escrituras requieren un administrador. Se bloquea el borrado de categorías en uso; las variantes se desactivan para conservar el historial.
-- Catalog guarda cada alta de stock en su base junto al producto o variante. Sales registra el stock con una operación idempotente. Si Sales no responde, Catalog devuelve `202` y el registro queda fuera de venta hasta sincronizarse. [Separación de bases y recuperación](docs/SEPARACION_BASES.md)
+- Catalog guarda cada alta de stock en su base junto al producto o variante. Sales registra el stock con una operación idempotente. Si Sales no responde, Catalog devuelve `202` y el registro queda fuera de venta hasta sincronizarse. [Arquitectura](docs/ARQUITECTURA.md)
 - Auth emite y revoca sesiones. Ante una caída de Auth, las consultas públicas siguen disponibles y las operaciones protegidas devuelven `503` si no se puede comprobar la sesión. [Seguridad](docs/SEGURIDAD.md)
 
 ## Comprobaciones
