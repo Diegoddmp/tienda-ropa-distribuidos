@@ -1,6 +1,6 @@
 # Auth Service
 
-Auth escucha por defecto en `127.0.0.1:3001`. `AUTH_HOST` y `AUTH_PORT` configuran dónde escucha. `AUTH_ENV_FILE` permite indicar el archivo de variables de entorno de PostgreSQL. El Gateway usa `AUTH_URL` para reenviar `/api/auth` y sus subrutas, que se concentran en `services/auth/routes/auth.routes.js`.
+Auth escucha por defecto en `127.0.0.1:3001`. `AUTH_HOST` y `AUTH_PORT` configuran dónde escucha. `AUTH_ENV_FILE` permite indicar el archivo de variables de entorno de PostgreSQL. El Gateway usa `AUTH_URL` para reenviar `/api/auth` y sus subrutas, que se concentran en `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js`.
 
 | Ruta | Respuesta |
 |---|---|

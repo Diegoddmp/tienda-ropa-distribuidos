@@ -143,7 +143,7 @@ test('Gateway registra una sola vez el fallo del proxy en una ruta de salud', { 
 
 test('El cambio de día UTC rota y comprime el archivo y el resumen cuenta cada error una vez', { timeout: 6000 }, async t => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-09-01T23:59:59Z') });
-    const { logger } = require('../services/catalog/lib/logger');
+    const { logger } = require('../services/catalog/src/config/logger');
     try {
         const general = logger.transports[1];
         assert.equal(general.options.maxSize, '10m');
@@ -173,7 +173,7 @@ test('El cambio de día UTC rota y comprime el archivo y el resumen cuenta cada 
 
 test('LOG_LEVEL controla el nivel mínimo en la salida de consola', () => {
     const script = [
-        "const { logger } = require('./services/api-gateway/lib/logger');",
+        "const { logger } = require('./services/api-gateway/src/config/logger');",
         "logger.debug('Depuración'); logger.http('Solicitud'); logger.info('Inicio');",
         "logger.warn('Advertencia'); logger.error('Error');"
     ].join('\n');

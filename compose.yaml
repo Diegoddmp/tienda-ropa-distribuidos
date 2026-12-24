@@ -1,13 +1,20 @@
 name: tienda-ropa
 
-# Arquitectura distribuida con una base de datos por servicio:
-#   auth      → auth-db    (usuarios, roles, direcciones, auditoría)
-#   catalog   → catalog-db (categorías, productos, variantes)
-#   sales     → sales-db   (inventario, pedidos, pagos simulados, movimientos)
-# Cada base tiene su propio contenedor, volumen, usuario y contraseña, y vive en una red
-# privada que solo comparte con su servicio: ningún otro servicio puede conectarse a ella.
+# Arquitectura distribuida con bases propias por servicio (persistencia políglota):
+#   auth          → auth-db    PostgreSQL (usuarios, roles, direcciones, auditoría)
+#                 → auth-redis Redis      (intentos de login, compartidos entre réplicas)
+#   catalog       → catalog-db PostgreSQL (categorías, productos, variantes)
+#                 → catalog-redis Redis   (caché de lecturas del catálogo, cache-aside)
+#   sales         → sales-db   PostgreSQL (inventario, pedidos, pagos simulados, movimientos)
+#   observability → logs-db    MongoDB    (logs JSON de todos los servicios como documentos)
+# Relacional donde hay transacciones; NoSQL donde el dato es clave-valor o documento.
+# Cada base tiene su propio contenedor, credenciales y red privada que solo comparte con
+# su servicio: ningún otro servicio puede conectarse a ella.
 # Los servicios se comunican entre sí por HTTP en la red "internal" (DNS de Compose).
 # Solo frontend (5173) y Gateway (3000) se publican, y únicamente en 127.0.0.1.
+#
+# Las imágenes de los servicios se construyen desde la raíz del repositorio (context: .)
+# porque todas incluyen la librería común packages/shared (@tienda/shared).
 
 x-jwt-environment: &jwt-environment
   JWT_SECRET: ${JWT_SECRET:?Configura JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
@@ -28,6 +35,17 @@ x-db-healthcheck: &db-healthcheck
   start_period: 15s
   test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
 
+# Redis efímero (sin persistencia en disco) protegido con contraseña.
+x-redis: &redis
+  image: redis:8-alpine
+  restart: unless-stopped
+  healthcheck:
+    interval: 5s
+    timeout: 4s
+    retries: 10
+    start_period: 5s
+    test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep -q PONG"]
+
 x-log-environment: &log-environment
   LOG_LEVEL: ${LOG_LEVEL:-http}
   LOG_HTTP_HEALTH: ${LOG_HTTP_HEALTH:-false}
@@ -45,6 +63,10 @@ services:
       - "127.0.0.1:5173:5173"
     networks:
       - edge
+    volumes:
+      # Fotos del catálogo: lo que pongas en ./imagenes se sirve en /img/... sin reconstruir.
+      # La base (productos.imagen_url) guarda solo la ruta, por ejemplo /img/productos/camiseta.jpg
+      - ./imagenes:/usr/share/nginx/html/img:ro
     depends_on:
       api-gateway:
         condition: service_started
@@ -53,7 +75,9 @@ services:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
 
   api-gateway:
-    build: ./services/api-gateway
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
     init: true
     restart: unless-stopped
     environment:
@@ -86,7 +110,9 @@ services:
 
   # ---------------- Auth + auth-db ----------------
   auth:
-    build: ./services/auth
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
     init: true
     restart: unless-stopped
     environment:
@@ -100,9 +126,11 @@ services:
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
       TRUST_GATEWAY_IP: 'true'
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      REDIS_URL: redis://:${AUTH_REDIS_PASSWORD:?Configura AUTH_REDIS_PASSWORD en el archivo .env}@auth-redis:6379
     networks:
       - internal
       - auth_data
+      - auth_cache
       # Salida a Internet solo para Auth: descarga las llaves publicas de Google
       # para verificar el ID token. Ningun otro servicio ni base usa esta red.
       - auth_salida
@@ -110,6 +138,8 @@ services:
       - auth_logs:/app/logs
     depends_on:
       auth-db:
+        condition: service_healthy
+      auth-redis:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
@@ -129,9 +159,20 @@ services:
       - auth_data
     healthcheck: *db-healthcheck
 
+  # Redis de Auth: contador de intentos de login fallidos (clave-valor con expiración).
+  auth-redis:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${AUTH_REDIS_PASSWORD:?Configura AUTH_REDIS_PASSWORD en el archivo .env}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --appendonly no"]
+    networks:
+      - auth_cache
+
   # ---------------- Catalog + catalog-db ----------------
   catalog:
-    build: ./services/catalog
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
     init: true
     restart: unless-stopped
     environment:
@@ -144,13 +185,18 @@ services:
       DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
       DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Configura CATALOG_DB_PASSWORD en el archivo .env}
       SALES_URL: http://sales:3003
+      REDIS_URL: redis://:${CATALOG_REDIS_PASSWORD:?Configura CATALOG_REDIS_PASSWORD en el archivo .env}@catalog-redis:6379
+      CACHE_TTL_SECONDS: ${CATALOG_CACHE_TTL_SECONDS:-60}
     networks:
       - internal
       - catalog_data
+      - catalog_cache
     volumes:
       - catalog_logs:/app/logs
     depends_on:
       catalog-db:
+        condition: service_healthy
+      catalog-redis:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
@@ -170,9 +216,20 @@ services:
       - catalog_data
     healthcheck: *db-healthcheck
 
+  # Redis de Catalog: caché de lecturas (cache-aside). Si se vacía, se reconstruye desde catalog-db.
+  catalog-redis:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${CATALOG_REDIS_PASSWORD:?Configura CATALOG_REDIS_PASSWORD en el archivo .env}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru"]
+    networks:
+      - catalog_cache
+
   # ---------------- Sales + sales-db ----------------
   sales:
-    build: ./services/sales
+    build:
+      context: .
+      dockerfile: services/sales/Dockerfile
     init: true
     restart: unless-stopped
     environment:
@@ -211,9 +268,13 @@ services:
       - sales_data
     healthcheck: *db-healthcheck
 
-  # ---------------- Observabilidad (lee logs en solo lectura) ----------------
+  # ---------------- Observabilidad + logs-db (MongoDB) ----------------
+  # Lee los archivos de log de cada servicio (solo lectura), los ingiere en MongoDB
+  # y el panel de administración consulta MongoDB.
   observability:
-    build: ./services/observability
+    build:
+      context: .
+      dockerfile: services/observability/Dockerfile
     init: true
     restart: unless-stopped
     environment:
@@ -222,17 +283,42 @@ services:
       OBSERVABILITY_PORT: "3004"
       LOG_ROOT: /logs
       LOG_SOURCES: api-gateway=/logs/gateway/api-gateway,auth=/logs/auth/auth,catalog=/logs/catalog/catalog,sales=/logs/sales/sales
+      MONGO_URL: mongodb://${LOGS_DB_USER:-logs_user}:${LOGS_DB_PASSWORD:?Configura LOGS_DB_PASSWORD en el archivo .env}@logs-db:27017/?authSource=admin
+      MONGO_DB: ${LOGS_DB_NAME:-observability}
+      LOG_INGEST_INTERVAL_MS: ${LOG_INGEST_INTERVAL_MS:-5000}
     networks:
       - internal
+      - logs_data
     volumes:
       - observability_logs:/app/logs
       - gateway_logs:/logs/gateway:ro
       - auth_logs:/logs/auth:ro
       - catalog_logs:/logs/catalog:ro
       - sales_logs:/logs/sales:ro
+    depends_on:
+      logs-db:
+        condition: service_healthy
     healthcheck:
       <<: *healthcheck
+      start_period: 20s
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3004/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  logs-db:
+    image: mongo:8
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${LOGS_DB_USER:-logs_user}
+      MONGO_INITDB_ROOT_PASSWORD: ${LOGS_DB_PASSWORD:?Configura LOGS_DB_PASSWORD en el archivo .env}
+    volumes:
+      - logs_db_data:/data/db
+    networks:
+      - logs_data
+    healthcheck:
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)"]
 
 networks:
   edge:
@@ -241,15 +327,22 @@ networks:
   auth_data:
     internal: true
   auth_salida:
+  auth_cache:
+    internal: true
   catalog_data:
     internal: true
+  catalog_cache:
+    internal: true
   sales_data:
+    internal: true
+  logs_data:
     internal: true
 
 volumes:
   auth_db_data:
   catalog_db_data:
   sales_db_data:
+  logs_db_data:
   gateway_logs:
   auth_logs:
   catalog_logs:

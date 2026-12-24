@@ -29,7 +29,9 @@ services:
       test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
 
   separar-bases:
-    build: ./services/sales
+    build:
+      context: .
+      dockerfile: services/sales/Dockerfile
     profiles: ["separacion"]
     entrypoint: ["node", "/app/scripts/separar-bases.cjs"]
     command: []

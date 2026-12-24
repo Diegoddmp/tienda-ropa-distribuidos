@@ -14,10 +14,10 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 
 | Archivo | Función |
 |---|---|
-| `services/auth/routes/auth.routes.js` | Registro, login, Google y `/me` |
-| `services/auth/lib/tokens.js` | Firma del JWT (solo en Auth) |
-| `services/*/lib/auth.js` | Verificación del JWT y middlewares `requerirAutenticacion`, `requerirRol`, `soloAdministrador` (una copia por servicio) |
-| `services/sales/sockets/pedidosSocket.js` | Autenticación del handshake y salas de Socket.IO |
+| `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js` | Registro, login, Google y `/me` |
+| `services/auth/src/infrastructure/security/JwtTokenSigner.js` | Firma del JWT (solo en Auth) |
+| `packages/shared/src/security/` | Verificación del JWT y middlewares `requerirAutenticacion`, `requerirRol`, `soloAdministrador` (una sola copia para todos los servicios) |
+| `services/sales/src/infrastructure/realtime/socketServer.js` | Autenticación del handshake y salas de Socket.IO |
 | `services/auth/scripts/crear-admin.cjs` | Crea o promueve un administrador |
 
 ## Variables de entorno (`.env` en la raíz)

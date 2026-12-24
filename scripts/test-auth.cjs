@@ -5,7 +5,7 @@ const { once } = require('node:events');
 const { tokens } = require('./test-tokens.cjs');
 const { assertHttpError } = require('./assert-http-error.cjs');
 const { createAuthServer } = require('../services/auth/server');
-const { verificarToken } = require('../services/auth/lib/auth');
+const { verificarToken } = require('../packages/shared');
 
 function crearPoolUsuarios() {
     const roles = { 1: 'cliente', 2: 'administrador' };
@@ -52,7 +52,7 @@ test('Auth: registro, login, Google y /me', { timeout: 20000 }, async (t) => {
     const server = createAuthServer(pool, {
         verificarGoogle: async (credential) => {
             if (!googlePayloads[credential]) {
-                const { AppError } = require('../services/auth/lib/http-errors');
+                const { AppError } = require('../packages/shared');
                 throw new AppError(401, 'No se pudo verificar la cuenta de Google');
             }
             return googlePayloads[credential];

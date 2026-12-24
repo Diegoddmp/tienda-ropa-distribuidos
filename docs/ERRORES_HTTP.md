@@ -22,9 +22,9 @@ Catalog y Sales conservan `BEGIN`, `COMMIT`, `ROLLBACK` y `FOR UPDATE`. Si una o
 
 ## Extensión futura en Auth
 
-Diego puede importar `AppError` desde `../lib/http-errors` en `services/auth/routes/auth.routes.js`. Las rutas asíncronas pueden lanzar `new AppError(401)` o `new AppError(403)`. Para una causa conocida se puede indicar un mensaje público y un objeto opcional `{ detail, action }`. Registra las rutas y middlewares de autenticación antes de `notFound` y `errorHandler` en `services/auth/server.js`. Pasa las excepciones técnicas al middleware sin copiar su mensaje a `AppError`.
+Diego puede importar `AppError` desde `@tienda/shared` en `services/auth/src/services/` o `src/controllers/`. Las rutas asíncronas pueden lanzar `new AppError(401)` o `new AppError(403)`. Para una causa conocida se puede indicar un mensaje público y un objeto opcional `{ detail, action }`. Registra las rutas y middlewares de autenticación antes de `notFound` y `errorHandler` en `services/auth/server.js`. Pasa las excepciones técnicas al middleware sin copiar su mensaje a `AppError`.
 
-Al integrar con la rama de seguridad y transacciones, revisa `services/auth/server.js` si cambia el montaje de rutas, `services/api-gateway/server.js` si se agrega control de acceso, y `services/sales/routes/pedidos.routes.js` y `services/sales/routes/inventario.routes.js` si cambian los límites transaccionales. El alta de productos tiene su transacción en `services/catalog/routes/productos.routes.js`. Los módulos pequeños en `lib/` son locales a cada servicio para mantener los contextos de Docker independientes.
+Al integrar con la rama de seguridad y transacciones, revisa `services/auth/server.js` si cambia el montaje de rutas, `services/api-gateway/src/routing/serviceRegistry.js` si se agrega un servicio o control de acceso, y `services/sales/src/services/OrderService.js` y `services/sales/src/services/InventoryService.js` si cambian los límites transaccionales. El alta de productos tiene su transacción en `services/catalog/src/services/ProductAdminService.js`. El código común (errores, logs, seguridad, transacciones) está en una sola copia en `packages/shared` (ver [Arquitectura](ARQUITECTURA.md)).
 
 ## Verificación local
 

@@ -35,7 +35,17 @@ services:
       - sales_data
       - sales_acceso
 
+  # MongoDB de logs para MongoDB Compass o mongosh:
+  #   mongodb://logs_user:<LOGS_DB_PASSWORD>@localhost:27018/?authSource=admin
+  logs-db:
+    ports:
+      - "127.0.0.1:27018:27017"
+    networks:
+      - logs_data
+      - logs_acceso
+
 networks:
   auth_acceso:
   catalog_acceso:
   sales_acceso:
+  logs_acceso:

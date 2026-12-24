@@ -17,8 +17,10 @@
 //   docker compose -p <proyecto> -f compose.yaml -f compose.restore.yaml --profile separacion run --rm separar-bases [--dry-run]
 'use strict';
 
-const { Client } = require('pg');
-const { aplicarMigraciones } = require('/app/lib/migrate.js');
+// Se ejecuta dentro de la imagen de Sales: pg y las migraciones vienen de @tienda/shared.
+const SHARED = process.env.SHARED_DIR || '/app/packages/shared';
+const { Client } = require(require.resolve('pg', { paths: [SHARED] }));
+const { aplicarMigraciones } = require(SHARED);
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const LOTE = 500;
@@ -36,7 +38,7 @@ const SEMBRADAS = { auth: ['roles'], catalog: ['categorias'], sales: [] };
 const MIGRACIONES = {
     auth: process.env.AUTH_MIGRATIONS || '/migraciones/auth',
     catalog: process.env.CATALOG_MIGRATIONS || '/migraciones/catalog',
-    sales: process.env.SALES_MIGRATIONS || '/app/migrations'
+    sales: process.env.SALES_MIGRATIONS || '/app/services/sales/migrations'
 };
 
 const logger = {

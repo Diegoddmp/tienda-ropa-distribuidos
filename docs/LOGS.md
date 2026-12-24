@@ -54,11 +54,11 @@ El resumen lee JSON por línea y acepta archivos comprimidos. Al recibir una car
 
 ## Convenciones para Diego
 
-Desde `services/auth/routes/auth.routes.js` importa `logger` de `../lib/logger`. Usa mensajes estáticos y contexto operativo como la causa categorizada o la operación. Para futuras denegaciones con `AppError`, establece `res.locals.logEvent` antes de lanzar el error para que lo registre el middleware. Así la excepción genera un solo evento específico.
+Desde un servicio o controlador de Auth (`services/auth/src/`) importa `logger` de `src/config/logger.js` y `AppError` de `@tienda/shared`. La capa de negocio puede indicar el evento con `new AppError(status, mensaje, { logEvent })`. Usa mensajes estáticos y contexto operativo como la causa categorizada o la operación. Para futuras denegaciones con `AppError`, establece `res.locals.logEvent` antes de lanzar el error para que lo registre el middleware. Así la excepción genera un solo evento específico.
 
 ```js
-const { logger } = require('../lib/logger');
-const { AppError } = require('../lib/http-errors');
+const { logger } = require('../config/logger');
+const { AppError } = require('@tienda/shared');
 
 // Después de completar un inicio de sesión.
 logger.info('Inicio de sesión confirmado', { type: 'security', event: 'login_succeeded' });

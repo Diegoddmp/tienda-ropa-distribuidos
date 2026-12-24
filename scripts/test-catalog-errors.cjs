@@ -1,17 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { createCatalogServer } = require('../services/catalog/server');
+const { createCatalogServer } = require('../services/catalog/src/app');
+const { MemoryCacheStore } = require('../services/catalog/src/infrastructure/cache/CacheStore');
 const { assertHttpError } = require('./assert-http-error.cjs');
 const { authHeader } = require('./test-tokens.cjs');
 
 test('Catalog valida antes de BEGIN y traduce errores PostgreSQL sin exponer datos internos', { timeout: 5000 }, async () => {
-    const files = [
-        '../services/catalog/config/db',
-        '../services/catalog/routes/productos.routes',
-        '../services/catalog/routes/categorias.routes'
-    ].map(file => require.resolve(file));
-    const cache = files.map(file => require.cache[file]);
     const transaction = [];
     const releases = [];
     let queryError;
@@ -33,18 +28,13 @@ test('Catalog valida antes de BEGIN y traduce errores PostgreSQL sin exponer dat
             };
         }
     };
-    let server;
-    try {
-        delete require.cache[files[1]];
-        delete require.cache[files[2]];
-        require.cache[files[0]] = { id: files[0], loaded: true, exports: { pool } };
-        server = createCatalogServer();
-    } finally {
-        files.forEach((file, index) => {
-            if (cache[index]) require.cache[file] = cache[index];
-            else delete require.cache[file];
-        });
-    }
+    // Dependencias sustitutas inyectadas en la fábrica: pool falso, Sales sin stock y caché en memoria.
+    const salesClient = {
+        async stockDeVariantes(ids) { return new Map(ids.map(id => [id, 0])); },
+        async registrarStockInicial() { return { creadas: 0 }; },
+        async notificarInventario() {}
+    };
+    const { server } = createCatalogServer({ pool, salesClient, cache: new MemoryCacheStore() });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
 

@@ -2,7 +2,9 @@
 
 React y Vite sirven la tienda en `5173`. El Gateway responde a `GET /` y recibe las rutas y eventos en `3000`. Envía `/api/auth` a Auth en `3001`, `/api/productos` y `/api/categorias` a Catalog en `3002`, `/api/pedidos`, `/api/inventario`, `/api/pagos` y `/socket.io/` a Sales en `3003`, y `/api/logs` a Observability en `3004`. Auth expone el estado del proceso en `/api/auth/health`.
 
-**Una base de datos por servicio:** Auth usa `auth-db`, Catalog usa `catalog-db` y Sales usa `sales-db`. Cada una es un contenedor PostgreSQL 17 propio, con volumen, usuario, contraseña y red privada propios. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles y migración de datos: [Una base de datos por servicio](docs/SEPARACION_BASES.md).
+**Bases propias por servicio (relacionales y NoSQL):** Auth usa `auth-db` (PostgreSQL) y `auth-redis` (Redis, intentos de login); Catalog usa `catalog-db` (PostgreSQL) y `catalog-redis` (Redis, caché); Sales usa `sales-db` (PostgreSQL); Observability usa `logs-db` (MongoDB, logs). Cada base es un contenedor propio con credenciales y red privada propias. El stock vive en Sales. Los servicios se comunican por HTTP interno. Detalles y migración de datos: [Una base de datos por servicio](docs/SEPARACION_BASES.md).
+
+> **¿Dónde está cada cosa?** La estructura en capas, los principios SOLID, los patrones de diseño y una tabla para encontrar cualquier parte del código están en [Arquitectura](docs/ARQUITECTURA.md).
 
 | Funcionalidad | Documento |
 |---|---|
@@ -36,7 +38,7 @@ docker compose ps
 
 Abre `http://localhost:5173`. El navegador usa `http://localhost:3000` para la API y Socket.IO. Solo estos dos puertos se publican, en `127.0.0.1`. Los destinos del Gateway usan `auth`, `catalog`, `sales` y `observability` en la red privada `internal`. Cada base escucha en `5432` solo dentro de su red (`auth_data`, `catalog_data`, `sales_data`), compartida únicamente con su servicio. La red `edge` conecta frontend y Gateway con sus puertos publicados.
 
-Los seis Dockerfiles instalan dependencias con `npm ci`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data` y `sales_db_data`. Las migraciones están en `services/<servicio>/migrations/`; `database/schema_final.sql` y `database/seed.sql` quedan como referencia del esquema anterior. La base de la tienda que ya existe en Windows conserva su propio puerto y sus datos.
+Los seis Dockerfiles instalan dependencias con `npm ci`. Las imágenes de los servicios se construyen desde la raíz del repositorio porque incluyen la librería común `packages/shared`. Los servicios ejecutan Node.js 24. El frontend se compila con Node.js 24 y Nginx sirve los archivos estáticos y las rutas de React. Las bases usan los volúmenes `auth_db_data`, `catalog_db_data`, `sales_db_data` y `logs_db_data` (Redis no persiste: es contador y caché). Las migraciones están en `services/<servicio>/migrations/`; `database/schema_final.sql` y `database/seed.sql` quedan como referencia del esquema anterior. La base de la tienda que ya existe en Windows conserva su propio puerto y sus datos.
 
 ```powershell
 Invoke-RestMethod 'http://localhost:3000/health/ready'
@@ -84,6 +86,8 @@ El [mapa de trabajo colaborativo](docs/TRABAJO_COLABORATIVO.md) identifica dónd
 Usa Node.js 24, la versión utilizada en la verificación. Ejecuta los comandos desde la raíz del repositorio. Si faltan dependencias locales, instálalas con los archivos de bloqueo.
 
 ```powershell
+npm.cmd ci --prefix packages/shared
+npm.cmd ci --prefix services/observability
 npm.cmd ci --prefix client
 npm.cmd ci --prefix services/api-gateway
 npm.cmd ci --prefix services/auth
@@ -91,7 +95,7 @@ npm.cmd ci --prefix services/catalog
 npm.cmd ci --prefix services/sales
 ```
 
-Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su propia base (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) y crea sus tablas al arrancar. Catalog y Sales necesitan además el mismo `INTERNAL_TOKEN` (mínimo 32 caracteres), y `SALES_URL=http://127.0.0.1:3003` y `CATALOG_URL=http://127.0.0.1:3002` respectivamente. Para observabilidad local, arranca `services/observability` con `LOG_SOURCES` apuntando a las carpetas `logs/` de cada servicio. Docker Compose ya configura todo esto. Copia los respectivos `.env.example` a `.env` dentro de cada servicio y completa los valores locales. Configura `SESSION_AUTH_URL=http://127.0.0.1:3001` en Catalog, Sales y Observability para aplicar revocación también fuera de Docker. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
+Auth, Catalog y Sales requieren PostgreSQL para quedar listos. Cada uno usa su propia base (`DB_NAME`, `DB_USER`, `DB_PASSWORD`) y crea sus tablas al arrancar. Catalog y Sales necesitan además el mismo `INTERNAL_TOKEN` (mínimo 32 caracteres), y `SALES_URL=http://127.0.0.1:3003` y `CATALOG_URL=http://127.0.0.1:3002` respectivamente. Para observabilidad local, arranca `services/observability` con `LOG_SOURCES` apuntando a las carpetas `logs/` de cada servicio. Sin `REDIS_URL` Auth y Catalog usan memoria, y sin `MONGO_URL` Observability lee los archivos directamente, así que en local no hace falta levantar Redis ni MongoDB. Docker Compose ya configura todo esto. Copia los respectivos `.env.example` a `.env` dentro de cada servicio y completa los valores locales. Configura `SESSION_AUTH_URL=http://127.0.0.1:3001` en Catalog, Sales y Observability para aplicar revocación también fuera de Docker. La estructura de las tablas existentes está en [Auth Service](docs/AUTH_SERVICE.md).
 
 ### Arranque local
 

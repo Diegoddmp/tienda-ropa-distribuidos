@@ -198,7 +198,7 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
 
 test('Socket.IO desconecta una sesión abierta al llegar la expiración', { timeout: 6500 }, async (t) => {
   const server = await createMemoryServer();
-  const { firmarToken } = require('../services/auth/lib/tokens');
+  const { firmarToken } = require('../services/auth/src/infrastructure/security/JwtTokenSigner');
   const anterior = process.env.JWT_EXPIRES_IN;
   process.env.JWT_EXPIRES_IN = '3s';
   const token = firmarToken({ id: 2, rol: 'cliente', nombre: 'Cliente' });

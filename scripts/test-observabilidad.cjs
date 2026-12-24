@@ -10,7 +10,8 @@ const { once } = require('node:events');
 const { authHeader } = require('./test-tokens.cjs');
 const { assertHttpError } = require('./assert-http-error.cjs');
 const { createObservabilityServer } = require('../services/observability/server');
-const { LectorLogs, fuentesDesdeEntorno } = require('../services/observability/lib/lector');
+const { FileLogStore } = require('../services/observability/src/repositories/FileLogStore');
+const { fuentesDesdeEntorno } = require('../services/observability/src/infrastructure/files/logSources');
 const { requestIdMiddleware, requestIdValido } = require('../packages/shared');
 
 const hoy = new Date().toISOString().slice(0, 10);
@@ -48,7 +49,7 @@ test('lector: archivos activos, rotados .gz, líneas incompletas y lectura incre
     const { raiz, gw, sales } = crearLogs();
     try {
         const fuentes = fuentesDesdeEntorno(`api-gateway=${gw},sales=${sales}`, raiz);
-        const lector = new LectorLogs({ raiz, fuentes });
+        const lector = new FileLogStore({ raiz, fuentes });
         // El rango termina un minuto en el futuro: las líneas agregadas después siguen dentro aunque la prueba sea lenta.
         const rango = { desdeMs: Date.now() - 2 * 86_400_000, hastaMs: Date.now() + 60_000 };
         let { registros } = await lector.leer(rango);
@@ -81,7 +82,7 @@ test('lector: fuentes fuera de LOG_ROOT y directorios ausentes', async () => {
         const fuentes = [{ servicio: 'ausente', dir: join(raiz, 'no-existe') }];
         if (enlaceCreado) fuentes.push({ servicio: 'enlace', dir: join(raiz, 'enlace') });
         writeFileSync(join(afuera, `application-${hoy}.log`), linea({ timestamp: ts(10), level: 'info', service: 'x', type: 'application', event: 'secreto' }));
-        const lector = new LectorLogs({ raiz, fuentes });
+        const lector = new FileLogStore({ raiz, fuentes });
         const { registros, fuentes: estado } = await lector.leer({ desdeMs: 0, hastaMs: Date.now() });
         assert.equal(registros.length, 0, 'no lee fuera de la raíz aunque sea mediante un enlace');
         assert.ok(estado.every((f) => f.disponible === false));
@@ -94,7 +95,7 @@ test('lector: fuentes fuera de LOG_ROOT y directorios ausentes', async () => {
 test('API /api/logs: solo administradores, filtros, paginación, resumen y correlación por Request ID', { timeout: 10000 }, async (t) => {
     const { raiz, gw, sales, rid } = crearLogs();
     const fuentes = fuentesDesdeEntorno(`api-gateway=${gw},sales=${sales}`, raiz);
-    const server = createObservabilityServer({ lector: new LectorLogs({ raiz, fuentes }) });
+    const { server } = createObservabilityServer({ logStore: new FileLogStore({ raiz, fuentes }) });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const url = `http://127.0.0.1:${server.address().port}`;

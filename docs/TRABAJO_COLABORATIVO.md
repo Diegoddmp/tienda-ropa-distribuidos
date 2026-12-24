@@ -6,17 +6,17 @@ Cada equipo puede arrancar su propia base de desarrollo siguiendo el README. El 
 
 | Componente | Responsabilidad actual | Archivos |
 |---|---|---|
-| Auth | Expone salud y disponibilidad. Es el punto de entrada futuro de las rutas de identidad. | `services/auth/server.js`, `services/auth/routes/auth.routes.js`, `services/auth/config/db.js` |
-| Catalog | Gestiona productos, categorías y variantes. Lee el stock e inicializa el de las variantes nuevas. | `services/catalog/routes/productos.routes.js`, `services/catalog/routes/categorias.routes.js`, `services/catalog/config/db.js` |
-| Sales | Registra compras, ajustes, movimientos y cambios de estado. Emite eventos por Socket.IO. | `services/sales/routes/pedidos.routes.js`, `services/sales/routes/inventario.routes.js`, `services/sales/server.js`, `services/sales/sockets/pedidosSocket.js` |
+| Auth | Expone salud y disponibilidad. Es el punto de entrada futuro de las rutas de identidad. | `services/auth/server.js`, `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js`, `services/auth/src/container.js` |
+| Catalog | Gestiona productos, categorías y variantes. Lee el stock e inicializa el de las variantes nuevas. | `services/catalog/src/services/ProductAdminService.js`, `services/catalog/src/services/CategoryService.js`, `services/catalog/src/container.js` |
+| Sales | Registra compras, ajustes, movimientos y cambios de estado. Emite eventos por Socket.IO. | `services/sales/src/services/OrderService.js`, `services/sales/src/services/InventoryService.js`, `services/sales/server.js`, `services/sales/src/infrastructure/realtime/socketServer.js` |
 | API Gateway | Publica las rutas, reenvía polling y WebSocket y agrega la disponibilidad de los servicios. | `services/api-gateway/server.js`, `compose.yaml` |
 
 | Línea de trabajo | Archivos que conviene revisar al empezar |
 |---|---|
-| Seguridad | `services/auth/routes/auth.routes.js` y `services/auth/server.js` para identidad. `services/api-gateway/server.js` y los routers de Catalog y Sales para definir acceso. `services/sales/sockets/pedidosSocket.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `services/auth/migrations/` describen usuarios y roles. |
-| Transacciones | `services/sales/routes/pedidos.routes.js` y `services/sales/routes/inventario.routes.js` para la compra, los bloqueos y el stock. `services/catalog/routes/productos.routes.js` para el alta atómica con variantes. `tests/realtime.test.cjs` cubre confirmación y reversión simuladas. |
+| Seguridad | `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js` y `services/auth/server.js` para identidad. `services/api-gateway/server.js` y los routers de Catalog y Sales para definir acceso. `services/sales/src/infrastructure/realtime/socketServer.js` para delimitar suscripciones. `docs/AUTH_SERVICE.md` y `services/auth/migrations/` describen usuarios y roles. |
+| Transacciones | `services/sales/src/services/OrderService.js` y `services/sales/src/services/InventoryService.js` para la compra, los bloqueos y el stock. `services/catalog/src/services/ProductAdminService.js` para el alta atómica con variantes. `tests/realtime.test.cjs` cubre confirmación y reversión simuladas. |
 | Errores | `services/api-gateway/server.js` para fallos del proxy. Los `server.js` y `config/db.js` de cada servicio para disponibilidad de PostgreSQL. Los routers de Catalog y Sales para validaciones y fallos de negocio. |
-| Observabilidad | Los `server.js` del Gateway y de cada servicio como entradas HTTP. `services/sales/sockets/pedidosSocket.js` como entrada de conexiones en tiempo real. `compose.yaml` define los procesos y las comprobaciones de salud. |
+| Observabilidad | Los `server.js` del Gateway y de cada servicio como entradas HTTP. `services/sales/src/infrastructure/realtime/socketServer.js` como entrada de conexiones en tiempo real. `compose.yaml` define los procesos y las comprobaciones de salud. |
 
 ## Retirada del monolito
 

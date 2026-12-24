@@ -1,0 +1,29 @@
+// Configuración de Observability leída UNA vez desde variables de entorno.
+// El resto del código recibe estos valores; no lee process.env por su cuenta.
+const { resolve } = require('node:path');
+
+const logRoot = process.env.LOG_ROOT || '/logs';
+
+function entero(valor, porDefecto, minimo) {
+    const n = Number(valor);
+    return Number.isInteger(n) && n >= minimo ? n : porDefecto;
+}
+
+const config = Object.freeze({
+    serviceName: 'observability',
+    port: Number(process.env.OBSERVABILITY_PORT || 3004),
+    host: process.env.OBSERVABILITY_HOST || '127.0.0.1',
+    corsOrigins: ['http://localhost:5173', 'http://localhost:5174'],
+    logDir: process.env.LOG_DIR || resolve(__dirname, '../../logs'),
+    // Archivos de logs de los demás servicios (montados en solo lectura)
+    logRoot,
+    logSources: process.env.LOG_SOURCES ||
+        `api-gateway=${logRoot}/gateway/api-gateway,auth=${logRoot}/auth/auth,catalog=${logRoot}/catalog/catalog,sales=${logRoot}/sales/sales`,
+    // MongoDB (opcional): sin MONGO_URL se consultan los archivos directamente.
+    mongoUrl: process.env.MONGO_URL || '',
+    mongoDb: process.env.MONGO_DB || 'observability',
+    ingestIntervalMs: entero(process.env.LOG_INGEST_INTERVAL_MS, 5000, 500),
+    queryTimeoutMs: 8000
+});
+
+module.exports = { config };

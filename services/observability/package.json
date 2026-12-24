@@ -2,17 +2,17 @@
   "name": "observability-service",
   "version": "1.0.0",
   "private": true,
-  "description": "Lector de logs JSON y resumen para el panel de observabilidad",
+  "description": "Consulta de logs (archivos o MongoDB) para el panel de observabilidad",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
+    "@tienda/shared": "file:../../packages/shared",
     "cors": "^2.8.6",
     "express": "^5.3.0",
-    "jsonwebtoken": "^9.0.3",
-    "morgan": "1.12.1",
-    "winston": "3.19.0",
-    "winston-daily-rotate-file": "5.0.0"
-  }
+    "mongodb": "^7.10.1"
+  },
+  "type": "commonjs"
 }
