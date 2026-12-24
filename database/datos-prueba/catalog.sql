@@ -5,15 +5,17 @@ BEGIN;
 
 INSERT INTO productos (id, categoria_id, nombre, descripcion, precio, imagen_url, activo)
 VALUES
-    (1001, (SELECT id FROM categorias WHERE nombre = 'Camisetas'), 'Camiseta básica algodón', 'Camiseta de algodón peinado, corte regular.', 12.90, NULL, TRUE),
-    (1002, (SELECT id FROM categorias WHERE nombre = 'Pantalones'), 'Jean slim azul', 'Jean elástico de tiro medio.', 34.50, NULL, TRUE),
-    (1003, (SELECT id FROM categorias WHERE nombre = 'Chaquetas'), 'Chaqueta impermeable', 'Chaqueta liviana con capucha.', 59.90, NULL, TRUE),
-    (1004, (SELECT id FROM categorias WHERE nombre = 'Vestidos'), 'Vestido floral', 'Vestido midi con estampado floral.', 42.00, NULL, TRUE),
-    (1005, (SELECT id FROM categorias WHERE nombre = 'Accesorios'), 'Gorra deportiva', 'Gorra ajustable de tela respirable.', 15.00, NULL, TRUE),
-    (1006, (SELECT id FROM categorias WHERE nombre = 'Calzado'), 'Zapatillas urbanas', 'Zapatillas blancas de suela ligera.', 79.99, NULL, TRUE),
-    (1007, (SELECT id FROM categorias WHERE nombre = 'Sudaderas'), 'Hoodie gris', 'Sudadera con capucha y bolsillo canguro.', 39.90, NULL, TRUE)
+    (1001, (SELECT id FROM categorias WHERE nombre = 'Camisetas'), 'Camiseta básica algodón', 'Camiseta de algodón peinado, corte regular.', 12.90, '/img/productos/camiseta-basica.svg', TRUE),
+    (1002, (SELECT id FROM categorias WHERE nombre = 'Pantalones'), 'Jean slim azul', 'Jean elástico de tiro medio.', 34.50, '/img/productos/jean-slim.svg', TRUE),
+    (1003, (SELECT id FROM categorias WHERE nombre = 'Chaquetas'), 'Chaqueta impermeable', 'Chaqueta liviana con capucha.', 59.90, '/img/productos/chaqueta-impermeable.svg', TRUE),
+    (1004, (SELECT id FROM categorias WHERE nombre = 'Vestidos'), 'Vestido floral', 'Vestido midi con estampado floral.', 42.00, '/img/productos/vestido-floral.svg', TRUE),
+    (1005, (SELECT id FROM categorias WHERE nombre = 'Accesorios'), 'Gorra deportiva', 'Gorra ajustable de tela respirable.', 15.00, '/img/productos/gorra-deportiva.svg', TRUE),
+    (1006, (SELECT id FROM categorias WHERE nombre = 'Calzado'), 'Zapatillas urbanas', 'Zapatillas blancas de suela ligera.', 79.99, '/img/productos/zapatillas-urbanas.svg', TRUE),
+    (1007, (SELECT id FROM categorias WHERE nombre = 'Sudaderas'), 'Hoodie gris', 'Sudadera con capucha y bolsillo canguro.', 39.90, '/img/productos/hoodie-gris.svg', TRUE)
 -- Al repetir la carga se restauran los textos de prueba (por ejemplo, si una carga anterior dañó las tildes).
-ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, descripcion = EXCLUDED.descripcion;
+-- La imagen solo se pone si el producto no tiene una: no pisa una foto que ya hayas asignado.
+ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, descripcion = EXCLUDED.descripcion,
+    imagen_url = COALESCE(productos.imagen_url, EXCLUDED.imagen_url);
 
 INSERT INTO variantes_producto (id, producto_id, talla, color, sku)
 VALUES

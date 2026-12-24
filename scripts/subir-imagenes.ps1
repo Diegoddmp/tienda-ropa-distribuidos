@@ -1,0 +1,85 @@
+# Sube de una sola vez todas las fotos de una carpeta al catalogo.
+# Cada foto debe empezar con el numero del producto: 1001.jpg, 1002-jean.png, 1005_gorra.webp ...
+# Copia cada foto a imagenes/productos/ (la tienda la sirve en /img/productos/...) y guarda su ruta en
+# productos.imagen_url de catalog-db, todo en una sola transaccion. No hay que reconstruir la tienda.
+# Uso, desde la raiz del repositorio con la tienda levantada:
+#   powershell -ExecutionPolicy Bypass -File scripts/subir-imagenes.ps1                         (abre una ventana para elegir la carpeta)
+#   powershell -ExecutionPolicy Bypass -File scripts/subir-imagenes.ps1 -Carpeta "C:\ruta\a\mis\fotos"
+# Formatos: jpg, jpeg, png, webp, svg. Tamano maximo por foto: 5 MB.
+# (Este archivo usa solo caracteres ASCII para que Windows PowerShell 5.1 lo lea bien.)
+param(
+    [string]$Carpeta,
+    [string]$Proyecto = 'tienda-ropa'
+)
+$ErrorActionPreference = 'Stop'
+$raiz = Split-Path -Parent $PSScriptRoot
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$OutputEncoding = $utf8
+[Console]::OutputEncoding = $utf8
+
+function Invoke-Catalogo([string]$sql) {
+    # psql usa las credenciales del propio contenedor. El SQL solo lleva valores armados aqui
+    # (ids enteros, extensiones de una lista fija y un numero), nunca texto libre del usuario.
+    $salida = $sql | docker compose -p $Proyecto exec -T catalog-db sh -c 'PGCLIENTENCODING=UTF8 psql -X -q -t -A -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar catalog-db. La tienda esta levantada?' }
+    return $salida
+}
+
+if (-not $Carpeta) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $dialogo = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dialogo.Description = 'Elige la carpeta con las fotos (cada una nombrada con el numero del producto: 1001.jpg, 1002.png...)'
+    $dialogo.SelectedPath = [Environment]::GetFolderPath('MyPictures')
+    if ($dialogo.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { throw 'No elegiste ninguna carpeta.' }
+    $Carpeta = $dialogo.SelectedPath
+}
+$Carpeta = $Carpeta.Trim().Trim('"')
+if (-not (Test-Path -LiteralPath $Carpeta -PathType Container)) { throw "No existe la carpeta '$Carpeta'." }
+
+# Productos que existen: id -> nombre
+$productos = @{}
+foreach ($fila in (Invoke-Catalogo 'SELECT id, nombre FROM productos;')) {
+    if ($fila -match '^(\d+)\|(.*)$') { $productos[[int]$Matches[1]] = $Matches[2] }
+}
+
+$extensiones = @('.jpg', '.jpeg', '.png', '.webp', '.svg')
+$elegidas = @{}
+$omitidas = @()
+foreach ($foto in (Get-ChildItem -LiteralPath $Carpeta -File | Sort-Object Name)) {
+    $extension = $foto.Extension.ToLowerInvariant()
+    if ($extensiones -notcontains $extension) { $omitidas += "$($foto.Name): no es una imagen admitida"; continue }
+    if ($foto.BaseName -notmatch '^(\d{1,9})(\D|$)') { $omitidas += "$($foto.Name): el nombre no empieza con el numero del producto"; continue }
+    $id = [int]$Matches[1]
+    if (-not $productos.ContainsKey($id)) { $omitidas += "$($foto.Name): no existe el producto $id"; continue }
+    if ($foto.Length -gt 5MB) { $omitidas += "$($foto.Name): pesa mas de 5 MB"; continue }
+    if ($elegidas.ContainsKey($id)) { $omitidas += "$($foto.Name): ya hay otra foto para el producto $id ($($elegidas[$id].Name))"; continue }
+    $elegidas[$id] = $foto
+}
+
+if ($elegidas.Count -eq 0) {
+    $omitidas | ForEach-Object { Write-Host "  - $_" -ForegroundColor Yellow }
+    throw 'No hay ninguna foto para subir. Nombra cada foto con el numero del producto, por ejemplo 1001.jpg'
+}
+
+# Copiar las fotos y armar un solo UPDATE por transaccion.
+$destino = Join-Path $raiz 'imagenes\productos'
+New-Item -ItemType Directory -Force -Path $destino | Out-Null
+$version = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$sql = "BEGIN;`n"
+$rutas = @{}
+foreach ($id in ($elegidas.Keys | Sort-Object)) {
+    $foto = $elegidas[$id]
+    $nombreArchivo = "producto-$id$($foto.Extension.ToLowerInvariant())"
+    Get-ChildItem -LiteralPath $destino -Filter "producto-$id.*" | Remove-Item -Confirm:$false
+    Copy-Item -LiteralPath $foto.FullName -Destination (Join-Path $destino $nombreArchivo)
+    $rutas[$id] = "/img/productos/${nombreArchivo}?v=$version"
+    $sql += "UPDATE productos SET imagen_url = '$($rutas[$id])' WHERE id = $id;`n"
+}
+$sql += "COMMIT;`n"
+Invoke-Catalogo $sql | Out-Null
+
+foreach ($id in ($rutas.Keys | Sort-Object)) {
+    Write-Host ("  OK  {0} {1} <- {2}" -f $id, $productos[$id], $elegidas[$id].Name) -ForegroundColor Green
+}
+foreach ($motivo in $omitidas) { Write-Host "  --  $motivo" -ForegroundColor Yellow }
+Write-Host "`n$($rutas.Count) fotos subidas, $($omitidas.Count) omitidas. Recarga http://localhost:5173 para verlas."

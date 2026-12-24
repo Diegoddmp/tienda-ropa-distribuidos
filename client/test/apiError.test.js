@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readApiError, publicErrorMessage } from '../src/services/apiError.js';
+import { readApiError, publicErrorMessage } from '../src/shared/api/apiError.js';
 
 test('El cliente lee el mensaje actual y el legado y usa un texto seguro para fallos técnicos', async () => {
   const fallback = 'No se pudo completar la operación.';

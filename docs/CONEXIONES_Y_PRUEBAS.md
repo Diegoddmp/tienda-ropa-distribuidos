@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
 | Base | Archivo | Qué carga |
 |---|---|---|
 | `auth-db` | `database/datos-prueba/auth.sql` | 3 cuentas, 2 direcciones, 1 evento de auditoría |
-| `catalog-db` | `database/datos-prueba/catalog.sql` | 7 productos y 12 variantes |
+| `catalog-db` | `database/datos-prueba/catalog.sql` | 7 productos con imagen de ejemplo y 12 variantes |
 | `sales-db` | `database/datos-prueba/sales.sql` | Stock de las 12 variantes, 3 pedidos, 4 pagos simulados, movimientos e historial |
 
 Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en 1001.
@@ -51,6 +51,34 @@ Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en
 | Pedido 1002 de Luis: pendiente, pago aprobado | Cambiar estado o cancelar desde administración |
 | Pedido 1003 de Ana: cancelado, pago reembolsado | Reembolso simulado |
 | Pago SIM-PRUEBA-1004 de Luis: rechazado | Pago rechazado sin pedido |
+
+### Imágenes de los productos
+
+La base no guarda la foto, solo su ruta: la columna `productos.imagen_url` de `catalog-db`. Los archivos van en la carpeta `imagenes/` del repositorio, que el frontend sirve en `http://localhost:5173/img/...` sin reconstruir nada. Los productos de prueba usan las ilustraciones de `imagenes/productos/`.
+
+**Todas las fotos de una vez.** Pon las fotos en una carpeta y nombra cada una con el número del producto al inicio: `1001.jpg`, `1002-jean.png`, `1005_gorra.webp`. Luego:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/subir-imagenes.ps1
+```
+
+Se abre una ventana para elegir la carpeta (o agrega `-Carpeta "C:\ruta\a\mis\fotos"`). Todas se guardan en una sola transacción. Al final ves cuáles se subieron y cuáles se omitieron y por qué: no es imagen, el nombre no empieza con un número, el producto no existe, pesa más de 5 MB o hay dos fotos para el mismo producto.
+
+**Una foto a un producto** (jpg, jpeg, png, webp o svg, máximo 5 MB):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/asignar-imagen.ps1 -Producto 1001
+```
+
+Se abre una ventana de Windows para elegir la foto. Si prefieres escribir la ruta, agrega `-Archivo "C:\ruta\a\tu\foto.jpg"` (en el Explorador: clic derecho sobre la foto > «Copiar como ruta de acceso»). El script copia la foto como `imagenes/productos/producto-1001.jpg` y guarda la ruta en la base. Recarga la tienda para verla. Para dejar el producto sin imagen usa `-Quitar` en lugar de `-Archivo`.
+
+También puedes hacerlo a mano: copia el archivo a `imagenes/productos/` y en DBeaver (conexión `catalog_db`) ejecuta:
+
+```sql
+UPDATE productos SET imagen_url = '/img/productos/mi-foto.jpg' WHERE id = 1001;
+```
+
+`imagen_url` también acepta una dirección completa de Internet (`https://...`). Si la ruta no existe, la tienda muestra «Imagen no disponible».
 
 ## 3. Conectar DBeaver
 

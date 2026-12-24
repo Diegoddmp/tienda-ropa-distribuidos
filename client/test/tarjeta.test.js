@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   TARJETAS_PRUEBA_RESPALDO, detectarMarca, formatearNumero, formatearVencimiento,
   luhnValido, numeroEnTarjeta, validarFormulario,
-} from '../src/services/tarjeta.js';
+} from '../src/features/checkout/tarjeta.js';
 
 const ahora = new Date('2026-12-14T00:00:00Z');
 const valida = { numero: '4242 4242 4242 4242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' };

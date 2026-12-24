@@ -1,7 +1,7 @@
 // NUEVO: referencia local mínima, sin datos personales ni almacenamiento global de pedidos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readTrackedOrder, rememberTrackedOrder } from '../src/services/orderTracking.js';
+import { readTrackedOrder, rememberTrackedOrder } from '../src/features/orders/trackedOrderStorage.js';
 
 test('referencia de seguimiento local tolerante a datos inválidos y almacenamiento bloqueado', (t) => {
   const originalWindow = globalThis.window;
