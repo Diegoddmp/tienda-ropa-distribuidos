@@ -2,28 +2,38 @@
 
 La tienda es un sistema de **microservicios** con **persistencia políglota**: cada servicio es dueño de sus datos y elige la base que mejor se ajusta a ellos (relacional o NoSQL). Ningún servicio lee la base de otro; se comunican por HTTP interno.
 
+Cada caja es **un contenedor Docker** (15 en total). Los WebSockets tienen su propio contenedor, `realtime`; Sales no abre sockets: publica cada aviso en `event-bus` y Realtime lo entrega.
+
 ```
-        CLIENTES (tienda)                               ADMINISTRADOR (otra ventana)
-     :5173 │           │ :3000                                     │ :5175
-           ▼           ▼                                           ▼
-   ┌──────────┐   ┌─────────────┐                          ┌───────────────┐
-   │ frontend │   │ api-gateway │  NO publica /api/logs     │ admin-console │  React + nginx
-   │  React   │   └──────┬──────┘                          └───┬───────┬───┘  (solo login y logs)
-   └──────────┘          │ red internal                        │       │ red admin (privada)
-         ┌───────────────┼───────────────┐              login  │       │ /api/logs
-         ▼               ▼               ▼                     │       ▼
-   ┌──────────┐    ┌──────────┐    ┌──────────┐                │  ┌───────────────┐
-   │   auth   │◄───┤ catalog  │◄──►│  sales   │                │  │ observability │
-   │          │◄───┼──────────┼────┤          │                │  │               │
-   │          │◄───┼──────────┼────┼──────────┼────────────────┘  └───────┬───────┘
-   └──┬────┬──┘    └──┬────┬──┘    └─┬────┬───┘   (verificar sesión JWT)  │ lee los archivos
-      │    │          │    │         │    │ publica eventos               │ de log de todos
-      ▼    ▼          ▼    ▼         ▼    ▼                               ▼
-  auth-db auth-   catalog- catalog- sales- event-bus ──▶ realtime      logs-db
-  (Postg) redis   db       redis    db     (Redis       Socket.IO      (MongoDB)
-          (Redis) (Postg)  (Redis)  (Postg) pub/sub)    ▲ WebSocket
-                                                        └── el Gateway le pasa /socket.io/
+              CLIENTES (navegador)                                          ADMINISTRADOR (otra ventana)
+          :5173 │              │ :3000  HTTP y WebSocket                                 │ :5175
+                ▼              ▼                                                         ▼
+       ┌──────────────┐ ┌──────────────┐                                         ┌───────────────┐
+       │   frontend   │ │ api-gateway  │  NO publica /api/logs                   │ admin-console │
+       │ React+nginx  │ │  Node :3000  │                                         │  React+nginx  │
+       └──────────────┘ └──────┬───────┘                                         └───────┬───────┘
+                               │ red internal                        red admin (privada) │
+       ┌───────────────┬───────┴───────┬───────────────┐                  login y logs   │
+       │ /api/auth     │ /api/productos│ /api/pedidos  │ /socket.io/                     │
+       ▼               ▼               ▼               ▼                                 ▼
+┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐                  ┌───────────────┐
+│    auth     │ │   catalog   │ │    sales    │ │  realtime   │                  │ observability │
+│   :3001     │ │   :3002     │ │   :3003     │ │   :3005     │                  │     :3004     │
+│ login, JWT  │ │ productos   │ │ pedidos,    │ │ Socket.IO   │                  │ ingesta y     │
+│ Google      │ │ categorías  │ │ stock, pago │ │ WebSocket   │                  │ consulta logs │
+└──┬───────┬──┘ └──┬───────┬──┘ └──┬───────┬──┘ └──────▲──────┘                  └───────┬───────┘
+   │       │       │       │       │       │ publica   │ escucha                         │
+   ▼       ▼       ▼       ▼       ▼       ▼           │                                 ▼
+┌──────┐┌──────┐┌──────┐┌──────┐┌──────┐┌──────────────┴──┐                       ┌─────────────┐
+│auth- ││auth- ││cata- ││cata- ││sales-││    event-bus    │                       │   logs-db   │
+│db    ││redis ││log-db││log-  ││db    ││  Redis pub/sub  │                       │   MongoDB   │
+│Postgr││Redis ││Postgr││redis ││Postgr││  (red events)   │                       │             │
+│SQL 17││  8   ││SQL 17││Redis ││SQL 17││  no guarda nada │                       │             │
+└──────┘└──────┘└──────┘└──────┘└──────┘└─────────────────┘                       └─────────────┘
+ ╰──── cada base en su red privada: solo su servicio la ve ────╯
 ```
+
+La consola de administración también llega a `auth` por la red `admin` para el login. Catalog, Sales, Realtime y Observability verifican la sesión con Auth (`GET /api/auth/me`). Catalog y Sales se llaman entre sí por `/internal` (stock y variantes).
 
 ## Diagrama de arquitectura
 
@@ -47,7 +57,7 @@ flowchart LR
         auth["auth :3001<br/>login, JWT, Google"]
         catalog["catalog :3002<br/>productos y categorías"]
         sales["sales :3003<br/>stock, checkout, pedidos"]
-        realtime["realtime :3005<br/>Socket.IO (escalable)"]
+        realtime["realtime :3005<br/>contenedor propio<br/>Socket.IO / WebSocket"]
         obs["observability :3004<br/>ingesta y consulta de logs"]
     end
 
@@ -58,7 +68,7 @@ flowchart LR
         catalogredis[("catalog-redis<br/>Redis")]
         salesdb[("sales-db<br/>PostgreSQL")]
         logsdb[("logs-db<br/>MongoDB")]
-        eventbus[("event-bus<br/>Redis pub/sub")]
+        eventbus[("event-bus<br/>contenedor Redis pub/sub<br/>no guarda datos")]
     end
 
     cliente --> frontend
@@ -88,32 +98,106 @@ flowchart LR
     eventbus -->|suscripción| realtime
     realtime -.->|verificar sesión| auth
     obs -.->|lee archivos de log<br/>solo lectura| servicios
+
+    classDef tiempoReal fill:#fff3cd,stroke:#d39e00,stroke-width:2px,color:#000
+    class realtime,eventbus tiempoReal
 ```
 
-| Contenedor        | Puerto                       | Redes                                                                   | Habla con                                   |
-| ----------------- | ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------- |
-| `frontend`      | 5173 (publicado)             | `edge`                                                                | el navegador; el navegador llama al Gateway |
-| `api-gateway`   | 3000 (publicado)             | `edge`, `internal`                                                  | auth, catalog, sales, realtime              |
-| `admin-console` | 5175 (publicado)             | `admin_edge`, `admin`                                               | auth (login) y observability (logs)         |
-| `auth`          | 3001                         | `internal`, `auth_data`, `auth_cache`, `auth_salida`, `admin` | auth-db, auth-redis, Google                 |
-| `catalog`       | 3002                         | `internal`, `catalog_data`, `catalog_cache`                       | catalog-db, catalog-redis, sales, auth      |
-| `sales`         | 3003                         | `internal`, `sales_data`, `events`                                  | sales-db, catalog, auth, event-bus          |
+| Contenedor        | Puerto                       | Redes                                                                   | Habla con                                      |
+| ----------------- | ---------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| `frontend`      | 5173 (publicado)             | `edge`                                                                | el navegador; el navegador llama al Gateway    |
+| `api-gateway`   | 3000 (publicado)             | `edge`, `internal`                                                  | auth, catalog, sales, realtime                 |
+| `admin-console` | 5175 (publicado)             | `admin_edge`, `admin`                                               | auth (login) y observability (logs)            |
+| `auth`          | 3001                         | `internal`, `auth_data`, `auth_cache`, `auth_salida`, `admin` | auth-db, auth-redis, Google                    |
+| `catalog`       | 3002                         | `internal`, `catalog_data`, `catalog_cache`                       | catalog-db, catalog-redis, sales, auth         |
+| `sales`         | 3003                         | `internal`, `sales_data`, `events`                                | sales-db, catalog, auth, event-bus             |
 | `realtime`      | 3005                         | `internal`, `events`                                                | event-bus, auth; los navegadores por WebSocket |
-| `observability` | 3004                         | `internal`, `logs_data`, `admin`                                  | logs-db, auth; lee los volúmenes de logs   |
-| 6 bases           | 5432 / 6379 / 27017 internos | una red privada cada una                                                | solo su servicio                            |
-| `event-bus`     | 6379 interno                 | `events`                                                              | solo Sales (publica) y Realtime (escucha)   |
+| `observability` | 3004                         | `internal`, `logs_data`, `admin`                                  | logs-db, auth; lee los volúmenes de logs      |
+| 6 bases           | 5432 / 6379 / 27017 internos | una red privada cada una                                                | solo su servicio                               |
+| `event-bus`     | 6379 interno                 | `events`                                                              | solo Sales (publica) y Realtime (escucha)      |
+
+## Contenedor Realtime (WebSockets) y bus de eventos
+
+Antes, Socket.IO vivía dentro de Sales. Ahora es un **servicio y contenedor aparte**:
+
+| Contenedor | Imagen | Puerto | Redes | Qué hace |
+|---|---|---|---|---|
+| `realtime` | `tienda-ropa-realtime` (`services/realtime/Dockerfile`) | 3005 (interno) | `internal`, `events` | Mantiene las conexiones WebSocket de los navegadores y les envía los avisos |
+| `event-bus` | `redis:8-alpine` | 6379 (interno) | `events` | Bus de mensajes pub/sub: Sales publica, Realtime escucha. No guarda datos |
+| `sales` | `tienda-ropa-sales` | 3003 (interno) | `internal`, `sales_data`, `events` | Vende y, al cambiar el stock o un pedido, publica el aviso en el bus. **No tiene Socket.IO** |
+
+```
+   navegador 1      navegador 2      navegador 3        (Socket.IO por WebSocket)
+        │                │                │
+        └────────────────┼────────────────┘
+                         ▼  /socket.io/
+                ┌─────────────────┐
+                │   api-gateway   │  reparte las conexiones
+                └────────┬────────┘
+              red internal│
+            ┌────────────┴────────────┐
+            ▼                         ▼
+   ┌─────────────────┐       ┌─────────────────┐
+   │   realtime #1   │       │   realtime #2   │   réplicas: docker compose up -d --scale realtime=2
+   │  :3005 Socket.IO│       │  :3005 Socket.IO│   cada una entrega solo a SUS conexiones
+   └────────▲────────┘       └────────▲────────┘
+            │ SUBSCRIBE                │ SUBSCRIBE
+            └────────────┬─────────────┘
+               red events│ (privada)
+                ┌────────┴────────┐
+                │    event-bus    │  canal tienda:tiempo-real
+                │  Redis pub/sub  │
+                └────────▲────────┘
+                         │ PUBLISH {evento, salas, datos}
+                ┌────────┴────────┐       ┌──────────┐
+                │      sales      │──────▶│ sales-db │
+                │      :3003      │       │ Postgres │
+                └─────────────────┘       └──────────┘
+```
+
+```mermaid
+sequenceDiagram
+    participant A as Navegador (admin)
+    participant G as api-gateway
+    participant S as sales
+    participant B as event-bus (Redis)
+    participant R as realtime
+    participant C as Navegador (cliente)
+
+    C->>G: conexión WebSocket /socket.io/
+    G->>R: reenvía la conexión
+    R->>R: valida el JWT y une el socket a sus salas
+    A->>G: PATCH /api/inventario/variante/1031
+    G->>S: reenvía la petición
+    S->>S: UPDATE inventario (transacción)
+    S->>B: PUBLISH tienda:tiempo-real {inventory:update}
+    S-->>A: 200
+    B-->>R: mensaje (lo reciben todas las réplicas)
+    R-->>C: emit inventory:update
+    C->>C: la tienda actualiza el stock sin recargar
+```
+
+Cómo comprobarlo en vivo:
+
+```powershell
+docker compose ps realtime event-bus                    # dos contenedores aparte, healthy
+docker compose exec event-bus sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning PUBSUB NUMSUB tienda:tiempo-real'   # réplicas escuchando
+docker compose exec event-bus sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning SUBSCRIBE tienda:tiempo-real'       # ver los avisos al cambiar un stock
+docker compose up -d --scale realtime=2                 # dos réplicas; vuelve con --scale realtime=1
+docker compose stop realtime                            # la tienda sigue vendiendo; solo deja de avisar en vivo
+```
 
 ## Bases de datos (una o más por servicio, nunca compartidas)
 
-| Servicio      | Base              | Tipo                    | Qué guarda                                                              | Por qué ese tipo                                                                                    |
-| ------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Auth          | `auth-db`       | PostgreSQL (relacional) | usuarios, roles, direcciones, sesiones revocadas, auditoría             | integridad referencial y unicidad de correo                                                          |
-| Auth          | `auth-redis`    | Redis (clave-valor)     | contador de intentos de login por IP y por cuenta                        | contadores con expiración automática, compartidos entre réplicas                                  |
-| Catalog       | `catalog-db`    | PostgreSQL              | categorías, productos, variantes, altas de stock pendientes             | relaciones y alta atómica producto + variantes                                                      |
-| Catalog       | `catalog-redis` | Redis                   | caché de lecturas públicas (lista y detalle de productos, categorías) | lecturas muy frecuentes; patrón *cache-aside* con TTL                                             |
-| Sales         | `sales-db`      | PostgreSQL              | inventario, pedidos, detalle, pagos simulados, movimientos               | transacciones ACID y bloqueos `FOR UPDATE` en la compra                                            |
-| Observability | `logs-db`       | MongoDB (documentos)    | logs JSON de todos los servicios                                         | cada log es un documento con campos variables; índices por fecha, servicio y nivel; TTL de 14 días |
-| Sales → Realtime | `event-bus`   | Redis (pub/sub)         | nada: solo transporta los eventos en tiempo real (canal `tienda:tiempo-real`) | publicar y suscribirse es inmediato; varias réplicas de Realtime reciben el mismo evento          |
+| Servicio          | Base              | Tipo                    | Qué guarda                                                                     | Por qué ese tipo                                                                                    |
+| ----------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Auth              | `auth-db`       | PostgreSQL (relacional) | usuarios, roles, direcciones, sesiones revocadas, auditoría                    | integridad referencial y unicidad de correo                                                          |
+| Auth              | `auth-redis`    | Redis (clave-valor)     | contador de intentos de login por IP y por cuenta                               | contadores con expiración automática, compartidos entre réplicas                                  |
+| Catalog           | `catalog-db`    | PostgreSQL              | categorías, productos, variantes, altas de stock pendientes                    | relaciones y alta atómica producto + variantes                                                      |
+| Catalog           | `catalog-redis` | Redis                   | caché de lecturas públicas (lista y detalle de productos, categorías)        | lecturas muy frecuentes; patrón *cache-aside* con TTL                                             |
+| Sales             | `sales-db`      | PostgreSQL              | inventario, pedidos, detalle, pagos simulados, movimientos                      | transacciones ACID y bloqueos `FOR UPDATE` en la compra                                            |
+| Observability     | `logs-db`       | MongoDB (documentos)    | logs JSON de todos los servicios                                                | cada log es un documento con campos variables; índices por fecha, servicio y nivel; TTL de 14 días |
+| Sales → Realtime | `event-bus`     | Redis (pub/sub)         | nada: solo transporta los eventos en tiempo real (canal `tienda:tiempo-real`) | publicar y suscribirse es inmediato; varias réplicas de Realtime reciben el mismo evento            |
 
 Cada base vive en una red Docker privada (`auth_data`, `auth_cache`, `catalog_data`, `catalog_cache`, `sales_data`, `logs_data`) que solo comparte con su servicio. El bus de eventos usa la red `events`, que solo comparten Sales, Realtime y `event-bus`. Si Redis cae, Auth y Catalog siguen funcionando (memoria / PostgreSQL) y lo registran como `dependency_unavailable`.
 
@@ -208,14 +292,14 @@ powershell -ExecutionPolicy Bypass -File scripts/demo-cache.ps1 -ProbarCaida  # 
 
 El script cambia un precio **directo en PostgreSQL** (sin pasar por Catalog, así la caché no se entera) y muestra lo siguiente:
 
-| Paso | PostgreSQL | Redis | La tienda muestra | Qué demuestra |
-|---|---|---|---|---|
-| 1. `FLUSHDB` | 12.90 | vacío | – | la caché se puede borrar sin perder nada |
-| 2. Primera lectura | 12.90 | se crea la clave (TTL 60) | 12.90 (~1–2 s) | la primera lectura va a PostgreSQL y se guarda en Redis |
-| 3. Segunda lectura | 12.90 | 12.90 | 12.90 (~10 ms) | la segunda lectura sale de Redis |
-| 4. `UPDATE` directo en PostgreSQL | **22.90** | 12.90 | **12.90** | son dos almacenes distintos: la tienda lee la copia |
-| 5. Borrar la clave | 22.90 | se vuelve a crear | **22.90** | PostgreSQL es la fuente de verdad |
-| 6. Apagar Redis (`-ProbarCaida`) | 22.90 | apagado | 22.90 | sin caché la tienda sigue funcionando |
+| Paso                                | PostgreSQL      | Redis                     | La tienda muestra | Qué demuestra                                          |
+| ----------------------------------- | --------------- | ------------------------- | ----------------- | ------------------------------------------------------- |
+| 1. `FLUSHDB`                      | 12.90           | vacío                    | –                | la caché se puede borrar sin perder nada               |
+| 2. Primera lectura                  | 12.90           | se crea la clave (TTL 60) | 12.90 (~1–2 s)   | la primera lectura va a PostgreSQL y se guarda en Redis |
+| 3. Segunda lectura                  | 12.90           | 12.90                     | 12.90 (~10 ms)    | la segunda lectura sale de Redis                        |
+| 4. `UPDATE` directo en PostgreSQL | **22.90** | 12.90                     | **12.90**   | son dos almacenes distintos: la tienda lee la copia     |
+| 5. Borrar la clave                  | 22.90           | se vuelve a crear         | **22.90**   | PostgreSQL es la fuente de verdad                       |
+| 6. Apagar Redis (`-ProbarCaida`)  | 22.90           | apagado                   | 22.90             | sin caché la tienda sigue funcionando                  |
 
 Al final deja el precio original y vacía la caché.
 
@@ -395,14 +479,14 @@ erDiagram
 
 ### auth-redis, catalog-redis y event-bus (Redis)
 
-| Base              | Clave                              | Valor                                       | Expira           |
-| ----------------- | ---------------------------------- | ------------------------------------------- | ---------------- |
-| `auth-redis`    | `auth:login:ip:<ip>`             | intentos de login desde esa IP (límite 30) | 60 s             |
-| `auth-redis`    | `auth:login:cuenta:<correo>`     | intentos de login de esa cuenta (límite 8) | 60 s             |
-| `catalog-redis` | `catalog:productos:publicos`     | JSON de la lista de productos (sin stock)   | 60 s o al editar |
-| `catalog-redis` | `catalog:productos:detalle:<id>` | JSON de un producto                         | 60 s o al editar |
-| `catalog-redis` | `catalog:categorias:lista`       | JSON de las categorías                     | 60 s o al editar |
-| `event-bus`     | canal `tienda:tiempo-real` (no es una clave) | `{ evento, salas, datos, origen, emitidoEn }` | no se guarda |
+| Base              | Clave                                          | Valor                                           | Expira           |
+| ----------------- | ---------------------------------------------- | ----------------------------------------------- | ---------------- |
+| `auth-redis`    | `auth:login:ip:<ip>`                         | intentos de login desde esa IP (límite 30)     | 60 s             |
+| `auth-redis`    | `auth:login:cuenta:<correo>`                 | intentos de login de esa cuenta (límite 8)     | 60 s             |
+| `catalog-redis` | `catalog:productos:publicos`                 | JSON de la lista de productos (sin stock)       | 60 s o al editar |
+| `catalog-redis` | `catalog:productos:detalle:<id>`             | JSON de un producto                             | 60 s o al editar |
+| `catalog-redis` | `catalog:categorias:lista`                   | JSON de las categorías                         | 60 s o al editar |
+| `event-bus`     | canal `tienda:tiempo-real` (no es una clave) | `{ evento, salas, datos, origen, emitidoEn }` | no se guarda     |
 
 ### logs-db (MongoDB) · base `observability`
 
@@ -466,25 +550,25 @@ Flujo de una petición: **route → controller → service → repository → ba
 
 ### Para encontrar algo rápido
 
-| Busco…                               | Está en                                                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------- |
-| Qué rutas tiene un servicio          | `services/<servicio>/src/routes/index.js`                                   |
-| Una regla de negocio                  | `services/<servicio>/src/services/` o `src/domain/`                       |
-| Una consulta SQL                      | `services/<servicio>/src/repositories/`                                     |
-| Cómo se conecta un servicio con otro | `services/<servicio>/src/infrastructure/clients/`                           |
-| Qué ruta pública va a qué servicio | `services/api-gateway/src/routing/serviceRegistry.js`                       |
-| El checkout (pago + pedido + stock)   | `services/sales/src/services/CheckoutService.js`                            |
-| Estados permitidos de un pedido       | `services/sales/src/domain/OrderStatus.js`                                  |
-| Tarjetas de prueba                    | `services/sales/src/domain/payment/SimulatedCardGateway.js`                 |
+| Busco…                               | Está en                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Qué rutas tiene un servicio          | `services/<servicio>/src/routes/index.js`                                                                                              |
+| Una regla de negocio                  | `services/<servicio>/src/services/` o `src/domain/`                                                                                  |
+| Una consulta SQL                      | `services/<servicio>/src/repositories/`                                                                                                |
+| Cómo se conecta un servicio con otro | `services/<servicio>/src/infrastructure/clients/`                                                                                      |
+| Qué ruta pública va a qué servicio | `services/api-gateway/src/routing/serviceRegistry.js`                                                                                  |
+| El checkout (pago + pedido + stock)   | `services/sales/src/services/CheckoutService.js`                                                                                       |
+| Estados permitidos de un pedido       | `services/sales/src/domain/OrderStatus.js`                                                                                             |
+| Tarjetas de prueba                    | `services/sales/src/domain/payment/SimulatedCardGateway.js`                                                                            |
 | Eventos en tiempo real                | publica: `services/sales/src/infrastructure/events/`; bus: `packages/shared/src/events/eventBus.js`; entrega: `services/realtime/` |
-| Público (hombre, mujer, niños)        | `services/catalog/migrations/003_publico_y_tipos.sql`, `client/src/features/catalog/publicos.js` |
-| Fotos del catálogo y sus licencias    | `imagenes/productos/<publico>/`, `imagenes/productos/CREDITOS.md`         |
-| Límite de intentos de login          | `services/auth/src/infrastructure/login-attempts/`                          |
-| Firma del JWT                         | `services/auth/src/infrastructure/security/JwtTokenSigner.js`               |
-| Caché del catálogo                  | `services/catalog/src/repositories/cached/` y `src/infrastructure/cache/` |
-| Ingesta de logs a MongoDB             | `services/observability/src/infrastructure/ingest/LogIngestor.js`           |
-| Una pantalla del frontend             | `client/src/features/<funcionalidad>/`                                      |
-| Las llamadas del frontend a la API    | `client/src/features/<funcionalidad>/*Api.js`                               |
+| Público (hombre, mujer, niños)      | `services/catalog/migrations/003_publico_y_tipos.sql`, `client/src/features/catalog/publicos.js`                                     |
+| Fotos del catálogo y sus licencias   | `imagenes/productos/<publico>/`, `imagenes/productos/CREDITOS.md`                                                                    |
+| Límite de intentos de login          | `services/auth/src/infrastructure/login-attempts/`                                                                                     |
+| Firma del JWT                         | `services/auth/src/infrastructure/security/JwtTokenSigner.js`                                                                          |
+| Caché del catálogo                  | `services/catalog/src/repositories/cached/` y `src/infrastructure/cache/`                                                            |
+| Ingesta de logs a MongoDB             | `services/observability/src/infrastructure/ingest/LogIngestor.js`                                                                      |
+| Una pantalla del frontend             | `client/src/features/<funcionalidad>/`                                                                                                 |
+| Las llamadas del frontend a la API    | `client/src/features/<funcionalidad>/*Api.js`                                                                                          |
 
 ## Principios SOLID aplicados
 
@@ -498,34 +582,34 @@ Flujo de una petición: **route → controller → service → repository → ba
 
 ## Patrones de diseño
 
-| Patrón                                                  | Dónde                                                                                                                                                            |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **API Gateway**                                    | `services/api-gateway`                                                                                                                                          |
-| **Database per Service** / persistencia políglota | `compose.yaml`                                                                                                                                                  |
-| **Repository**                                     | `src/repositories/` de cada servicio                                                                                                                            |
-| **Unit of Work**                                   | `packages/shared/src/database/TransactionManager.js`                                                                                                            |
-| **Dependency Injection / Composition Root**        | `src/container.js` de cada servicio                                                                                                                             |
-| **Factory**                                        | `createRealtimeServer`, `createSalesServer`, `createCatalogServer`, `createAuthServer`, `createObservabilityServer`, `createGateway`, `createLogger`                          |
+| Patrón                                                  | Dónde                                                                                                                                                                                          |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **API Gateway**                                    | `services/api-gateway`                                                                                                                                                                        |
+| **Database per Service** / persistencia políglota | `compose.yaml`                                                                                                                                                                                |
+| **Repository**                                     | `src/repositories/` de cada servicio                                                                                                                                                          |
+| **Unit of Work**                                   | `packages/shared/src/database/TransactionManager.js`                                                                                                                                          |
+| **Dependency Injection / Composition Root**        | `src/container.js` de cada servicio                                                                                                                                                           |
+| **Factory**                                        | `createRealtimeServer`, `createSalesServer`, `createCatalogServer`, `createAuthServer`, `createObservabilityServer`, `createGateway`, `createLogger`                              |
 | **Strategy**                                       | `EventBus` (Redis/memoria); `PaymentGateway` → `SimulatedCardGateway`; `LoginAttemptStore` (memoria/Redis); `CacheStore` (Redis/memoria/sin caché); `LogStore` (archivos/MongoDB) |
-| **Decorator**                                      | `Cached*Repository` (Catalog); `ResilientLoginAttemptStore` (Auth: si Redis falla, usa memoria)                                                               |
-| **Cache-Aside**                                    | caché del catálogo en Redis                                                                                                                                     |
-| **Adapter**                                        | `CatalogClient`, `SalesClient`, `GoogleIdTokenVerifier`, `MongoConnection`, `InternalHttpClient`                                                        |
-| **Proxy**                                          | `services/api-gateway/src/proxy/createServiceProxy.js`                                                                                                          |
-| **Observer / Publisher**                           | `EventBusNotifier` (Sales) publica `order:new`, `order:status` e `inventory:update` en el bus; `EventRelay` (Realtime) se suscribe y los entrega                                                                                 |
-| **Null Object**                                    | `NullNotifier`, `NoCacheStore`                                                                                                                                |
-| **State** (máquina de estados)                    | `services/sales/src/domain/OrderStatus.js`                                                                                                                      |
-| **Template Method**                                | `startService` (validar → preparar → crear → escuchar)                                                                                                       |
-| **Chain of Responsibility**                        | middlewares de Express (Request ID → log → CORS → autenticación → rol → controlador)                                                                        |
-| **Outbox + compensación**                         | Catalog encola el stock inicial (`altas_inventario`) y lo sincroniza con Sales                                                                                  |
-| **Idempotencia**                                   | `Idempotency-Key` en el checkout (`CheckoutService`)                                                                                                          |
+| **Decorator**                                      | `Cached*Repository` (Catalog); `ResilientLoginAttemptStore` (Auth: si Redis falla, usa memoria)                                                                                             |
+| **Cache-Aside**                                    | caché del catálogo en Redis                                                                                                                                                                   |
+| **Adapter**                                        | `CatalogClient`, `SalesClient`, `GoogleIdTokenVerifier`, `MongoConnection`, `InternalHttpClient`                                                                                      |
+| **Proxy**                                          | `services/api-gateway/src/proxy/createServiceProxy.js`                                                                                                                                        |
+| **Observer / Publisher**                           | `EventBusNotifier` (Sales) publica `order:new`, `order:status` e `inventory:update` en el bus; `EventRelay` (Realtime) se suscribe y los entrega                                      |
+| **Null Object**                                    | `NullNotifier`, `NoCacheStore`                                                                                                                                                              |
+| **State** (máquina de estados)                    | `services/sales/src/domain/OrderStatus.js`                                                                                                                                                    |
+| **Template Method**                                | `startService` (validar → preparar → crear → escuchar)                                                                                                                                     |
+| **Chain of Responsibility**                        | middlewares de Express (Request ID → log → CORS → autenticación → rol → controlador)                                                                                                      |
+| **Outbox + compensación**                         | Catalog encola el stock inicial (`altas_inventario`) y lo sincroniza con Sales                                                                                                                |
+| **Idempotencia**                                   | `Idempotency-Key` en el checkout (`CheckoutService`)                                                                                                                                        |
 
 ## Comunicación entre servicios
 
 | Origen → destino                                 | Para qué                                                               | Cómo                                                                                                             |
 | ------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Gateway → Auth, Catalog, Sales                   | peticiones de la tienda                                                 | proxy HTTP                                                                                                        |
-| Gateway → Realtime                               | conexiones Socket.IO de los navegadores (`/socket.io/`)                 | proxy WebSocket                                                                                                   |
-| Sales → event-bus → Realtime                     | avisos de stock y pedidos en tiempo real                                | Redis pub/sub, canal `tienda:tiempo-real`; cada réplica de Realtime entrega solo a sus propias conexiones         |
+| Gateway → Realtime                               | conexiones Socket.IO de los navegadores (`/socket.io/`)               | proxy WebSocket                                                                                                   |
+| Sales → event-bus → Realtime                    | avisos de stock y pedidos en tiempo real                                | Redis pub/sub, canal `tienda:tiempo-real`; cada réplica de Realtime entrega solo a sus propias conexiones      |
 | Consola de administración → Auth, Observability | login del administrador y consulta de logs                              | nginx de la consola por la red privada `admin` (solo `/api/auth/login`, `/me`, `/logout` y `/api/logs`) |
 | Sales → Catalog                                  | nombre, talla, color y precio vigente de las variantes                  | `GET /internal/variantes` con `X-Internal-Token`                                                              |
 | Catalog → Sales                                  | stock para mostrar, stock inicial de variantes nuevas, aviso de cambios | `GET/POST /internal/inventario`                                                                                 |
