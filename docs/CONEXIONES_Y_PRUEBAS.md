@@ -218,6 +218,12 @@ GET catalog:categorias:lista           # el JSON guardado
 FLUSHDB                                # vacía la caché; se reconstruye sola desde catalog-db
 ```
 
+**Demostración automática** (cambia un precio directo en PostgreSQL y muestra que la tienda sigue leyendo la copia de Redis hasta borrarla; al final restaura todo). Diagramas en [Arquitectura](ARQUITECTURA.md#por-qué-catalog-tiene-dos-bases):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/demo-cache.ps1 -ProbarCaida
+```
+
 Qué probar:
 
 1. Ejecuta `FLUSHDB`, abre la tienda y vuelve a ejecutar `KEYS catalog:*`: las claves reaparecen (primera lectura desde PostgreSQL, guardada en Redis).

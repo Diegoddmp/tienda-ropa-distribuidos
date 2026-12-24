@@ -123,6 +123,102 @@ Cada base vive en una red Docker privada (`auth_data`, `auth_cache`, `catalog_da
 - **`catalog-redis` (Redis) es solo una caché.** Guarda una copia en JSON de las lecturas públicas más pedidas (lista de productos, detalle, categorías) durante 60 s. Si se vacía o se cae, no se pierde nada: Catalog vuelve a leer de PostgreSQL y la rellena (*cache-aside*). Al editar un producto se borran sus claves.
 - El **stock no se guarda en la caché**: es de Sales y siempre se consulta en vivo.
 
+#### Contenedores de Catalog
+
+```
+                         red internal
+  api-gateway ───────────────────────────▶ ┌───────────────────────────┐
+                                           │  catalog  (contenedor)    │
+                                           │  Node.js :3002            │
+                                           │  CachedProductRepository  │──── stock en vivo ───▶ sales
+                                           └──────┬─────────────┬──────┘
+                       red catalog_data (privada) │             │ red catalog_cache (privada)
+                                                  ▼             ▼
+                              ┌──────────────────────┐   ┌──────────────────────┐
+                              │ catalog-db           │   │ catalog-redis        │
+                              │ PostgreSQL 17 :5432  │   │ Redis 8 :6379        │
+                              │ FUENTE DE VERDAD     │   │ SOLO CACHÉ (60 s)    │
+                              │ categorias           │   │ catalog:productos:*  │
+                              │ productos (publico)  │   │ catalog:categorias:* │
+                              │ variantes_producto   │   │ sin disco: si se     │
+                              │ altas_inventario     │   │ borra, se rellena    │
+                              │ volumen catalog_db_  │   │ desde PostgreSQL     │
+                              │ data (persistente)   │   │                      │
+                              └──────────────────────┘   └──────────────────────┘
+```
+
+```mermaid
+flowchart LR
+    gateway["api-gateway<br/>contenedor :3000"]
+    sales["sales<br/>contenedor :3003"]
+
+    subgraph cat["Servicio Catalog"]
+        catalog["catalog<br/>contenedor Node.js :3002"]
+        subgraph datos["red catalog_data · privada"]
+            pg[("catalog-db<br/>PostgreSQL 17<br/>FUENTE DE VERDAD<br/>categorías, productos,<br/>variantes, altas_inventario")]
+        end
+        subgraph cache["red catalog_cache · privada"]
+            redis[("catalog-redis<br/>Redis 8<br/>SOLO CACHÉ · TTL 60 s<br/>catalog:productos:*<br/>catalog:categorias:*")]
+        end
+    end
+
+    gateway -->|GET /api/productos| catalog
+    catalog -->|1 ¿está la copia?| redis
+    catalog -->|2 si no está: SELECT| pg
+    catalog -->|3 guarda la copia 60 s| redis
+    catalog -->|escrituras: INSERT/UPDATE| pg
+    catalog -.->|al editar: borra la copia| redis
+    catalog -->|stock siempre en vivo| sales
+```
+
+#### Lectura y escritura paso a paso (cache-aside)
+
+```mermaid
+sequenceDiagram
+    participant N as Navegador
+    participant C as catalog
+    participant R as catalog-redis (Redis)
+    participant P as catalog-db (PostgreSQL)
+
+    N->>C: GET /api/productos/1001
+    C->>R: GET catalog:productos:detalle:1001
+    R-->>C: (vacío)
+    C->>P: SELECT ... FROM productos WHERE id = 1001
+    P-->>C: producto
+    C->>R: SET clave JSON EX 60
+    C-->>N: producto (primera vez, desde PostgreSQL)
+
+    N->>C: GET /api/productos/1001
+    C->>R: GET catalog:productos:detalle:1001
+    R-->>C: JSON guardado
+    C-->>N: producto (desde Redis, PostgreSQL no se entera)
+
+    N->>C: PUT /api/productos/1001 (administrador)
+    C->>P: UPDATE productos ...
+    C->>R: DEL claves del producto y de la lista
+    C-->>N: 200 (la próxima lectura trae el dato nuevo)
+```
+
+#### Cómo demostrarlo en vivo
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/demo-cache.ps1               # pausa en cada paso, ideal para exponer
+powershell -ExecutionPolicy Bypass -File scripts/demo-cache.ps1 -ProbarCaida  # además apaga Redis
+```
+
+El script cambia un precio **directo en PostgreSQL** (sin pasar por Catalog, así la caché no se entera) y muestra lo siguiente:
+
+| Paso | PostgreSQL | Redis | La tienda muestra | Qué demuestra |
+|---|---|---|---|---|
+| 1. `FLUSHDB` | 12.90 | vacío | – | la caché se puede borrar sin perder nada |
+| 2. Primera lectura | 12.90 | se crea la clave (TTL 60) | 12.90 (~1–2 s) | la primera lectura va a PostgreSQL y se guarda en Redis |
+| 3. Segunda lectura | 12.90 | 12.90 | 12.90 (~10 ms) | la segunda lectura sale de Redis |
+| 4. `UPDATE` directo en PostgreSQL | **22.90** | 12.90 | **12.90** | son dos almacenes distintos: la tienda lee la copia |
+| 5. Borrar la clave | 22.90 | se vuelve a crear | **22.90** | PostgreSQL es la fuente de verdad |
+| 6. Apagar Redis (`-ProbarCaida`) | 22.90 | apagado | 22.90 | sin caché la tienda sigue funcionando |
+
+Al final deja el precio original y vacía la caché.
+
 Cómo conectarse a cada base (DBeaver, `redis-cli`, MongoDB Compass o `mongosh`) y qué consultar para probarla: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#3-conectarse-a-las-bases).
 
 ## Modelo de datos de cada base
