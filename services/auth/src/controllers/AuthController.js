@@ -1,3 +1,5 @@
+const { permisosDeRol } = require('@tienda/shared');
+
 // Adaptador HTTP de Auth: lee la petición, llama al caso de uso y arma la respuesta.
 // No contiene reglas de negocio ni SQL.
 class AuthController {
@@ -37,9 +39,10 @@ class AuthController {
         res.sendStatus(204);
     };
 
-    // GET /api/auth/me: datos vigentes del usuario del token
+    // GET /api/auth/me: datos vigentes del usuario del token y lo que puede hacer
     usuarioActual = async (req, res) => {
-        res.status(200).json({ usuario: await this.sessions.usuarioActual(req.usuario) });
+        const usuario = await this.sessions.usuarioActual(req.usuario);
+        res.status(200).json({ usuario, permisos: permisosDeRol(usuario.rol) });
     };
 }
 

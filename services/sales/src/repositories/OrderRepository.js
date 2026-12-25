@@ -62,6 +62,18 @@ class OrderRepository {
         return rows[0] || null;
     }
 
+    // Pedidos pagados que llevan al menos `segundos` en ese estado, del más antiguo al más nuevo.
+    async listosParaAvanzar({ estado, segundos, limite = 50 }, db = this.pool) {
+        const { rows } = await db.query(
+            `SELECT p.id FROM pedidos p
+             WHERE p.estado = $1 AND p.actualizado_en <= NOW() - make_interval(secs => $2)
+               AND EXISTS (SELECT 1 FROM pagos WHERE pagos.pedido_id = p.id AND pagos.estado = 'aprobado')
+             ORDER BY p.id LIMIT $3`,
+            [estado, segundos, limite]
+        );
+        return rows.map((fila) => fila.id);
+    }
+
     async estadoDePago(id, db = this.pool) {
         const { rows } = await db.query(
             `SELECT ${COLUMNAS_PAGO} FROM pedidos p ${JOIN_PAGO} WHERE p.id = $1`,
@@ -94,12 +106,12 @@ class OrderRepository {
         return rows;
     }
 
-    async crear({ nombre, total, usuarioId }, db) {
+    async crear({ nombre, total, usuarioId, telefono, direccion }, db) {
         const { rows } = await db.query(
-            `INSERT INTO pedidos (nombre_cliente, total, estado, usuario_id)
-             VALUES ($1, $2, 'pendiente', $3)
+            `INSERT INTO pedidos (nombre_cliente, total, estado, usuario_id, telefono_contacto, direccion_entrega)
+             VALUES ($1, $2, 'pendiente', $3, $4, $5)
              RETURNING *`,
-            [nombre, total, usuarioId]
+            [nombre, total, usuarioId, telefono, direccion]
         );
         return rows[0];
     }

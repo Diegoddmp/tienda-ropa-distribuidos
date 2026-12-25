@@ -401,6 +401,9 @@ erDiagram
     pedidos ||--o{ pagos : "pedido_id"
     pedidos ||--o{ movimientos_inventario : "pedido_id"
     pedidos ||--o{ notificaciones : "pedido_id"
+    pedidos ||--o| entregas : "pedido_id"
+    viajes ||--o{ entregas : "viaje_id"
+    repartidores ||--o{ viajes : "repartidor_id"
     carritos ||--o{ carrito_detalle : "carrito_id"
     inventario {
         int variante_id PK "variante de catalog-db"
@@ -450,6 +453,30 @@ erDiagram
         char ultimos4 "nunca el número completo"
         varchar estado "aprobado, rechazado, reembolsado..."
     }
+    entregas {
+        bigint pedido_id PK
+        double destino_lat
+        double destino_lng
+        varchar direccion
+        varchar tipo_envio "hoy, manana"
+        date fecha_entrega
+        bigint viaje_id FK
+        int orden "parada dentro del viaje"
+    }
+    viajes {
+        bigint id PK
+        int repartidor_id FK
+        varchar estado "entregando, regresando, terminado"
+        timestamptz salio_en
+        timestamptz termino_en
+    }
+    repartidores {
+        int id PK
+        varchar nombre
+        varchar vehiculo
+        varchar placa UK
+        boolean activo
+    }
     carritos {
         bigint id PK
         bigint usuario_id UK
@@ -475,7 +502,17 @@ erDiagram
     }
 ```
 
-`carritos`, `carrito_detalle`, `notificaciones` y `eventos_outbox` están en el esquema, pero la tienda actual no las usa: el carrito vive en el navegador y los avisos viajan por el bus de eventos y Realtime los envía por Socket.IO.
+`carritos`, `carrito_detalle` y `eventos_outbox` están en el esquema, pero la tienda actual no las usa: el carrito vive en el navegador.
+
+**Avisos.** La campana del layout muestra a cada usuario sus avisos (estado, llegada y mensajes de sus pedidos) y al administrador, además, los de la tienda. Cada compra guarda en `notificaciones` (con `usuario_id` nulo) un aviso de compra y, si una prenda baja de 5 unidades o se agota, otro de stock, todo en la transacción del pago. Después del `COMMIT`, Sales publica `notice:new` en el bus y Realtime lo entrega solo a su destinatario (`usuario:<id>` o `admins`). La campana de la tienda los muestra al instante y consulta `GET /api/avisos` al entrar o reconectar, así no se pierde ninguno.
+
+**Preparación y tareas periódicas.** `OrderAutomationService` (Sales) revisa cada 5 s los pedidos **pagados** y a los 60 s los pasa de `pendiente` a `preparando`; el administrador recibe el aviso «Entrega por aprobar». La misma tarea avisa las llegadas, confirma sola una entrega si el cliente no lo hace en `ENTREGA_CONFIRMAR_SEGUNDOS` y registra el regreso de los repartidores. Cada paso bloquea la fila y vuelve a comprobar su estado, por lo que no pisa otro cambio ni se repite con varias réplicas. Se configura en `.env` con `PEDIDOS_AUTOMATICOS` y `PEDIDOS_PREPARAR_SEGUNDOS`.
+
+**Envío y repartos.** Al pagar, el cliente marca su casa en el mapa, escribe dirección y teléfono y elige la entrega para hoy o para mañana (la fecha se calcula con `TIENDA_ZONA`). El administrador arma cada viaje en **Repartos** (`POST /api/repartos`): elige hasta 8 pedidos y un repartidor (`repartidores`) que esté en la tienda. En una transacción, `DispatchService` crea el `viajes`, ordena las paradas (primero las de hoy, luego la más cercana), pasa los pedidos a `enviado` y guarda un aviso para cada cliente con el repartidor y su tiempo estimado. Al entregar una parada, el repartidor sigue con la siguiente desde donde está; después de la última vuelve a la tienda y queda disponible. El índice único `uq_viaje_activo` impide que alguien esté en dos viajes. El orden de bloqueo es siempre pedido → viaje.
+
+**Entrega en el mapa (simulada).** No hay GPS real: `domain/delivery/` calcula la posición del repartidor con la ruta y el tiempo transcurrido, así que todas las réplicas y navegadores ven lo mismo sin transmitir coordenadas. La tabla `entregas` guarda destino, fecha, repartidor, viaje y recargo. Cambiar la dirección es gratis mientras el pedido está `pendiente`; después suma $1.00 + $0.50 por km, con tope de $5.00 por cambio. El recargo es **solo informativo**: no modifica `pedidos.total` ni el pago. En camino, la ruta nueva parte de donde va el repartidor. Mientras el repartidor atiende a otros clientes, cada uno ve solo cuántas entregas faltan y el estimado; el recorrido completo y el regreso los ve la administración. El mapa (Leaflet) descarga las imágenes de OpenStreetMap, por lo que necesita Internet. `TIENDA_LAT`, `TIENDA_LNG` y `TIENDA_DIRECCION` ubican el local físico, de donde sale y a donde vuelve cada viaje.
+
+**Chat del pedido.** `mensajes_pedido` guarda la conversación. El repartidor simulado responde solo a las preguntas frecuentes (`domain/delivery/respuestas.js`); las emergencias y lo que no entiende llegan a la campana del administrador, que contesta desde la misma página. El chat se cierra al entregar o cancelar. Eventos: `order:message` y `delivery:update`, solo para el dueño y la sala `admins`.
 
 ### auth-redis, catalog-redis y event-bus (Redis)
 
@@ -521,7 +558,7 @@ Antes cada servicio tenía su propia copia de estos archivos en `lib/`. Ahora ha
 | `src/errors/`     | `AppError` y el manejador uniforme de errores HTTP                                                                    |
 | `src/logging/`    | logger Winston con rotación diaria, log HTTP (Morgan), etiquetas de ruta                                               |
 | `src/context/`    | Request ID por petición (`X-Request-ID`) con AsyncLocalStorage                                                       |
-| `src/security/`   | verificación del JWT, middlewares `requerirAutenticacion` / `soloAdministrador`, verificación de sesión con Auth |
+| `src/security/`   | verificación del JWT, roles y permisos, middlewares `requerirAutenticacion` / `conPermiso`, verificación de sesión con Auth |
 | `src/internal/`   | `InternalHttpClient` para llamar a otro servicio y protección de rutas `/internal`                                 |
 | `src/database/`   | pool de PostgreSQL, migraciones versionadas y `TransactionManager` (Unit of Work)                                     |
 | `src/http/`       | rutas `/health` y `/health/ready`, arranque estándar del servicio                                                  |

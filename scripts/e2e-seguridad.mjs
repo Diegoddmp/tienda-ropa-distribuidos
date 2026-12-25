@@ -84,7 +84,7 @@ function comprar(token, cantidad) {
     return llamar('/pagos/checkout', {
         method: 'POST', token, headers: { 'Idempotency-Key': randomUUID() },
         body: { items: [{ variante_id: varianteId, cantidad }],
-            tarjeta: { numero: '4242424242424242', titular: 'Cliente de Prueba', vencimiento: '12/30', cvv: '123' } }
+            entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero: '4242424242424242', titular: 'Cliente de Prueba', vencimiento: '12/30', cvv: '123' } }
     });
 }
 

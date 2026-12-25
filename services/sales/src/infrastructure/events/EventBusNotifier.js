@@ -23,7 +23,27 @@ class EventBusNotifier {
         this.#publicar('order:status', this.#salasDelPedido(pedido), pedido);
     }
 
-    // Solo a los administradores y al dueño del pedido.
+    // Cada aviso llega solo a su destinatario: un cliente o la administración (usuario_id nulo).
+    avisosCreados(avisos) {
+        const porSala = Map.groupBy(avisos, ({ usuario_id: id }) => (id === null || id === undefined ? SALA_ADMINS : salaUsuario(id)));
+        for (const [sala, grupo] of porSala) this.#publicar('notice:new', [sala], grupo);
+    }
+
+    // Solo avisa que cambió: cada navegador vuelve a pedir el recorrido.
+    entregaActualizada(pedido) {
+        this.#publicar('delivery:update', this.#salasDelPedido(pedido), { pedido_id: Number(pedido.id) });
+    }
+
+    // El panel de repartos vuelve a consultarse.
+    repartosActualizados() {
+        this.#publicar('dispatch:update', [SALA_ADMINS], null);
+    }
+
+    mensajesCreados(pedido, mensajes) {
+        this.#publicar('order:message', this.#salasDelPedido(pedido), { pedido_id: Number(pedido.id), mensajes });
+    }
+
+    // Solo a quien tiene pedidos:ver-todos y al dueño del pedido.
     #salasDelPedido(pedido) {
         const salas = [SALA_ADMINS];
         if (pedido.usuario_id !== null && pedido.usuario_id !== undefined) salas.push(salaUsuario(pedido.usuario_id));
@@ -41,6 +61,10 @@ class NullNotifier {
     inventarioActualizado() {}
     pedidoCreado() {}
     estadoPedidoActualizado() {}
+    avisosCreados() {}
+    entregaActualizada() {}
+    mensajesCreados() {}
+    repartosActualizados() {}
 }
 
 module.exports = { EventBusNotifier, NullNotifier };

@@ -11,8 +11,8 @@ import { reconectarSiCambioSesion } from '../../shared/api/socket';
 async function pedirSesion(peticion, mensajeError) {
   const respuesta = await peticion;
   if (!respuesta.ok) throw await readApiError(respuesta, mensajeError);
-  const { token, usuario } = await respuesta.json();
-  return { token, usuario };
+  const { token, usuario, permisos } = await respuesta.json();
+  return { token, usuario, permisos };
 }
 
 export default function AuthProvider({ children }) {
@@ -65,8 +65,8 @@ export default function AuthProvider({ children }) {
     let activo = true;
     consultarSesionActual().then(async (respuesta) => {
       if (!activo || !respuesta.ok) return; // un 401 ya cerró la sesión en apiFetch
-      const { usuario } = await respuesta.json();
-      if (activo) setSesion((previa) => (previa?.token === token ? { token, usuario } : previa));
+      const { usuario, permisos } = await respuesta.json();
+      if (activo) setSesion((previa) => (previa?.token === token ? { token, usuario, permisos } : previa));
     }).catch(() => {
       // Sin conexión: se conserva la sesión local; el backend la validará en cada petición.
     });
@@ -76,7 +76,7 @@ export default function AuthProvider({ children }) {
   const valor = useMemo(() => ({
     token,
     usuario: sesion?.usuario || null,
-    esAdmin: sesion?.usuario?.rol === 'administrador',
+    puede: (permiso) => Boolean(sesion?.permisos?.includes(permiso)),
     avisoSesion,
     iniciarSesion: async (correo, password) =>
       abrirSesion(await pedirSesion(solicitarLogin({ correo, password }), 'No se pudo iniciar sesión.')),

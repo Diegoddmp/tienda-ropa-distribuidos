@@ -1,0 +1,21 @@
+.fashion-store .avisos { position: relative; }
+.fashion-store .avisos-campana { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--fashion-line); border-radius: 50%; background: var(--fashion-paper); color: var(--fashion-accent); cursor: pointer; }
+.fashion-store .avisos-campana:is(:hover, [aria-expanded='true']) { border-color: var(--fashion-accent); background: var(--fashion-blush); }
+.fashion-store .avisos-contador { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--fashion-accent); color: #fff; font-size: 10px; font-weight: 700; }
+.fashion-store .avisos-panel { position: absolute; z-index: 40; top: calc(100% + 10px); right: 0; width: min(360px, calc(100vw - 32px)); max-height: 440px; padding: 16px; overflow-y: auto; border: 1px solid var(--fashion-line); border-radius: 16px; background: var(--fashion-paper); box-shadow: var(--fashion-shadow-hover); }
+.fashion-store .avisos-panel h2 { margin: 0 0 10px; font-family: var(--fashion-display); font-size: 20px; font-weight: 400; }
+.fashion-store .avisos-vacio { color: var(--fashion-muted); font-size: 12px; }
+.fashion-store .avisos-item { position: relative; padding: 10px 12px; border-left: 3px solid var(--fashion-accent); font-size: 12px; }
+.fashion-store .avisos-item:is(.is-pedido_nuevo, .is-pedido_entregado, .is-llegada) { border-left-color: var(--fashion-success); }
+.fashion-store .avisos-item:is(.is-stock_bajo, .is-por_aprobar) { border-left-color: #c98a1b; }
+.fashion-store .avisos-panel .avisos-item + .avisos-item { margin-top: 8px; }
+.fashion-store .avisos-item p { margin: 3px 0 6px; line-height: 1.45; overflow-wrap: anywhere; }
+.fashion-store .avisos-item p::first-letter { text-transform: uppercase; }
+.fashion-store .avisos-item__pie { display: flex; justify-content: space-between; gap: 12px; color: var(--fashion-muted); font-size: 11px; }
+.fashion-store .avisos-item__pie a { color: var(--fashion-accent); font-weight: 600; }
+.fashion-store .avisos-emergentes { position: fixed; z-index: 60; right: 20px; bottom: 20px; display: grid; gap: 10px; width: min(340px, calc(100vw - 40px)); }
+.fashion-store .avisos-emergentes .avisos-item { padding: 14px 38px 14px 16px; border-radius: 12px; background: var(--fashion-paper); box-shadow: 0 14px 40px rgb(66 30 56 / 28%); animation: aviso-entra .3s ease; }
+.fashion-store .avisos-cerrar { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; background: none; color: var(--fashion-muted); font-size: 18px; cursor: pointer; }
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .fashion-store .avisos-emergentes .avisos-item { animation: none; } }
+@media (max-width: 767px) { .fashion-store .avisos-panel { position: fixed; top: 104px; right: 16px; } }

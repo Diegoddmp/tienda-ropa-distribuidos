@@ -10,6 +10,7 @@
 //   - MemoryEventBus: dentro de un mismo proceso (pruebas y arranque local sin Redis).
 
 const CANAL_TIEMPO_REAL = 'tienda:tiempo-real';
+// Sala de administradores: ven todos los pedidos (el nombre del canal se conserva por compatibilidad).
 const SALA_ADMINS = 'admins';
 const salaUsuario = (id) => `usuario:${id}`;
 

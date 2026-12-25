@@ -40,6 +40,8 @@ function createSalesServer(overrides = {}) {
     app.use('/api/pedidos', rutas.pedidos);
     app.use('/api/inventario', rutas.inventario);
     app.use('/api/pagos', rutas.pagos);
+    app.use('/api/avisos', rutas.avisos);
+    app.use('/api/repartos', rutas.repartos);
     app.use('/internal', rutas.internas);
     app.use(notFound);
     app.use(createErrorHandler({ logger }));

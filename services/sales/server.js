@@ -22,7 +22,12 @@ if (require.main === module) {
         validateConfig: () => { secretoJwt(); tokenInterno(); },
         // Primero se aplican las migraciones pendientes de sales_db; luego se aceptan peticiones.
         prepare: () => migrarAlIniciar(pool, config.migrationsDir, logger),
-        createServer: () => createSalesServer({ pool, eventBus })
+        createServer: () => {
+            const creado = createSalesServer({ pool, eventBus });
+            const timer = creado.container.orderAutomationService.iniciar(config.pedidosAutomaticos.intervaloMs);
+            creado.server.once('close', () => clearInterval(timer));
+            return creado;
+        }
     });
 }
 

@@ -21,7 +21,6 @@
 /* Usuario en el encabezado */
 .fashion-store .fashion-user { display: flex; align-items: center; gap: 14px; font-size: 12px; }
 .fashion-store .fashion-user-name { color: var(--fashion-ink); max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fashion-store .fashion-user-role { font-size: 9px; letter-spacing: .8px; text-transform: uppercase; color: var(--fashion-accent); background: var(--fashion-blush); border-radius: 14px; padding: 3px 8px; }
 .fashion-store .fashion-link-button { background: none; border: 0; padding: 0; color: var(--fashion-muted); font: inherit; font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .fashion-store .fashion-link-button:hover { color: var(--fashion-ink); }
 

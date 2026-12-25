@@ -1,4 +1,5 @@
-// Emite la respuesta de sesión { token, usuario } a partir de una fila de usuario.
+// Emite la respuesta de sesión { token, usuario, permisos } a partir de una fila de usuario.
+const { permisosDeRol } = require('@tienda/shared');
 const { usuarioPublico } = require('../domain/user');
 
 class SessionIssuer {
@@ -8,7 +9,7 @@ class SessionIssuer {
 
     emitir(fila) {
         const usuario = usuarioPublico(fila);
-        return { token: this.signer.firmar(usuario), usuario };
+        return { token: this.signer.firmar(usuario), usuario, permisos: permisosDeRol(usuario.rol) };
     }
 }
 

@@ -104,7 +104,7 @@ await paso('Los logs no están en la API de la tienda; solo en la consola de adm
 
 await paso('Pago rechazado: 402, sin pedido ni descuento de stock', async () => {
   const r = await api('/api/pagos/checkout', { token: cliente, method: 'POST', headers: { 'Idempotency-Key': randomUUID() },
-    body: { items: [{ variante_id: variante[1].id, cantidad: 2 }], tarjeta: tarjeta('4000000000009995') } });
+    body: { items: [{ variante_id: variante[1].id, cantidad: 2 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: tarjeta('4000000000009995') } });
   assert.equal(r.status, 402);
   assert.equal(r.datos.pago.estado, 'rechazado');
   assert.equal(r.datos.pago.monto, '39.80');
@@ -114,7 +114,7 @@ await paso('Pago rechazado: 402, sin pedido ni descuento de stock', async () => 
 
 await paso('Pago aprobado: total del servidor, pedido y stock; reintento idempotente', async () => {
   const clave = randomUUID();
-  const body = { items: [{ variante_id: variante[1].id, cantidad: 3, precio: 0.01 }], total: 0.03, tarjeta: tarjeta('4242424242424242') };
+  const body = { items: [{ variante_id: variante[1].id, cantidad: 3, precio: 0.01 }], total: 0.03, entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: tarjeta('4242424242424242') };
   const r = await api('/api/pagos/checkout', { token: cliente, method: 'POST', headers: { 'Idempotency-Key': clave }, body });
   assert.equal(r.status, 201, JSON.stringify(r.datos));
   assert.equal(r.datos.pago.monto, '59.70');
@@ -132,7 +132,7 @@ await paso('Pago aprobado: total del servidor, pedido y stock; reintento idempot
 await paso('Doble clic simultáneo con la misma clave: un solo pedido', async () => {
   const clave = randomUUID();
   const enviar = () => api('/api/pagos/checkout', { token: cliente, method: 'POST', headers: { 'Idempotency-Key': clave },
-    body: { items: [{ variante_id: variante[1].id, cantidad: 1 }], tarjeta: tarjeta('5555555555554444') } });
+    body: { items: [{ variante_id: variante[1].id, cantidad: 1 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: tarjeta('5555555555554444') } });
   const [a, b] = await Promise.all([enviar(), enviar()]);
   assert.deepEqual([a.status, b.status].sort(), [200, 201]);
   assert.equal(a.datos.pedido.id, b.datos.pedido.id);
@@ -142,7 +142,7 @@ await paso('Doble clic simultáneo con la misma clave: un solo pedido', async ()
 
 await paso('Última unidad: dos compras simultáneas, una aprobada y otra 409 sin cobro', async () => {
   const comprar = (token) => api('/api/pagos/checkout', { token, method: 'POST', headers: { 'Idempotency-Key': randomUUID() },
-    body: { items: [{ variante_id: variante[0].id, cantidad: 1 }], tarjeta: tarjeta('4242424242424242') } });
+    body: { items: [{ variante_id: variante[0].id, cantidad: 1 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: tarjeta('4242424242424242') } });
   const aprobadosDe = async () => (await Promise.all([cliente, otro].map((tk) => api('/api/pagos', { token: tk }))))
     .flatMap((r) => r.datos).filter((p) => p.estado === 'aprobado').length;
   const antes = await aprobadosDe();
@@ -208,7 +208,7 @@ await paso('CRUD de categorías y variantes con permisos y protección del histo
   assert.equal(inventario.datos.some((v) => v.variante_id === extra.datos.id), false);
   const compra = await api('/api/pagos/checkout', {
     method: 'POST', token: cliente, headers: { 'Idempotency-Key': randomUUID() },
-    body: { items: [{ variante_id: extra.datos.id, cantidad: 1 }], tarjeta: tarjeta('4242424242424242') }
+    body: { items: [{ variante_id: extra.datos.id, cantidad: 1 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: tarjeta('4242424242424242') }
   });
   assert.ok([404, 409].includes(compra.status), String(compra.status));
   assert.equal((await api('/api/categorias/' + producto.categoria_id, { token: admin, method: 'DELETE' })).status, 409);

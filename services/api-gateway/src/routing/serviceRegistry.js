@@ -13,8 +13,8 @@
 
 function buildServiceRegistry({ authUrl, catalogUrl, salesUrl, realtimeUrl }) {
     const servicios = [
-        { name: 'auth', url: authUrl, prefixes: ['/api/auth'], required: true },
-        { name: 'sales', url: salesUrl, prefixes: ['/api/pedidos', '/api/inventario', '/api/pagos'], required: true },
+        { name: 'auth', url: authUrl, prefixes: ['/api/auth', '/api/usuarios'], required: true },
+        { name: 'sales', url: salesUrl, prefixes: ['/api/pedidos', '/api/inventario', '/api/pagos', '/api/avisos', '/api/repartos'], required: true },
         { name: 'catalog', url: catalogUrl, prefixes: ['/api/productos', '/api/categorias'], required: true },
         // /socket.io/ (polling y WebSocket). No es obligatorio: sin tiempo real la tienda sigue vendiendo.
         { name: 'realtime', url: realtimeUrl, prefixes: [], websocket: true, required: false }

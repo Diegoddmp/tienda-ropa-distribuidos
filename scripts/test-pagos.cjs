@@ -36,7 +36,7 @@ test('checkout simulado: aprobado, rechazado, idempotencia, permisos y reembolso
         body: JSON.stringify(body)
     });
     const get = (ruta, rol) => fetch(`${server.url}/api${ruta}`, { headers: authHeader(rol) });
-    const compra = (tarjeta, extra = {}) => ({ nombre_cliente: 'Cliente Prueba', items: [{ variante_id: 1, cantidad: 2 }], tarjeta, ...extra });
+    const compra = (tarjeta, extra = {}) => ({ nombre_cliente: 'Cliente Prueba', items: [{ variante_id: 1, cantidad: 2 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta, ...extra });
 
     await t.test('lista pública de tarjetas de prueba', async () => {
         const r = await get('/pagos/tarjetas-prueba');

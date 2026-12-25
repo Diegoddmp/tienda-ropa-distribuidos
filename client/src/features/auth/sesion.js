@@ -33,7 +33,7 @@ export function leerSesion() {
 
 export function guardarSesion(sesion) {
   try {
-    window.sessionStorage.setItem(CLAVE, JSON.stringify({ token: sesion.token, usuario: sesion.usuario }));
+    window.sessionStorage.setItem(CLAVE, JSON.stringify({ token: sesion.token, usuario: sesion.usuario, permisos: sesion.permisos }));
   } catch {
     // Sin almacenamiento: la sesión sigue activa en memoria.
   }

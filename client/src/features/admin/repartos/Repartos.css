@@ -1,0 +1,27 @@
+.admin-panel .repartos { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+.admin-panel .repartos-vacio { margin: 0; padding: 22px 26px; color: var(--admin-muted); font-size: 12px; }
+.admin-panel .repartos-nuevo { display: grid; gap: 14px; padding: 18px 26px 22px; }
+.admin-panel .repartos-nuevo fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.admin-panel .repartos-nuevo legend { float: left; padding: 6px 0; font-size: 13px; font-weight: 600; }
+.admin-panel .repartos-todos { float: right; min-height: 32px; border: 0; background: none; color: var(--fashion-accent); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+.admin-panel .repartos-nuevo fieldset label { clear: both; display: flex; align-items: start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--admin-line); cursor: pointer; }
+.admin-panel .repartos-nuevo input[type='checkbox'] { width: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; accent-color: var(--fashion-accent); }
+.admin-panel .repartos-nuevo label span { min-width: 0; overflow-wrap: anywhere; }
+.admin-panel .repartos-nuevo strong { display: block; font-size: 12px; font-weight: 600; }
+.admin-panel .repartos-nuevo small { color: var(--admin-muted); font-size: 11px; }
+.admin-panel .repartos-envio { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding-top: 14px; border-top: 1px solid var(--admin-line); }
+.admin-panel .repartos-envio label { display: grid; flex: 1 1 180px; gap: 5px; color: var(--admin-muted); font-size: 11px; }
+.admin-panel .repartos-error { margin: 0; color: var(--fashion-error); font-size: 12px; }
+.admin-panel .repartos .entrega-mapa { height: 360px; }
+.admin-panel .repartos-viajes, .admin-panel .repartos-viajes ol { margin: 0; padding: 0; list-style: none; }
+.admin-panel .repartos-viajes > li { padding: 16px 26px; border-top: 1px solid var(--admin-line); font-size: 12px; }
+.admin-panel .repartos-viajes > li > div { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.admin-panel .repartos-viajes p { margin: 3px 0 8px; color: var(--admin-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.admin-panel .repartos-viajes ol li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-variant-numeric: tabular-nums; }
+.admin-panel .repartos-viajes ol a { color: var(--fashion-accent); }
+.admin-panel .repartos-viajes .is-entregado { color: var(--fashion-success); }
+.admin-panel .repartos-estado { padding: 3px 10px; border-radius: 10px; background: var(--admin-sand); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.admin-panel .repartos-estado.is-en_tienda { background: var(--fashion-success-bg); color: var(--fashion-success); }
+.admin-panel .repartos-estado.is-entregando { background: var(--fashion-blush); color: var(--fashion-accent); }
+.admin-panel .repartos-estado.is-regresando { background: #fdf3df; color: #6d4a0c; }
+@media (max-width: 1100px) { .admin-panel .repartos { grid-template-columns: minmax(0, 1fr); } }

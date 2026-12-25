@@ -247,6 +247,15 @@ services:
       DB_NAME: ${SALES_DB_NAME:-sales_db}
       DB_PASSWORD: ${SALES_DB_PASSWORD:?Configura SALES_DB_PASSWORD en el archivo .env}
       CATALOG_URL: http://catalog:3002
+      # Pedidos pagados: pasan solos a preparando; el administrador aprueba el envío. 'false' = todo manual.
+      PEDIDOS_AUTOMATICOS: ${PEDIDOS_AUTOMATICOS:-true}
+      PEDIDOS_PREPARAR_SEGUNDOS: ${PEDIDOS_PREPARAR_SEGUNDOS:-60}
+      # Ubicación de la tienda en el mapa de entregas.
+      TIENDA_LAT: ${TIENDA_LAT:--0.1807}
+      TIENDA_LNG: ${TIENDA_LNG:--78.4838}
+      TIENDA_DIRECCION: ${TIENDA_DIRECCION:-Parque La Carolina, Quito}
+      TIENDA_ZONA: ${TIENDA_ZONA:-America/Guayaquil}
+      ENTREGA_CONFIRMAR_SEGUNDOS: ${ENTREGA_CONFIRMAR_SEGUNDOS:-120}
       # Publica aquí los eventos (stock, pedidos); Realtime los entrega por WebSocket.
       EVENT_BUS_URL: redis://:${EVENT_BUS_PASSWORD:?Configura EVENT_BUS_PASSWORD en el archivo .env}@event-bus:6379
     networks:

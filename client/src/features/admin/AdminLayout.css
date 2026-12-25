@@ -1,0 +1,31 @@
+.fashion-store .admin-marco { display: grid; grid-template-columns: 232px minmax(0, 1fr); flex: 1; background: #fbf6f9; }
+.fashion-store .admin-lateral { position: sticky; top: 0; display: flex; flex-direction: column; gap: 28px; height: 100svh; padding: 28px 16px 22px; overflow-y: auto; background: var(--fashion-plum); color: #fff; }
+.fashion-store .admin-lateral__marca { margin: 0; padding: 0 12px; font-family: var(--fashion-display); font-size: 28px; line-height: 1.2; }
+.fashion-store .admin-lateral__marca span { display: block; color: #e3cbdc; font-family: var(--fashion-text); font-size: 11px; }
+.fashion-store .admin-lateral nav { display: grid; gap: 4px; }
+.fashion-store .admin-lateral nav a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 8px 12px; border-radius: 10px; color: #f3e6ee; font-size: 13px; text-decoration: none; }
+.fashion-store .admin-lateral nav a:hover { background: rgb(255 255 255 / 10%); }
+.fashion-store .admin-lateral nav a[aria-current='page'] { background: #fff; color: var(--fashion-accent); font-weight: 600; }
+.fashion-store .admin-lateral :is(a, button):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fashion-store .admin-lateral__cuenta { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--fashion-rose); color: #fff; font-size: 11px; font-weight: 700; }
+.fashion-store .admin-lateral__cuenta-usuario { display: grid; gap: 2px; margin-top: auto; padding: 16px 12px 0; border-top: 1px solid rgb(255 255 255 / 18%); font-size: 12px; overflow-wrap: anywhere; }
+.fashion-store .admin-lateral__cuenta-usuario span { color: #e3cbdc; font-size: 11px; }
+.fashion-store .admin-lateral__cuenta-usuario button { justify-self: start; min-height: 32px; margin-top: 6px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
+.fashion-store .admin-marco .admin-panel { max-width: 1500px; padding: 22px clamp(16px, 3vw, 40px) 48px; }
+.fashion-store .admin-barra { display: flex; align-items: center; gap: 16px; min-height: 46px; margin-bottom: 22px; }
+.fashion-store .admin-barra h1 { margin: 0; font-family: var(--fashion-display); font-size: 32px; font-weight: 400; line-height: 1.2; color: var(--fashion-plum); }
+.fashion-store .admin-barra__conexion { margin-left: auto; color: var(--fashion-error); font-size: 11px; }
+.fashion-store .admin-barra__conexion::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: currentColor; }
+.fashion-store .admin-barra__conexion.is-conectado { color: var(--fashion-success); }
+.fashion-store .admin-panel a.admin-panel__stat { color: inherit; text-decoration: none; }
+.fashion-store .admin-panel a.admin-panel__stat:hover { border-color: var(--fashion-accent); }
+@media (max-width: 900px) {
+  .fashion-store .admin-marco { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .fashion-store .admin-lateral { position: static; height: auto; gap: 12px; padding: 16px; }
+  .fashion-store .admin-lateral__marca span { display: inline; margin-left: 8px; }
+  .fashion-store .admin-lateral nav { display: flex; overflow-x: auto; }
+  .fashion-store .admin-lateral nav a { flex-shrink: 0; }
+  .fashion-store .admin-lateral__cuenta-usuario { display: flex; align-items: center; gap: 10px; margin: 0; padding-top: 10px; }
+  .fashion-store .admin-lateral__cuenta-usuario button { margin: 0 0 0 auto; }
+}
+.fashion-store .admin-panel .admin-panel__order-id a { color: var(--fashion-accent); font-weight: 600; }

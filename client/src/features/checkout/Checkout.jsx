@@ -1,75 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { obtenerTarjetasPrueba, pagarPedido } from './checkoutApi';
 import {
-  MARCAS, TARJETAS_PRUEBA_RESPALDO, detectarMarca, formatearNumero, formatearVencimiento,
-  numeroEnTarjeta, soloDigitos, validarFormulario,
+  MARCAS, TARJETAS_PRUEBA_RESPALDO, detectarMarca, dinero, formatearNumero, formatearVencimiento,
+  soloDigitos, validarFormulario,
 } from './tarjeta';
+import CampoPago from './CampoPago';
+import CampoTarjeta from './CampoTarjeta';
+import DatosEntrega from './DatosEntrega';
+import { ENVIO_VACIO, TIPOS_ENVIO, cuerpoEnvio, validarEnvio } from './envio';
+import PagoAprobado from './PagoAprobado';
+import TarjetasPrueba from './TarjetasPrueba';
+import TarjetaVisual from './TarjetaVisual';
 import './Checkout.css';
 
 const PASOS_PROCESO = ['Validando la tarjeta de prueba', 'Autorizando el pago simulado', 'Registrando tu pedido'];
-const ETIQUETA_RESULTADO = { aprobado: 'Aprobada', rechazado: 'Rechazada' };
 const FORM_VACIO = { numero: '', titular: '', vencimiento: '', cvv: '' };
-
-function dinero(valor) {
-  return `$${Number(valor || 0).toFixed(2)}`;
-}
 
 function vencimientoDemo() {
   const d = new Date();
   return `${String(d.getMonth() + 1).padStart(2, '0')}/${String((d.getFullYear() + 3) % 100).padStart(2, '0')}`;
-}
-
-function LogoMarca({ marca }) {
-  if (marca === 'mastercard') {
-    return (
-      <svg className="pay-card__logo" viewBox="0 0 48 30" aria-label="Mastercard" role="img">
-        <circle cx="18" cy="15" r="11" fill="#eb5b2c" opacity=".92" />
-        <circle cx="30" cy="15" r="11" fill="#f4a33a" opacity=".88" />
-      </svg>
-    );
-  }
-  if (marca === 'amex') return <span className="pay-card__logo pay-card__logo--text" aria-label="American Express">AMEX</span>;
-  if (marca === 'visa') return <span className="pay-card__logo pay-card__logo--visa" aria-label="Visa">VISA</span>;
-  return <span className="pay-card__logo pay-card__logo--text" aria-hidden="true">••••</span>;
-}
-
-// Tarjeta visual que refleja lo que se escribe y gira al editar el CVV.
-function TarjetaVisual({ form, marca, campoActivo }) {
-  const volteada = campoActivo === 'cvv';
-  return (
-    <div className={`pay-card pay-card--${marca || 'generica'} ${volteada ? 'is-flipped' : ''}`} aria-hidden="true">
-      <div className="pay-card__inner">
-        <div className="pay-card__face pay-card__front">
-          <div className="pay-card__top">
-            <svg className="pay-card__chip" viewBox="0 0 40 30"><rect x="1" y="1" width="38" height="28" rx="5" fill="#d9c08a" stroke="#b59a5f" /><path d="M1 10h12M1 20h12M27 10h12M27 20h12M13 1v28M27 1v28" stroke="#b59a5f" strokeWidth="1" fill="none" /></svg>
-            <span className="pay-card__sim">SIMULADA</span>
-            <LogoMarca marca={marca} />
-          </div>
-          <div className={`pay-card__number ${campoActivo === 'numero' ? 'is-active' : ''}`}>{numeroEnTarjeta(form.numero)}</div>
-          <div className="pay-card__bottom">
-            <div className={campoActivo === 'titular' ? 'is-active' : ''}>
-              <small>Titular</small>
-              <strong>{form.titular.trim().toUpperCase() || 'NOMBRE Y APELLIDO'}</strong>
-            </div>
-            <div className={campoActivo === 'vencimiento' ? 'is-active' : ''}>
-              <small>Vence</small>
-              <strong>{form.vencimiento || 'MM/AA'}</strong>
-            </div>
-          </div>
-        </div>
-        <div className="pay-card__face pay-card__back">
-          <div className="pay-card__stripe" />
-          <div className="pay-card__signature">
-            <span>{form.titular.trim() || 'Firma autorizada'}</span>
-            <strong className="is-active">{form.cvv ? '•'.repeat(form.cvv.length) : (marca === 'amex' ? '••••' : '•••')}</strong>
-          </div>
-          <p>Tarjeta de prueba. Ningún cargo es real.</p>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export default function Checkout() {
@@ -78,7 +29,9 @@ export default function Checkout() {
   const navigate = useNavigate();
 
   const [nombre, setNombre] = useState(() => (usuario ? `${usuario.nombre} ${usuario.apellido || ''}`.trim() : ''));
-  const [form, setForm] = useState(FORM_VACIO);
+  // El titular suele ser quien compra: se propone su nombre y se puede cambiar.
+  const [form, setForm] = useState(() => ({ ...FORM_VACIO, titular: nombre }));
+  const [envio, setEnvio] = useState(ENVIO_VACIO);
   const [tocados, setTocados] = useState({});
   const [campoActivo, setCampoActivo] = useState(null);
   const [tarjetasPrueba, setTarjetasPrueba] = useState(TARJETAS_PRUEBA_RESPALDO);
@@ -95,7 +48,8 @@ export default function Checkout() {
   const marca = detectarMarca(form.numero);
   const errores = useMemo(() => validarFormulario(form, tarjetasPrueba), [form, tarjetasPrueba]);
   const nombreValido = nombre.trim().length > 0 && [...nombre.trim()].length <= 100;
-  const formularioValido = nombreValido && Object.keys(errores).length === 0;
+  const erroresEnvio = validarEnvio(envio);
+  const formularioValido = nombreValido && Object.keys({ ...errores, ...erroresEnvio }).length === 0;
 
   useEffect(() => {
     let activo = true;
@@ -106,10 +60,17 @@ export default function Checkout() {
     return () => { activo = false; };
   }, []);
 
-  const cambiar = (campo, valor) => {
+  // Datos nuevos → intento nuevo.
+  const nuevoIntento = useCallback(() => {
     setError('');
     setReintentable(false);
-    claveRef.current = null; // datos nuevos → intento nuevo
+    claveRef.current = null;
+  }, []);
+
+  const cambiarEnvio = useCallback((actualizar) => { nuevoIntento(); setEnvio(actualizar); }, [nuevoIntento]);
+
+  const cambiar = (campo, valor) => {
+    nuevoIntento();
     setForm((prev) => {
       if (campo === 'numero') return { ...prev, numero: formatearNumero(valor) };
       if (campo === 'vencimiento') return { ...prev, vencimiento: formatearVencimiento(valor, prev.vencimiento) };
@@ -119,9 +80,7 @@ export default function Checkout() {
   };
 
   const usarTarjeta = (tarjeta) => {
-    claveRef.current = null;
-    setError('');
-    setReintentable(false);
+    nuevoIntento();
     setForm({
       numero: formatearNumero(tarjeta.numero),
       titular: form.titular || nombre || 'Cliente de Prueba',
@@ -132,6 +91,11 @@ export default function Checkout() {
   };
 
   const mostrarError = (campo) => (tocados[campo] || tocados.enviar) && errores[campo];
+
+  const salir = (campo) => {
+    setCampoActivo(null);
+    setTocados((previos) => ({ ...previos, [campo]: true }));
+  };
 
   const pagar = async (event) => {
     event.preventDefault();
@@ -153,6 +117,7 @@ export default function Checkout() {
       const [respuesta] = await Promise.all([
         pagarPedido({
           nombre_cliente: nombre.trim(),
+          entrega: cuerpoEnvio(envio),
           items: cart.map((item) => ({ variante_id: item.variante_id, cantidad: item.quantity })),
           tarjeta: { numero: soloDigitos(form.numero), titular: form.titular.trim(), vencimiento: form.vencimiento, cvv: form.cvv },
         }, claveRef.current),
@@ -202,33 +167,7 @@ export default function Checkout() {
     }
   };
 
-  // ---------- Resultado aprobado ----------
-  if (fase === 'aprobado' && resultado) {
-    const { pago, pedido } = resultado;
-    return (
-      <section className="checkout checkout--result" aria-labelledby="checkout-ok-title">
-        <div className="checkout-result checkout-result--ok" role="status">
-          <svg className="checkout-result__icon" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M15 27l7 7 15-16" /></svg>
-          <span className="fashion-eyebrow">Pago aprobado · simulado</span>
-          <h1 id="checkout-ok-title">¡Gracias por tu compra!</h1>
-          <p>Tu pedido #{pedido?.id} fue confirmado y ya lo estamos preparando.</p>
-          <dl className="checkout-receipt">
-            <div><dt>Referencia</dt><dd>{pago?.referencia}</dd></div>
-            <div><dt>Pedido</dt><dd>#{pedido?.id}</dd></div>
-            <div><dt>Tarjeta</dt><dd>{MARCAS[pago?.marca]?.nombre || 'Tarjeta'} •••• {pago?.ultimos4}</dd></div>
-            <div><dt>Fecha</dt><dd>{pago?.creado_en ? new Date(pago.creado_en).toLocaleString() : '—'}</dd></div>
-            <div className="checkout-receipt__total"><dt>Total pagado</dt><dd>{dinero(pago?.monto)} <small>{pago?.moneda}</small></dd></div>
-          </dl>
-          {resultado.repetido && <p className="checkout-note">Este pago ya se había procesado: no se realizó un segundo cobro.</p>}
-          <p className="checkout-note">Pago de demostración: no se movió dinero real.</p>
-          <div className="checkout-result__actions">
-            <Link to={`/seguimiento/${pedido?.id}`} className="fashion-btn-primary">Ver seguimiento <span aria-hidden="true">↗</span></Link>
-            <Link to="/" className="fashion-btn-outline">Seguir comprando</Link>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  if (fase === 'aprobado' && resultado) return <PagoAprobado resultado={resultado} />;
 
   // ---------- Bolsa vacía ----------
   if (cart.length === 0 && fase !== 'procesando') {
@@ -245,14 +184,8 @@ export default function Checkout() {
   return (
     <section className="checkout" aria-labelledby="checkout-title">
       <header className="checkout__header">
-        <div>
-          <span className="fashion-eyebrow"><Link to="/">Colección</Link> / Bolsa / Pago</span>
-          <h1 id="checkout-title">Finaliza tu compra.</h1>
-        </div>
-        <p className="checkout__badge" role="note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z" /><path d="M8.5 12.2l2.3 2.3 4.7-4.8" /></svg>
-          Pago simulado · sin dinero real
-        </p>
+        <h1 id="checkout-title">Finaliza tu compra</h1>
+        <p className="checkout__badge" role="note">Pago simulado · sin dinero real</p>
       </header>
 
       {fase === 'rechazado' && resultado && (
@@ -263,90 +196,35 @@ export default function Checkout() {
         </div>
       )}
 
-      <div className="checkout__grid">
-        <form className="checkout__form" onSubmit={pagar} noValidate aria-busy={fase === 'procesando'}>
-          <fieldset className="checkout-step" disabled={fase === 'procesando'}>
-            <legend><span className="checkout-step__num">1</span> Entrega</legend>
-            <label className="fashion-field-label" htmlFor="checkout-nombre">Nombre de quien recibe <span aria-hidden="true">*</span></label>
-            <input id="checkout-nombre" className="fashion-field" autoComplete="name" value={nombre} maxLength={100}
-              aria-invalid={Boolean(tocados.enviar && !nombreValido)} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre completo" />
-            {tocados.enviar && !nombreValido && <p className="checkout-field-error">Ingresa el nombre de quien recibe el pedido.</p>}
+      <form className="checkout__grid" onSubmit={pagar} noValidate aria-busy={fase === 'procesando'}>
+        <div className="checkout__datos">
+          <fieldset className="checkout-panel" disabled={fase === 'procesando'}>
+            <legend>1. Entrega</legend>
+            <DatosEntrega envio={envio} cambiar={cambiarEnvio} errores={tocados.enviar ? erroresEnvio : {}}>
+              <CampoPago id="checkout-nombre" etiqueta="¿Quién recibe el pedido?" autoComplete="name" maxLength={100} placeholder="Nombre completo"
+                value={nombre} onChange={(event) => { nuevoIntento(); setNombre(event.target.value); }}
+                error={tocados.enviar && !nombreValido && 'Ingresa el nombre de quien recibe el pedido.'} />
+            </DatosEntrega>
           </fieldset>
-
-          <fieldset className="checkout-step" disabled={fase === 'procesando'}>
-            <legend><span className="checkout-step__num">2</span> Pago con tarjeta</legend>
-
-            <div className="checkout-card-inline"><TarjetaVisual form={form} marca={marca} campoActivo={campoActivo} /></div>
-
-            <label className="fashion-field-label" htmlFor="checkout-numero">Número de tarjeta</label>
-            <div className="checkout-input-brand">
-              <input id="checkout-numero" className="fashion-field" inputMode="numeric" autoComplete="off" placeholder="4242 4242 4242 4242"
-                value={form.numero} onChange={(e) => cambiar('numero', e.target.value)}
-                onFocus={() => setCampoActivo('numero')} onBlur={() => { setCampoActivo(null); setTocados((p) => ({ ...p, numero: true })); }}
-                aria-invalid={Boolean(mostrarError('numero'))} aria-describedby="checkout-numero-error" />
-              <span className="checkout-input-brand__tag">{marca ? MARCAS[marca].nombre : ''}</span>
+          <fieldset className="checkout-panel" disabled={fase === 'procesando'}>
+            <legend>2. Pago</legend>
+            <div className="checkout-panel__card">
+              <TarjetaVisual form={form} marca={marca} campoActivo={campoActivo} />
+              <TarjetasPrueba tarjetas={tarjetasPrueba} usar={usarTarjeta} />
             </div>
-            <p id="checkout-numero-error" className="checkout-field-error" aria-live="polite">{mostrarError('numero') || ''}</p>
-
-            <label className="fashion-field-label" htmlFor="checkout-titular">Nombre del titular</label>
-            <input id="checkout-titular" className="fashion-field" autoComplete="off" placeholder="Como aparece en la tarjeta"
-              value={form.titular} onChange={(e) => cambiar('titular', e.target.value)}
-              onFocus={() => setCampoActivo('titular')} onBlur={() => { setCampoActivo(null); setTocados((p) => ({ ...p, titular: true })); }}
-              aria-invalid={Boolean(mostrarError('titular'))} aria-describedby="checkout-titular-error" />
-            <p id="checkout-titular-error" className="checkout-field-error" aria-live="polite">{mostrarError('titular') || ''}</p>
-
-            <div className="checkout-row">
-              <div>
-                <label className="fashion-field-label" htmlFor="checkout-vence">Vencimiento</label>
-                <input id="checkout-vence" className="fashion-field" inputMode="numeric" autoComplete="off" placeholder="MM/AA"
-                  value={form.vencimiento} onChange={(e) => cambiar('vencimiento', e.target.value)}
-                  onFocus={() => setCampoActivo('vencimiento')} onBlur={() => { setCampoActivo(null); setTocados((p) => ({ ...p, vencimiento: true })); }}
-                  aria-invalid={Boolean(mostrarError('vencimiento'))} aria-describedby="checkout-vence-error" />
-                <p id="checkout-vence-error" className="checkout-field-error" aria-live="polite">{mostrarError('vencimiento') || ''}</p>
-              </div>
-              <div>
-                <label className="fashion-field-label" htmlFor="checkout-cvv">CVV</label>
-                <input id="checkout-cvv" className="fashion-field" inputMode="numeric" autoComplete="off" placeholder={marca === 'amex' ? '1234' : '123'}
-                  type="password" value={form.cvv} onChange={(e) => cambiar('cvv', e.target.value)}
-                  onFocus={() => setCampoActivo('cvv')} onBlur={() => { setCampoActivo(null); setTocados((p) => ({ ...p, cvv: true })); }}
-                  aria-invalid={Boolean(mostrarError('cvv'))} aria-describedby="checkout-cvv-error" />
-                <p id="checkout-cvv-error" className="checkout-field-error" aria-live="polite">{mostrarError('cvv') || ''}</p>
-              </div>
+            <div className="checkout-panel__fields">
+              <CampoTarjeta campo="numero" id="checkout-numero" etiqueta="Número de tarjeta" inputMode="numeric" placeholder="4242 4242 4242 4242" form={form} cambiar={cambiar} enfocar={setCampoActivo} salir={salir} error={mostrarError('numero')}>
+                <span className="checkout-field__tag">{MARCAS[marca]?.nombre}</span>
+              </CampoTarjeta>
+              <CampoTarjeta campo="titular" id="checkout-titular" etiqueta="Titular" placeholder="Como aparece en la tarjeta" form={form} cambiar={cambiar} enfocar={setCampoActivo} salir={salir} error={mostrarError('titular')} />
+              <CampoTarjeta campo="vencimiento" id="checkout-vence" className="is-half" etiqueta="Vence" inputMode="numeric" placeholder="MM/AA" form={form} cambiar={cambiar} enfocar={setCampoActivo} salir={salir} error={mostrarError('vencimiento')} />
+              <CampoTarjeta campo="cvv" id="checkout-cvv" className="is-half" etiqueta="CVV" type="password" inputMode="numeric" placeholder={marca === 'amex' ? '1234' : '123'} form={form} cambiar={cambiar} enfocar={setCampoActivo} salir={salir} error={mostrarError('cvv')} />
             </div>
-            <p className="checkout-note">No guardamos el número completo ni el CVV: solo la marca y los últimos 4 dígitos.</p>
-            <div className="checkout-testcards">
-              <p id="checkout-testcards-help">Tarjetas de prueba: toca una para completarla.</p>
-              <div className="checkout-testcards__list" role="group" aria-describedby="checkout-testcards-help">
-                {tarjetasPrueba.map((t) => (
-                  <button key={t.numero} type="button" className={`checkout-testcard is-${t.resultado}`} onClick={() => usarTarjeta(t)}
-                    aria-label={`${MARCAS[t.marca]?.nombre} terminada en ${t.numero.slice(-4)}: ${t.descripcion}`}>
-                    <span className="checkout-testcard__brand">{MARCAS[t.marca]?.nombre}</span>
-                    <span className="checkout-testcard__num">•••• {t.numero.slice(-4)}</span>
-                    <span className="checkout-testcard__result">{t.resultado === 'aprobado' ? ETIQUETA_RESULTADO.aprobado : t.descripcion}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
           </fieldset>
+        </div>
 
-          {error && (
-            <div className="checkout-alert checkout-alert--error" role="alert">
-              <strong>{error}</strong>
-              {!reintentable && /stock/i.test(error) && <Link to="/" className="fashion-link-button">Revisar la bolsa</Link>}
-            </div>
-          )}
-
-          <button type="submit" className="fashion-btn-primary checkout__submit" disabled={fase === 'procesando'}>
-            {reintentable ? 'Reintentar pago' : `Pagar ${dinero(totalAmount)}`} <span aria-hidden="true">↗</span>
-          </button>
-        </form>
-
-        <div className="checkout-aside">
-        <div className="checkout-card-aside"><TarjetaVisual form={form} marca={marca} campoActivo={campoActivo} /></div>
         <aside className="checkout-summary" aria-labelledby="checkout-summary-title">
-          <h2 id="checkout-summary-title">Resumen</h2>
-          <p className="checkout-summary__count">{totalItemsCount} {totalItemsCount === 1 ? 'prenda' : 'prendas'}</p>
+          <h2 id="checkout-summary-title">Resumen <small>{totalItemsCount} {totalItemsCount === 1 ? 'prenda' : 'prendas'}</small></h2>
           <ul>
             {cart.map((item) => (
               <li key={item.variante_id}>
@@ -358,13 +236,20 @@ export default function Checkout() {
               </li>
             ))}
           </ul>
-          <div className="checkout-summary__line"><span>Subtotal</span><span>{dinero(totalAmount)}</span></div>
-          <div className="checkout-summary__line"><span>Envío</span><span>Sin costo</span></div>
-          <div className="checkout-summary__total"><span>Total</span><strong>{dinero(totalAmount)}</strong></div>
-          <p className="checkout-note">El total definitivo se calcula en el servidor con los precios vigentes.</p>
+          <div className="checkout-summary__total"><span>Total <small>envío para {TIPOS_ENVIO.find(({ valor }) => valor === envio.tipo_envio).etiqueta.toLowerCase()}, sin costo</small></span><strong>{dinero(totalAmount)}</strong></div>
+          {error && (
+            <div className="checkout-alert checkout-alert--error" role="alert">
+              <strong>{error}</strong>
+              {!reintentable && /stock/i.test(error) && <Link to="/" className="fashion-link-button">Revisar la bolsa</Link>}
+            </div>
+          )}
+          <button type="submit" className="fashion-btn-primary checkout__submit" disabled={fase === 'procesando'}>
+            {reintentable ? 'Reintentar pago' : `Pagar ${dinero(totalAmount)}`}
+          </button>
+          {tocados.enviar && !formularioValido && <p className="checkout-field-error" role="alert">Revisa los campos marcados en rojo.</p>}
+          <p className="checkout-note">Solo guardamos la marca y los últimos 4 dígitos.</p>
         </aside>
-        </div>
-      </div>
+      </form>
 
       {fase === 'procesando' && (
         <div className="checkout-processing" role="dialog" aria-modal="true" aria-labelledby="checkout-processing-title">

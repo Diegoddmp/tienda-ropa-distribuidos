@@ -29,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
 | Base | Archivo | Qué carga |
 |---|---|---|
 | `auth-db` | `database/datos-prueba/auth.sql` | 3 cuentas, 2 direcciones, 1 evento de auditoría |
-| `catalog-db` | `database/datos-prueba/catalog.sql` | 7 productos con imagen de ejemplo y 12 variantes |
+| `catalog-db` | `database/datos-prueba/catalog.sql` | 62 productos con foto y sus variantes |
 | `sales-db` | `database/datos-prueba/sales.sql` | Stock de las 12 variantes, 3 pedidos, 4 pagos simulados, movimientos e historial |
 
 Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en 1001.
@@ -66,7 +66,7 @@ imagenes/productos/
   CREDITOS.md   autor, licencia y fuente de cada foto
 ```
 
-Los 24 productos de prueba (8 de hombre, 7 de mujer, 6 de niños y 3 unisex) usan fotos con licencia libre (dominio público, CC0, CC BY o CC BY-SA) de Wikimedia Commons y Flickr. Si agregas fotos de otra fuente, anota su licencia en `CREDITOS.md`.
+Los 62 productos de prueba (19 de hombre, 19 de mujer, 13 de niños y 11 unisex) usan fotos con licencia libre (dominio público, CC0, CC BY o CC BY-SA) de Wikimedia Commons y Flickr. Si agregas fotos de otra fuente, anota su licencia en `CREDITOS.md`.
 
 En la tienda, el menú **Mujer · Hombre · Niños** filtra el catálogo (`/?publico=mujer`, `/?publico=hombre`, `/?publico=ninos`). En el panel de administración, el formulario del producto tiene el campo **Público**.
 
@@ -340,7 +340,8 @@ Qué revisar:
 
 Entra como `admin@tienda.test` y abre **Administración**.
 
-- **Pedidos e inventario**: cambia el pedido 1002 a «preparando» y luego cancela otro pedido pagado. El stock se devuelve y el pago pasa a «reembolsado».
+- **Usuarios**: crea una cuenta, cambia su rol o desactívala.
+- **Pedidos**: cambia el pedido 1002 a «preparando» y luego cancela otro pedido pagado. El stock se devuelve y el pago pasa a «reembolsado».
 - Un cliente (`ana@tienda.test`) no debe poder entrar a Administración.
 - La tienda no muestra logs en ninguna pantalla, ni siquiera al administrador.
 
