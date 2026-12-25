@@ -1,7 +1,7 @@
 // NUEVO: servidor de integración aislado. Ejecuta las rutas reales con un pool en memoria.
 // No conecta a PostgreSQL ni modifica datos del proyecto.
 async function createMemoryServer(port = 0) {
-  const state = { stock: 8, orders: [], details: [], movements: [], history: [], payments: [], log: [], releases: [], failCommit: false, failRollback: false };
+  const state = { stock: 8, orders: [], details: [], movements: [], history: [], payments: [], notices: [], deliveries: [], log: [], releases: [], failCommit: false, failRollback: false };
   const variant = () => ({ id: 1, variante_id: 1, producto_id: 1, nombre: 'Prenda de integración', producto: 'Prenda de integración', talla: 'M', color: 'Negro', precio: '15.00', stock: state.stock });
   const product = () => ({ id: 1, nombre: variant().nombre, descripcion: 'Producto exclusivo del servidor de pruebas en memoria.', precio: '15.00', categoria: 'Camisetas', imagen_url: null, variantes: [{ id: 1, talla: 'M', color: 'Negro', stock: state.stock }] });
   const rows = (items) => ({ rows: items, rowCount: items.length });
@@ -54,6 +54,18 @@ async function createMemoryServer(port = 0) {
       state.details.push(item); return rows([item]);
     }
     if (text.startsWith('SELECT') && text.includes('FROM detalle_pedido')) return rows(state.details.filter((item) => item.pedido_id === Number(params[0])));
+    // ---- Entregas: los viajes se prueban en test-repartos.cjs ----
+    if (text.startsWith('INSERT INTO entregas')) { state.deliveries.push(params); return rows([]); }
+    if (text.includes('FROM entregas')) return rows([]);
+    // ---- Avisos de la administración ----
+    const visibles = () => state.notices.filter((a) => (a.usuario_id === null ? params[1] : String(a.usuario_id) === String(params[0])));
+    if (text.startsWith('INSERT INTO notificaciones')) {
+      const aviso = { id: String(state.notices.length + 1), usuario_id: params[0], pedido_id: params[1], tipo: params[2], mensaje: params[3], leida: false, creado_en: new Date().toISOString() };
+      state.notices.push(aviso); return rows([aviso]);
+    }
+    if (text.startsWith('SELECT COUNT(*)::int AS total FROM notificaciones')) return rows([{ total: visibles().filter((a) => !a.leida).length }]);
+    if (text.includes('FROM notificaciones')) return rows(visibles().reverse().slice(0, params[2]));
+    if (text.startsWith('UPDATE notificaciones')) { visibles().forEach((a) => { if (Number(a.id) <= Number(params[2])) a.leida = true; }); return rows([]); }
     if (text.startsWith('INSERT INTO historial_estado_pedido')) { state.history.push(params); return rows([]); }
     if (text.startsWith('SELECT') && text.includes('FROM pedidos') && /WHERE (p\.)?usuario_id/.test(text)) return rows([...state.orders].reverse().filter((order) => order.usuario_id === String(params[0])));
     if (text.startsWith('SELECT') && text.includes('FROM pedidos')) return rows(params.length ? state.orders.filter((order) => order.id === Number(params[0])) : [...state.orders].reverse());
@@ -71,7 +83,7 @@ async function createMemoryServer(port = 0) {
       let snapshot;
       return {
         async query(sql, params) {
-          if (sql === 'BEGIN') { snapshot = structuredClone({ stock: state.stock, orders: state.orders, details: state.details, movements: state.movements, history: state.history, payments: state.payments }); state.log.push('BEGIN'); return rows([]); }
+          if (sql === 'BEGIN') { snapshot = structuredClone({ stock: state.stock, orders: state.orders, details: state.details, movements: state.movements, history: state.history, payments: state.payments, notices: state.notices }); state.log.push('BEGIN'); return rows([]); }
           if (sql === 'COMMIT') { if (state.failCommit) throw new Error('Fallo de COMMIT simulado'); state.log.push('COMMIT'); return rows([]); }
           if (sql === 'ROLLBACK') {
             state.log.push('ROLLBACK');

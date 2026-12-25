@@ -6,19 +6,24 @@
 const { randomBytes } = require('node:crypto');
 const { AppError } = require('@tienda/shared');
 const { validarCompra, calcularTotal, asegurarStock } = require('../domain/purchase');
+const { validarEntrega } = require('../domain/delivery/envio');
 const { centavosATexto } = require('../domain/money');
+const { avisoDeCompra, avisoDeStock } = require('../domain/avisos');
 
 function nuevaReferencia() {
     return `SIM-${Date.now().toString(36).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
 class CheckoutService {
-    constructor({ paymentGateway, catalogClient, orderRepository, inventoryRepository, paymentRepository, transactions, notifier, logger }) {
+    constructor({ paymentGateway, catalogClient, orderRepository, inventoryRepository, paymentRepository, noticeRepository, deliveryRepository, tienda, transactions, notifier, logger }) {
         this.gateway = paymentGateway;
         this.catalog = catalogClient;
         this.orders = orderRepository;
         this.inventory = inventoryRepository;
         this.payments = paymentRepository;
+        this.notices = noticeRepository;
+        this.deliveries = deliveryRepository;
+        this.tienda = tienda;
         this.transactions = transactions;
         this.notifier = notifier;
         this.logger = logger;
@@ -26,6 +31,7 @@ class CheckoutService {
 
     async pagar({ usuario, clave, body }) {
         const { nombre, items, ids } = validarCompra(body, usuario);
+        const entrega = validarEntrega(body.entrega, this.tienda);
         const autorizacion = this.gateway.autorizar(body?.tarjeta);
 
         // Doble clic / reintento: si la clave ya se usó, se devuelve el mismo resultado sin cobrar de nuevo.
@@ -36,7 +42,7 @@ class CheckoutService {
         const catalogo = await this.catalog.obtenerVariantes(ids);
         const totalCentavos = calcularTotal(items, catalogo);
         const monto = centavosATexto(totalCentavos);
-        const compra = { usuario, clave, nombre, items, ids, catalogo, totalCentavos, monto, autorizacion };
+        const compra = { usuario, clave, nombre, items, ids, catalogo, totalCentavos, monto, autorizacion, entrega };
 
         return autorizacion.aprobado ? this.#aprobar(compra) : this.#rechazar(compra);
     }
@@ -57,7 +63,7 @@ class CheckoutService {
     }
 
     // ---------- Pago aprobado: pedido + pago + stock en una sola transacción ----------
-    async #aprobar({ usuario, clave, nombre, items, ids, catalogo, totalCentavos, monto, autorizacion }) {
+    async #aprobar({ usuario, clave, nombre, items, ids, catalogo, totalCentavos, monto, autorizacion, entrega }) {
         let resultado;
         try {
             resultado = await this.transactions.run('checkout_payment', async (db, tx) => {
@@ -74,9 +80,10 @@ class CheckoutService {
 
                 const stock = await this.inventory.bloquearStock(ids, db);
                 asegurarStock(items, stock, catalogo);
-                const { pedido, detalles } = await this.#registrarPedido(db, { usuario, nombre, items, catalogo, stock, totalCentavos });
+                const { pedido, detalles } = await this.#registrarPedido(db, { usuario, nombre, items, catalogo, stock, totalCentavos, entrega });
                 const pago = await this.payments.aprobar(pagoId, { pedidoId: pedido.id, motivo: autorizacion.motivo }, db);
-                return { pedido, detalles, pago };
+                const avisos = await this.#registrarAvisos(db, { pedido, items, catalogo, stock });
+                return { pedido, detalles, pago, avisos };
             });
         } catch (error) {
             if (error instanceof AppError && error.status === 409) {
@@ -88,7 +95,7 @@ class CheckoutService {
 
         if (resultado.yaProcesado) return this.#repetido(await this.payments.buscarPorClave(usuario.id, clave));
 
-        const { pedido, detalles, pago } = resultado;
+        const { pedido, detalles, pago, avisos } = resultado;
         this.logger.info('Pago simulado aprobado y pedido registrado', {
             type: 'business', event: 'payment_approved', paymentMethod: autorizacion.metodo,
             cardBrand: autorizacion.marca, itemCount: detalles.length, status: 201
@@ -106,12 +113,17 @@ class CheckoutService {
         // Eventos después del COMMIT: el pedido solo para administradores y el dueño.
         this.notifier.pedidoCreado(pedido, { pedido: pedidoConPago, detalles });
         this.notifier.inventarioActualizado();
+        this.notifier.avisosCreados(avisos);
         return { tipo: 'aprobado', pago, pedido: pedidoConPago, detalles };
     }
 
     // Inserta pedido, detalle, descuento de stock y movimientos dentro de la transacción.
-    async #registrarPedido(db, { usuario, nombre, items, catalogo, stock, totalCentavos }) {
-        const pedido = await this.orders.crear({ nombre, total: centavosATexto(totalCentavos), usuarioId: usuario.id }, db);
+    async #registrarPedido(db, { usuario, nombre, items, catalogo, stock, totalCentavos, entrega }) {
+        const { telefono, ...envio } = entrega;
+        const pedido = await this.orders.crear({
+            nombre, total: centavosATexto(totalCentavos), usuarioId: usuario.id, telefono, direccion: envio.direccion
+        }, db);
+        await this.deliveries.crear({ pedidoId: pedido.id, origen: this.tienda, ...envio, elegido: true }, db);
         const detalles = [];
 
         for (const item of items) {
@@ -130,6 +142,17 @@ class CheckoutService {
             }, db);
         }
         return { pedido, detalles };
+    }
+
+    // `stock` conserva las cantidades previas a la compra.
+    async #registrarAvisos(db, { pedido, items, catalogo, stock }) {
+        const unidades = items.reduce((total, item) => total + item.cantidad, 0);
+        const nuevos = [avisoDeCompra(pedido, unidades)];
+        for (const { variante_id: id, cantidad } of items) {
+            const aviso = avisoDeStock(catalogo.get(id), stock.get(id), stock.get(id) - cantidad);
+            if (aviso) nuevos.push({ ...aviso, pedidoId: pedido.id });
+        }
+        return this.notices.crearVarios(nuevos, db);
     }
 
     // Repite la respuesta de un intento ya procesado con la misma clave (idempotencia).

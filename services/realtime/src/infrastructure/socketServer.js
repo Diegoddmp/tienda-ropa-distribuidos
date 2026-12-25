@@ -1,9 +1,9 @@
 // Conexiones Socket.IO del servicio Realtime (antes vivían dentro de Sales).
 // - Sin token: conexión anónima. Solo recibe 'inventory:update' (el catálogo lo necesita).
-// - Con token válido: entra a la sala de su usuario y, si es administrador, a 'admins'.
+// - Con token válido: entra a la sala de su usuario y, con permiso pedidos:ver-todos, a 'admins'.
 // - Con token inválido o expirado: se rechaza la conexión.
 const { Server } = require('socket.io');
-const { verificarToken, esAdministrador, SALA_ADMINS, salaUsuario } = require('@tienda/shared');
+const { verificarToken, PERMISOS, tienePermiso, SALA_ADMINS, salaUsuario } = require('@tienda/shared');
 
 const INTERVALO_COMPROBACION_MS = 15_000;
 
@@ -40,7 +40,7 @@ function createSocketServer({ httpServer, corsOrigins, sessionChecker, logger, h
         if (usuario) {
             vigilarSesion(socket, usuario, sessionChecker);
             socket.join(salaUsuario(usuario.id));
-            if (esAdministrador(usuario)) socket.join(SALA_ADMINS);
+            if (tienePermiso(usuario, PERMISOS.PEDIDOS_VER_TODOS)) socket.join(SALA_ADMINS);
         }
 
         logger.debug('Cliente Socket.IO conectado', {

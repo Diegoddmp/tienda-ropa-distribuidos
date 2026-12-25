@@ -18,6 +18,10 @@ export const TARJETAS_PRUEBA_RESPALDO = [
   { numero: '5105105105105100', marca: 'mastercard', resultado: 'rechazado', descripcion: 'Tarjeta reportada como bloqueada' },
 ];
 
+export function dinero(valor) {
+  return `$${Number(valor || 0).toFixed(2)}`;
+}
+
 export function soloDigitos(valor) {
   return String(valor || '').replace(/\D/g, '');
 }

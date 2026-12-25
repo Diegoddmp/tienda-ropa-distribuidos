@@ -81,7 +81,6 @@
 .admin-catalogo .admin-catalogo__variantes-iniciales h3 { font-size: 13px; font-weight: 500; margin: 0 0 12px; }
 .admin-catalogo .admin-catalogo__variante-inicial { min-width: 0; margin: 0 0 10px; padding: 12px; border: 1px solid var(--admin-line); }
 .admin-catalogo .admin-catalogo__variante-inicial > button { margin-top: 10px; }
-.admin-catalogo #catalogo-variantes-panel { scroll-margin-top: 20px; }
 
 @media (max-width: 540px) {
   .admin-catalogo .admin-catalogo__columnas { grid-template-columns: minmax(0, 1fr); }

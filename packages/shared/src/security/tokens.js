@@ -1,8 +1,8 @@
 // Verificación del JWT emitido por Auth. Lo usan Catalog, Sales y Observability.
 const jwt = require('jsonwebtoken');
 const { AppError } = require('../errors/AppError');
+const { esRolValido } = require('./permissions');
 
-const ROLES = Object.freeze({ ADMIN: 'administrador', CLIENTE: 'cliente' });
 const EMISOR = 'tienda-auth';
 const AUDIENCIA = 'tienda-api';
 
@@ -31,7 +31,7 @@ function verificarToken(token) {
     }
 
     const id = Number(payload.sub);
-    if (!Number.isSafeInteger(id) || id <= 0 || !Object.values(ROLES).includes(payload.rol) ||
+    if (!Number.isSafeInteger(id) || id <= 0 || !esRolValido(payload.rol) ||
         !Number.isSafeInteger(payload.exp) || typeof payload.jti !== 'string' || !/^[0-9a-f-]{36}$/i.test(payload.jti)) {
         throw tokenInvalido();
     }
@@ -51,8 +51,4 @@ function leerToken(req) {
     return token;
 }
 
-function esAdministrador(usuario) {
-    return usuario?.rol === ROLES.ADMIN;
-}
-
-module.exports = { ROLES, EMISOR, AUDIENCIA, secretoJwt, verificarToken, leerToken, esAdministrador };
+module.exports = { EMISOR, AUDIENCIA, secretoJwt, verificarToken, leerToken };

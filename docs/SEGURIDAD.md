@@ -17,7 +17,7 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 |---|---|
 | `services/auth/src/routes/index.js` (rutas) y `services/auth/src/controllers/AuthController.js` | Registro, login, Google y `/me` |
 | `services/auth/src/infrastructure/security/JwtTokenSigner.js` | Firma del JWT (solo en Auth) |
-| `packages/shared/src/security/` | Verificación del JWT y middlewares `requerirAutenticacion`, `requerirRol`, `soloAdministrador` (una sola copia para todos los servicios) |
+| `packages/shared/src/security/` | Verificación del JWT y middlewares `requerirAutenticacion`, `requerirPermiso` y `conPermiso`, y la tabla de roles y permisos (una sola copia para todos los servicios) |
 | `services/realtime/src/infrastructure/socketServer.js` | Autenticación del handshake y salas de Socket.IO |
 | `services/auth/scripts/crear-admin.cjs` | Crea o promueve un administrador |
 
@@ -34,11 +34,11 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|
-| `POST /api/auth/registro` | `{ nombre, apellido?, correo, password }` | `201 { token, usuario }`. Siempre crea rol `cliente`. `409` si el correo existe. |
-| `POST /api/auth/login` | `{ correo, password }` | `200 { token, usuario }`. `401` con el mismo mensaje si el correo o la clave fallan. `403` si la cuenta está desactivada. |
+| `POST /api/auth/registro` | `{ nombre, apellido?, correo, password }` | `201 { token, usuario, permisos }`. Siempre crea rol `cliente`. `409` si el correo existe. |
+| `POST /api/auth/login` | `{ correo, password }` | `200 { token, usuario, permisos }`. `401` con el mismo mensaje si el correo o la clave fallan. `403` si la cuenta está desactivada. |
 | `POST /api/auth/google` | `{ credential }` (ID token de Google) | `201` la primera vez (crea la cuenta), luego `200`. |
 | `POST /api/auth/logout` | — (requiere token) | `204`; revoca la sesión actual en PostgreSQL. |
-| `GET /api/auth/me` | — (requiere token) | `200 { usuario }` |
+| `GET /api/auth/me` | — (requiere token) | `200 { usuario, permisos }` |
 
 Reglas de contraseña: 8 a 72 bytes, con letras y números. Se guarda con **bcryptjs** (costo 10). El login compara contra un hash ficticio cuando el correo no existe, para que el tiempo de respuesta no revele qué correos están registrados.
 
@@ -54,6 +54,45 @@ Reglas de contraseña: 8 a 72 bytes, con letras y números. Se guarda con **bcry
 
 La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere expiración y `jti`. Auth limita login por correo e IP durante una ventana de 60 segundos. Responde `429` y `Retry-After` cuando se alcanza el límite. El Gateway reemplaza el encabezado interno de IP. Los contadores viven en `auth-redis` (claves `auth:login:ip:<ip>` y `auth:login:cuenta:<correo>`, con expiración de 60 s), así que el límite es el mismo para todas las réplicas de Auth y no se reinicia al reiniciar el servicio. Si Redis no responde, Auth usa un contador en memoria y registra `dependency_unavailable`; sin `REDIS_URL` (arranque local) usa siempre memoria. Cómo ver los contadores: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#32-redis-auth-redis-catalog-redis).
 
+## Roles y permisos
+
+Los servicios comprueban **permisos**, no roles. La relación rol → permisos está en un solo archivo, `packages/shared/src/security/permissions.js`:
+
+| Permiso | Cliente | Administrador |
+|---|:-:|:-:|
+| `panel:acceder` | – | ✅ |
+| `pedidos:ver-todos` | – | ✅ |
+| `pedidos:despachar` (preparar, repartos y repartidores) | – | ✅ |
+| `pedidos:entregar` (de cualquier cliente) | – | ✅ |
+| `pedidos:cancelar` (de cualquier cliente) | – | ✅ |
+| `pagos:ver-todos` | – | ✅ |
+| `inventario:ajustar` | – | ✅ |
+| `catalogo:gestionar` | – | ✅ |
+| `usuarios:gestionar` | – | ✅ |
+| `logs:ver` | – | ✅ |
+
+La tienda vende solo en línea, por eso hay dos roles: el **cliente** compra y paga, y el **administrador** despacha. Quien se registra siempre es cliente; solo un administrador puede cambiar un rol.
+
+Con su propio pedido y sin ningún permiso, el dueño puede cancelarlo mientras está `pendiente` y confirmar que lo recibió (`entregado`) cuando el repartidor ya llegó. Esas reglas están en `services/sales/src/domain/orderPermissions.js`.
+
+**Agregar un rol:** una migración en `services/auth/migrations/` que inserte la fila en `roles`, y su entrada en `permissions.js`. No hay que tocar rutas ni servicios; sí reconstruir las imágenes, porque todas incluyen `packages/shared`.
+
+### Gestión de usuarios
+
+Requiere `usuarios:gestionar`. El Gateway reenvía `/api/usuarios` a Auth.
+
+| Método y ruta | Cuerpo o filtros | Respuesta |
+|---|---|---|
+| `GET /api/usuarios` | `buscar`, `rol`, `activo`, `pagina`, `limite` (máx. 100) | `200 { usuarios, total, pagina, limite }` |
+| `GET /api/usuarios/roles` | — | `200 [{ nombre, descripcion, permisos }]` |
+| `POST /api/usuarios` | `{ nombre, apellido?, correo, password, rol }` | `201 { usuario }`. `409` si el correo existe. |
+| `PATCH /api/usuarios/:id/rol` | `{ rol }` | `200 { usuario }` |
+| `PATCH /api/usuarios/:id/estado` | `{ activo }` | `200 { usuario }` |
+
+- Nadie puede cambiar su propio rol ni estado, y la tienda siempre conserva un administrador activo (`409`). Las filas de administradores se bloquean con `FOR UPDATE`, así que dos cambios simultáneos no rompen la regla.
+- Un cambio de rol o una desactivación invalida los tokens anteriores en la siguiente petición (`401`).
+- Cada cambio queda en `auditoria_eventos` de `auth_db`, en la misma transacción.
+
 ## Matriz de permisos
 
 | Ruta | Público | Cliente | Administrador |
@@ -65,7 +104,11 @@ La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere e
 | `POST /api/pagos/checkout` | 401 | ✅ | ✅ |
 | `GET /api/pedidos` | 401 | Solo los suyos | Todos |
 | `GET /api/pedidos/:id` | 401 | Solo los suyos (403 si es ajeno) | ✅ |
-| `PATCH /api/pedidos/:id/estado` | 401 | Solo cancelar uno suyo en `pendiente` | Cualquier transición válida |
+| `GET·PATCH /api/pedidos/:id/entrega`, `GET·POST /api/pedidos/:id/mensajes` | 401 | Solo el propio | ✅ |
+| `GET /api/pedidos/datos-entrega` | 401 | Solo su última dirección | ✅ |
+| `/api/repartos`, `/api/repartos/repartidores` | 401 | 403 | ✅ |
+| `GET /api/avisos`, `PATCH /api/avisos/leidos` | 401 | Solo los propios | ✅ |
+| `PATCH /api/pedidos/:id/estado` | 401 | Con uno suyo: cancelar en `pendiente` o confirmar la entrega cuando el repartidor llegó | Transiciones válidas, salvo `enviado`: solo con un reparto |
 
 ## Socket.IO
 

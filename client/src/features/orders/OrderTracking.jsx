@@ -1,22 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import socket from '../../shared/api/socket';
+import { useAuth } from '../auth/AuthContext';
 import { readApiError, publicErrorMessage } from '../../shared/api/apiError';
 import { obtenerPedido } from './ordersApi';
 import { etiquetaPago } from './estadoPago';
+import AccionesPedido from './AccionesPedido';
+import { useAccionesPedido } from './useAccionesPedido';
 import './OrderTracking.css';
 
+// El mapa se descarga solo al abrir un seguimiento.
+const EntregaEnVivo = lazy(() => import('../delivery/EntregaEnVivo'));
+
+// `next` explica qué falta y quién lo hace, para que el pedido nunca parezca detenido.
 const STEPS = [
-  { value: 'pendiente', label: 'Recibido', description: 'Tu pedido está registrado.' },
-  { value: 'preparando', label: 'En preparación', description: 'Estamos preparando tus prendas.' },
-  { value: 'enviado', label: 'Enviado', description: 'Tu pedido ha sido enviado.' },
-  { value: 'entregado', label: 'Entregado', description: 'Tu pedido ha sido entregado.' },
+  { value: 'pendiente', label: 'Confirmado', description: 'Recibimos tu compra.', next: 'En un momento empezamos a preparar tus prendas. No tienes que hacer nada: esta página se actualiza sola.', panel: 'Pagado. Pasa solo a preparación en un momento.' },
+  { value: 'preparando', label: 'En preparación', description: 'Alistamos tus prendas.', next: 'Estamos empacando tu ropa. Te avisaremos cuando el repartidor salga, con su nombre y el tiempo estimado.', panel: 'Listo para salir. Envíalo con un repartidor desde Repartos.' },
+  { value: 'enviado', label: 'Enviado', description: 'Tu pedido va en camino.', next: 'Tu pedido va en camino. Cuando el repartidor llegue, confirma con «Ya lo recibí».', panel: 'El repartidor lo lleva. El cliente confirma al recibirlo; si no lo hace, se confirma solo.' },
+  { value: 'entregado', label: 'Entregado', description: 'Pedido completado.', next: '¡Listo! Gracias por comprar en Lunaria.', panel: 'El pedido ya está con el cliente.' },
 ];
 const ALLOWED_STATUSES = [...STEPS.map((step) => step.value), 'cancelado'];
 
 // NUEVO: demostración local, sin buscador de IDs ni consultas a la lista de pedidos.
-export default function OrderTracking() {
+// `enPanel`: la abre la administración desde su panel, con sus textos y sin enlaces a la tienda.
+export default function OrderTracking({ enPanel = false }) {
+  const volver = enPanel ? { a: '/admin/pedidos', texto: 'Pedidos' } : { a: '/mis-pedidos', texto: 'Mis pedidos' };
   const { id } = useParams();
+  const { usuario } = useAuth();
   // La ruta exige sesión y el backend solo entrega pedidos propios (o todos al administrador).
   const allowed = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
   const [order, setOrder] = useState(null);
@@ -40,10 +50,10 @@ export default function OrderTracking() {
       setOrder({
         id: Number(data.pedido.id),
         estado: data.pedido.estado,
-        estadoPago: data.pedido.estado_pago || 'sin_pago',
-        marcaPago: data.pedido.marca_pago || null,
+        estado_pago: data.pedido.estado_pago || 'sin_pago',
         ultimos4: data.pedido.ultimos4_pago || null,
         total: data.pedido.total,
+        usuario_id: data.pedido.usuario_id,
       });
       setError('');
     }).catch((err) => {
@@ -78,29 +88,69 @@ export default function OrderTracking() {
     };
   }, [allowed, id, fetchOrder]);
 
+  const acciones = useAccionesPedido(fetchOrder);
+
   if (!allowed) {
-    return <section className="fashion-status"><span className="fashion-eyebrow">Seguimiento</span><h1>El número de pedido no es válido.</h1><p>Revisa tus pedidos para abrir el seguimiento correcto.</p><Link to="/" className="fashion-btn-outline">Volver a la colección</Link></section>;
+    return <section className="fashion-status"><span className="fashion-eyebrow">Seguimiento</span><h1>El número de pedido no es válido.</h1><p>Revisa tus pedidos para abrir el seguimiento correcto.</p><Link to={volver.a} className="fashion-btn-outline">{volver.texto}</Link></section>;
   }
 
   // NUEVO: al navegar entre referencias no se muestra temporalmente el estado de otro ID.
   const currentOrder = order?.id === Number(id) ? order : null;
   const activeStep = STEPS.findIndex((step) => step.value === currentOrder?.estado);
   const cancelled = currentOrder?.estado === 'cancelado';
+  const propio = Number(currentOrder?.usuario_id) === Number(usuario?.id);
 
   return (
     <section className="fashion-tracking" aria-labelledby="tracking-title">
-      <nav className="fashion-breadcrumb" aria-label="Ruta de navegación"><Link to="/">Colección</Link><span aria-hidden="true">/</span><span>Tu pedido</span></nav>
-      <header className="fashion-tracking-header"><div><span className="fashion-eyebrow">Seguimiento de tu compra</span><h1 id="tracking-title">Pedido #{id}</h1><p>Un paso más cerca de tu próximo favorito.</p></div><span className={`fashion-tracking-connection ${connected ? 'is-connected' : ''}`} role="status">{connected ? 'Actualizaciones en vivo' : 'Sin conexión · esperando reconexión'}</span></header>
+      <nav className="fashion-breadcrumb" aria-label="Ruta de navegación"><Link to={volver.a}>{volver.texto}</Link><span aria-hidden="true">/</span><span>Pedido #{id}</span></nav>
+      <header className="fashion-tracking-header">
+        <h1 id="tracking-title">Pedido #{id}</h1>
+        <span className={`fashion-tracking-connection ${connected ? 'is-connected' : ''}`} role="status">{connected ? 'Actualizaciones en vivo' : 'Sin conexión · esperando reconexión'}</span>
+      </header>
+      {acciones.aviso && <div className="fashion-feedback" role="status">{acciones.aviso}</div>}
+      {acciones.error && <div className="fashion-feedback fashion-feedback-error" role="alert">{acciones.error}</div>}
       {(loading || (!currentOrder && !error)) && <p className="fashion-tracking-loading" role="status">Consultando el estado de tu pedido…</p>}
       {error && <div className="fashion-feedback fashion-feedback-error" role="alert"><p>{error}{currentOrder ? ' Se muestra el último estado recibido.' : ''}</p><button type="button" className="fashion-btn-outline" onClick={fetchOrder}>Volver a intentar</button></div>}
       {currentOrder && (
         <>
-          <div className="fashion-tracking-current" role="status" aria-live="polite" aria-atomic="true"><span className="fashion-eyebrow">Estado actual{!connected || error ? ' · última información recibida' : ''}</span><h2>{cancelled ? 'Pedido cancelado' : STEPS[activeStep].label}</h2><p>{cancelled ? 'Este pedido ha sido cancelado.' : STEPS[activeStep].description}</p><p className={`fashion-tracking-payment is-${currentOrder.estadoPago}`}><span>Pago</span> {etiquetaPago(currentOrder.estadoPago)}{currentOrder.ultimos4 ? ` · tarjeta •••• ${currentOrder.ultimos4}` : ''}{currentOrder.total ? ` · ${Number(currentOrder.total).toFixed(2)}` : ''}</p></div>
-          {!cancelled && <ol className="fashion-tracking-steps" aria-label="Progreso del pedido">{STEPS.map((step, index) => <li key={step.value} className={index <= activeStep ? 'is-complete' : ''} aria-current={index === activeStep ? 'step' : undefined}><span className="fashion-tracking-step-number" aria-hidden="true">{index < activeStep ? '✓' : String(index + 1).padStart(2, '0')}</span><strong>{step.label}</strong><p>{index > activeStep ? 'Aún pendiente.' : step.description}</p></li>)}</ol>}
+          <div className={`fashion-tracking-current ${cancelled ? 'is-cancelled' : ''}`}>
+            <div role="status" aria-live="polite" aria-atomic="true">
+              <h2>{cancelled ? 'Pedido cancelado' : STEPS[activeStep].label}</h2>
+              <p>{cancelled ? 'Este pedido fue cancelado y no se enviará.' : STEPS[activeStep][enPanel ? 'panel' : 'next']}</p>
+              {(!connected || error) && <p>Última información recibida.</p>}
+            </div>
+            {propio && <AccionesPedido pedido={currentOrder} acciones={acciones} />}
+          </div>
+          {!cancelled && (
+            <ol className="fashion-tracking-steps" aria-label="Progreso del pedido">
+              {STEPS.map((step, index) => {
+                const done = index < activeStep || currentOrder.estado === 'entregado';
+                const current = index === activeStep && !done;
+                return (
+                  <li key={step.value} className={done ? 'is-complete' : current ? 'is-current' : ''} aria-current={index === activeStep ? 'step' : undefined}>
+                    <span className="fashion-tracking-step-number" aria-hidden="true">{done ? '✓' : index + 1}</span>
+                    <strong>{step.label}</strong>
+                    <p>{done || current ? step.description : index === activeStep + 1 ? 'Siguiente paso' : 'Más adelante'}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {!cancelled && (
+            <Suspense fallback={<p className="fashion-tracking-loading" role="status">Cargando el mapa…</p>}>
+              <EntregaEnVivo key={currentOrder.id} pedido={currentOrder}>
+                {propio && (
+                  <button type="button" className="fashion-btn-primary" onClick={() => acciones.confirmarEntrega(currentOrder)} disabled={acciones.ocupado === currentOrder.id}>
+                    {acciones.ocupado === currentOrder.id ? 'Confirmando…' : 'Ya lo recibí'}
+                  </button>
+                )}
+              </EntregaEnVivo>
+            </Suspense>
+          )}
+          <p className={`fashion-tracking-payment is-${currentOrder.estado_pago}`}><span>Pago</span> {etiquetaPago(currentOrder.estado_pago)}{currentOrder.ultimos4 ? ` · tarjeta •••• ${currentOrder.ultimos4}` : ''}{currentOrder.total ? ` · $${Number(currentOrder.total).toFixed(2)}` : ''}</p>
         </>
       )}
-      <p className="fashion-tracking-demo">Solo puedes ver el seguimiento de tus propios pedidos.</p>
-      <Link to="/mis-pedidos" className="fashion-back-link">← Mis pedidos</Link>
+      <Link to={volver.a} className="fashion-back-link">← {volver.texto}</Link>
     </section>
   );
 }

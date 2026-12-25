@@ -106,7 +106,7 @@ await conCaida('catalog', async () => {
   const compra = await api('/api/pagos/checkout', {
     method: 'POST', token, headers: { 'Idempotency-Key': randomUUID() },
     body: { items: [{ variante_id: recuperado.data[0].variante_id, cantidad: 1 }],
-      tarjeta: { numero: '4242424242424242', titular: 'Prueba', vencimiento: '12/30', cvv: '123' } }
+      entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero: '4242424242424242', titular: 'Prueba', vencimiento: '12/30', cvv: '123' } }
   });
   assert.ok([502, 504].includes(compra.status), String(compra.status));
 });

@@ -1,32 +1,36 @@
-/* NUEVO: estilos exclusivos de la vista de seguimiento. */
-.fashion-store .fashion-tracking { padding: 24px 0 12px; }
-.fashion-store .fashion-tracking-header { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: clamp(20px, 4vw, 34px); border: 1px solid var(--fashion-line); border-radius: 20px; background: linear-gradient(125deg, #fce5eb, #f0e1f1); }
-.fashion-store .fashion-tracking-header h1 { font-family: var(--fashion-display); font-size: clamp(36px, 4vw, 58px); font-weight: 400; line-height: 1.2; color: var(--fashion-plum); }
-.fashion-store .fashion-tracking-header p { margin-top: 14px; font-size: 12px; color: var(--fashion-muted); }
-.fashion-store .fashion-tracking-connection { padding: 12px 16px; border: 1px solid var(--fashion-line); color: var(--fashion-error); font-size: 11px; }
+/* Seguimiento: estado con su siguiente paso y una línea de progreso compacta. */
+.fashion-store .fashion-tracking { max-width: 1120px; margin: 0 auto; padding: 20px 0 12px; }
+.fashion-store .fashion-tracking-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 10px 0 16px; }
+.fashion-store .fashion-tracking-header h1 { font-family: var(--fashion-display); font-size: clamp(26px, 3vw, 36px); font-weight: 400; line-height: 1.2; color: var(--fashion-plum); }
+.fashion-store .fashion-tracking-connection { color: var(--fashion-error); font-size: 11px; }
+.fashion-store .fashion-tracking-connection::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: currentColor; }
 .fashion-store .fashion-tracking-connection.is-connected { color: var(--fashion-success); }
-.fashion-store .fashion-tracking-current { padding: 36px 0; }
-.fashion-store .fashion-tracking-current .fashion-eyebrow { margin-bottom: 12px; }
-.fashion-store .fashion-tracking-current h2 { font-family: var(--fashion-display); font-size: 32px; font-weight: 400; }
-.fashion-store .fashion-tracking-current p { margin-top: 10px; font-size: 13px; color: var(--fashion-muted); }
-.fashion-store .fashion-tracking-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; border: 1px solid var(--fashion-line); border-radius: 16px; overflow: hidden; background: var(--fashion-paper); box-shadow: var(--fashion-shadow); }
-.fashion-store .fashion-tracking-steps li { padding: 26px; border-right: 1px solid var(--fashion-line); color: var(--fashion-muted); }
-.fashion-store .fashion-tracking-steps li:last-child { border-right: 0; }
-.fashion-store .fashion-tracking-steps li.is-complete { background: var(--fashion-sand); color: var(--fashion-ink); }
-.fashion-store .fashion-tracking-step-number { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 20px; border: 1px solid #c9c6bb; border-radius: 50%; font-size: 10px; }
-.fashion-store .is-complete .fashion-tracking-step-number { background: var(--fashion-accent); color: white; border-color: var(--fashion-accent); }
-.fashion-store .fashion-tracking-steps strong { font-size: 12px; font-weight: 500; }
-.fashion-store .fashion-tracking-steps p { font-size: 11px; line-height: 1.8; margin-top: 8px; }
-.fashion-store .fashion-tracking-demo { margin-top: 28px; max-width: 620px; color: var(--fashion-muted); font-size: 11px; line-height: 1.8; }
+.fashion-store .fashion-tracking-current { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; padding: 22px 26px; border: 1px solid var(--fashion-line); border-radius: 18px; background: linear-gradient(125deg, #fce5eb, #f0e1f1); }
+.fashion-store .fashion-tracking-current.is-cancelled { background: var(--fashion-error-bg); }
+.fashion-store .fashion-tracking-current > div { flex: 1 1 320px; }
+.fashion-store .fashion-tracking-current h2 { font-family: var(--fashion-display); font-size: 26px; font-weight: 400; color: var(--fashion-plum); }
+.fashion-store .fashion-tracking-current p { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--fashion-ink); }
+.fashion-store .fashion-tracking-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 30px 0 24px; padding: 0; list-style: none; }
+.fashion-store .fashion-tracking-steps li { position: relative; padding: 0 8px; color: var(--fashion-muted); text-align: center; }
+.fashion-store .fashion-tracking-steps li + li::before { content: ''; position: absolute; top: 17px; right: 50%; width: 100%; height: 2px; background: var(--fashion-line); }
+.fashion-store .fashion-tracking-steps li.is-complete::before, .fashion-store .fashion-tracking-steps li.is-current::before { background: var(--fashion-accent); }
+.fashion-store .fashion-tracking-step-number { position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 auto 10px; border: 2px solid var(--fashion-line); border-radius: 50%; background: var(--fashion-paper); font-size: 12px; }
+.fashion-store .is-complete .fashion-tracking-step-number { border-color: var(--fashion-accent); background: var(--fashion-accent); color: #fff; }
+.fashion-store .is-current .fashion-tracking-step-number { border-color: var(--fashion-accent); color: var(--fashion-accent); animation: tracking-pulse 1.8s ease-out infinite; }
+.fashion-store .fashion-tracking-steps strong { font-size: 13px; font-weight: 600; }
+.fashion-store .fashion-tracking-steps :is(.is-complete, .is-current) strong { color: var(--fashion-ink); }
+.fashion-store .fashion-tracking-steps p { margin-top: 4px; font-size: 11px; line-height: 1.5; }
 .fashion-store .fashion-tracking-loading { padding-top: 28px; color: var(--fashion-muted); font-size: 13px; }
+.fashion-store .fashion-tracking .fashion-feedback { margin-bottom: 14px; }
 .fashion-store .fashion-tracking .fashion-feedback button { margin-top: 12px; }
-@media (max-width: 767px) {
-  .fashion-store .fashion-tracking-header { align-items: flex-start; flex-direction: column; gap: 20px; }
-  .fashion-store .fashion-tracking-steps { grid-template-columns: 1fr; }
-  .fashion-store .fashion-tracking-steps li { border-right: 0; border-bottom: 1px solid var(--fashion-line); padding: 20px; }
-  .fashion-store .fashion-tracking-steps li:last-child { border-bottom: 0; }
-  .fashion-store .fashion-tracking-step-number { margin-bottom: 12px; }
-}
-.fashion-store .fashion-tracking-payment { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding: 7px 12px; border: 1px solid var(--fashion-line); font-size: 11px; color: var(--fashion-muted); }
-.fashion-store .fashion-tracking-payment span { text-transform: uppercase; letter-spacing: 1.4px; font-size: 9px; align-self: center; }
+.fashion-store .fashion-tracking-payment { display: flex; flex-wrap: wrap; gap: 6px; width: fit-content; margin: 0 0 20px; padding: 7px 12px; border: 1px solid var(--fashion-line); border-radius: 10px; font-size: 12px; color: var(--fashion-muted); }
+.fashion-store .fashion-tracking-payment span { font-weight: 600; }
 .fashion-store .fashion-tracking-payment.is-aprobado { color: var(--fashion-success); border-color: #dbe4d5; background: #eef2ea; }
+@keyframes tracking-pulse { from { box-shadow: 0 0 0 0 rgb(157 41 81 / 40%); } to { box-shadow: 0 0 0 12px rgb(157 41 81 / 0%); } }
+@media (prefers-reduced-motion: reduce) { .fashion-store .is-current .fashion-tracking-step-number { animation: none; } }
+@media (max-width: 600px) {
+  .fashion-store .fashion-tracking-steps { grid-template-columns: 1fr; gap: 18px; }
+  .fashion-store .fashion-tracking-steps li { padding: 0 0 0 50px; text-align: left; min-height: 38px; }
+  .fashion-store .fashion-tracking-steps li + li::before { top: -20px; right: auto; left: 17px; width: 2px; height: 22px; }
+  .fashion-store .fashion-tracking-step-number { position: absolute; left: 0; top: 0; margin: 0; }
+}

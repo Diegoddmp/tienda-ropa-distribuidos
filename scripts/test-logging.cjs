@@ -69,7 +69,7 @@ test('Morgan, Winston y el middleware registran contexto seguro en el servicio c
         const request = (path, method, body) => fetch(sales.url + path, {
             method, headers: { ...headers, 'Idempotency-Key': randomUUID(), ...authHeader('admin') }, body: JSON.stringify(body)
         });
-        const purchase = { tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }, nombre_cliente: 'LOG_SENTINEL_NAME', items: [{ variante_id: 1, cantidad: 9 }] };
+        const purchase = { entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }, nombre_cliente: 'LOG_SENTINEL_NAME', items: [{ variante_id: 1, cantidad: 9 }] };
         await assertHttpError(await request('/api/pagos/checkout', 'POST', purchase), 409);
         purchase.items[0].cantidad = 1;
         assert.equal((await request('/api/pagos/checkout', 'POST', purchase)).status, 201);

@@ -30,7 +30,7 @@ Cualquier vencimiento futuro (MM/AA) y cualquier CVV con el largo de la marca. E
 | Método y ruta | Acceso | Descripción |
 |---|---|---|
 | `GET /api/pagos/tarjetas-prueba` | Público | Lista de tarjetas de prueba. |
-| `POST /api/pagos/checkout` | Cliente o admin | Encabezado `Idempotency-Key: <uuid>`. Cuerpo: `{ "items": [{ "variante_id": 1, "cantidad": 2 }], "tarjeta": { "numero", "titular", "vencimiento": "MM/AA", "cvv" } }`. Respuestas: `201`, `200` (repetido), `400`, `402`, `409`, `502`/`504`. |
+| `POST /api/pagos/checkout` | Cliente o admin | Encabezado `Idempotency-Key: <uuid>`. Cuerpo: `{ "items": [{ "variante_id": 1, "cantidad": 2 }], "entrega": { "lat", "lng", "direccion", "telefono", "referencia"?, "tipo_envio": "hoy" o "manana" }, "tarjeta": { "numero", "titular", "vencimiento": "MM/AA", "cvv" } }`. Respuestas: `201`, `200` (repetido), `400`, `402`, `409`, `502`/`504`. |
 | `GET /api/pagos` | Cliente: los suyos; admin: todos | Historial de pagos. |
 | `GET /api/pagos/:referencia` | Dueño o admin | Un pago (`SIM-…`). |
 
@@ -44,6 +44,7 @@ $login = Invoke-RestMethod "$api/api/auth/login" -Method Post -ContentType 'appl
 $h = @{ Authorization = "Bearer $($login.token)"; 'Idempotency-Key' = [guid]::NewGuid().ToString() }
 $cuerpo = @{
     items = @(@{ variante_id = 1; cantidad = 1 })
+    entrega = @{ lat = -0.19; lng = -78.47; direccion = 'Calle de prueba 123'; telefono = '0990000000'; tipo_envio = 'hoy' }
     tarjeta = @{ numero = '4242424242424242'; titular = 'CLIENTE PRUEBA'; vencimiento = '12/30'; cvv = '123' }
 } | ConvertTo-Json -Depth 4
 Invoke-RestMethod "$api/api/pagos/checkout" -Method Post -Headers $h -ContentType 'application/json' -Body $cuerpo

@@ -48,7 +48,7 @@ export function DialogoCatalogo({ titulo, ocupado, error, cerrar, children }) {
   );
 }
 
-function AccionesFormulario({ ocupado, cerrar }) {
+export function AccionesFormulario({ ocupado, cerrar }) {
   return (
     <div className="admin-catalogo__acciones">
       <button type="submit" className="admin-catalogo__boton admin-catalogo__boton--principal">
@@ -108,15 +108,25 @@ function leerVariante(datos, prefijo = '', incluyeStock = false) {
   return campos;
 }
 
-export function FormularioVariante({ variante, ocupado, cerrar, guardar }) {
+// Sin `producto` (alta desde Stock), el formulario pide a qué prenda pertenece.
+export function FormularioVariante({ variante, producto, productos, ocupado, cerrar, guardar }) {
   return (
     <form onSubmit={(event) => {
       event.preventDefault();
-      guardar(leerVariante(new FormData(event.currentTarget), '', !variante), 'Revisa la talla, el color y las existencias iniciales.');
+      const datos = new FormData(event.currentTarget);
+      const destino = producto ?? productos.find((p) => String(p.id) === datos.get('producto_id'));
+      guardar(destino ? leerVariante(datos, '', !variante) : null, 'Revisa la prenda, la talla, el color y las existencias.', destino);
     }}>
       <fieldset className="admin-catalogo__formulario" disabled={ocupado}>
+        {producto ? <p>Prenda: <strong>{producto.nombre}</strong></p> : (
+          <label>Prenda
+            <select name="producto_id" defaultValue="" required>
+              <option value="" disabled>Selecciona una prenda</option>
+              {productos.filter((p) => p.activo && !p.inventario_pendiente).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </label>
+        )}
         <CamposVariante variante={variante} incluyeStock={!variante} incluyeSku />
-        {!variante && <p>Los ajustes posteriores se hacen en Inventario.</p>}
         <AccionesFormulario ocupado={ocupado} cerrar={cerrar} />
       </fieldset>
     </form>

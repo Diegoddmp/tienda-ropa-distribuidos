@@ -7,8 +7,12 @@ class OrderController {
         this.service = orderService;
     }
 
+    // GET /api/pedidos                 -> los que el usuario puede ver
+    // GET /api/pedidos?alcance=propios -> solo los suyos, sea cual sea su rol
     listar = async (req, res) => {
-        res.status(200).json(await this.service.listar(req.usuario));
+        const { alcance } = req.query;
+        if (alcance !== undefined && alcance !== 'propios') throw new AppError(400, 'Alcance no permitido');
+        res.status(200).json(await this.service.listar(req.usuario, { soloPropios: alcance === 'propios' }));
     };
 
     obtener = async (req, res) => {

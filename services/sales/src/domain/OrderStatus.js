@@ -15,10 +15,16 @@ const OrderStatus = Object.freeze({
     TRANSICIONES,
     ESTADOS,
     PENDIENTE: 'pendiente',
+    ENVIADO: 'enviado',
+    ENTREGADO: 'entregado',
     CANCELADO: 'cancelado',
 
     esValido(estado) {
         return ESTADOS.includes(estado);
+    },
+
+    esFinal(estado) {
+        return TRANSICIONES[estado]?.length === 0;
     },
 
     puedePasar(desde, hacia) {

@@ -39,4 +39,4 @@ Cómo conectarse a cada una: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#3-co
 | `activo` | `boolean` | Obligatorio. `true` por defecto. |
 | `creado_en`, `actualizado_en` | `timestamp with time zone` | Obligatorios. `now()` por defecto. |
 
-Auth ofrece registro, inicio de sesión, Google y revocación de sesiones. La [guía de seguridad](SEGURIDAD.md) documenta el contrato vigente.
+Auth ofrece registro, inicio de sesión, Google, revocación de sesiones y gestión de usuarios (`/api/usuarios`). La [guía de seguridad](SEGURIDAD.md) documenta el contrato vigente.

@@ -1,0 +1,90 @@
+import { useEffect, useState } from 'react';
+import { useAuth } from '../auth/AuthContext';
+import CambioLugar from './CambioLugar';
+import ChatPedido from './ChatPedido';
+import MapaEntrega from './MapaEntrega';
+import { segundosRestantes, textoRestante } from './recorrido';
+import { useEntrega } from './useEntrega';
+import './Entrega.css';
+
+function useAhora(activo) {
+  const [ahora, setAhora] = useState(() => performance.now());
+  useEffect(() => {
+    if (!activo) return undefined;
+    const reloj = setInterval(() => setAhora(performance.now()), 1000);
+    return () => clearInterval(reloj);
+  }, [activo]);
+  return ahora;
+}
+
+// El día se escribe con la fecha: «mañana» dejaría de ser cierto al abrir la página al día siguiente.
+function salida({ fecha_entrega: fecha }) {
+  if (!fecha) return 'Sale en el próximo reparto';
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  return `Entrega: ${new Date(anio, mes - 1, dia).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+}
+
+function situacion(entrega, ahora, restante) {
+  if (entrega.estado === 'entregado') return ['Pedido entregado', '¡Disfruta tu compra!'];
+  if (entrega.estado !== 'enviado') return [salida(entrega), 'Tu pedido está en la tienda. Te avisaremos cuando salga el repartidor.'];
+  if (entrega.espera) {
+    const { entregas_antes: antes, llega_en_segundos: llega } = entrega.espera;
+    const falta = Math.max(1, Math.ceil((llega - (ahora - entrega.recibidaEn) / 1000) / 60));
+    return [`Llega en unos ${falta} min`, `Ya salió de la tienda. Antes tiene ${antes === 1 ? '1 entrega' : `${antes} entregas`}.`];
+  }
+  return restante > 0 ? [`Llega en ${textoRestante(restante)}`, 'Va directo a la casa.'] : ['Llegó a la casa', 'Falta confirmar con «Ya lo recibí».'];
+}
+
+// Mapa, repartidor, cambio de lugar y chat de un pedido. `children` (confirmar) aparece cuando ya llegó.
+export default function EntregaEnVivo({ pedido, children }) {
+  const { usuario } = useAuth();
+  const { entrega, error, cargar, guardar } = useEntrega(pedido.id);
+  const [cambiando, setCambiando] = useState(false);
+  const [punto, setPunto] = useState(null);
+  const ahora = useAhora(entrega?.estado === 'enviado');
+
+  if (!entrega) {
+    return error
+      ? <div className="fashion-feedback fashion-feedback-error" role="alert"><p>{error}</p><button type="button" className="fashion-btn-outline" onClick={cargar}>Volver a intentar</button></div>
+      : <p className="fashion-tracking-loading" role="status">Cargando el mapa…</p>;
+  }
+
+  const activo = entrega.estado !== 'entregado' && pedido.estado !== 'entregado';
+  // `ahora` se renueva cada segundo: justo tras recibir datos puede ser un poco anterior.
+  const instante = Math.max(ahora, entrega.recibidaEn);
+  const restante = segundosRestantes(entrega, instante);
+  const enPuerta = entrega.estado === 'enviado' && !entrega.espera && restante <= 0;
+  const [titulo, detalle] = situacion(entrega, instante, restante);
+  const cerrar = () => { setCambiando(false); setPunto(null); };
+  const recargo = Number(entrega.recargo);
+
+  return (
+    <div className="entrega">
+      <section className="entrega-principal" aria-label="Entrega en vivo">
+        <MapaEntrega entrega={entrega} eligiendo={cambiando && activo} punto={cambiando ? punto : null} alElegir={cambiando && activo ? setPunto : null} />
+        <div className="entrega-ficha">
+          <div className="entrega-tiempo"><strong>{titulo}</strong><span>{detalle}</span></div>
+          {entrega.repartidor && (
+            <div className="entrega-repartidor">
+              <span className="entrega-avatar" aria-hidden="true">{entrega.repartidor.nombre[0]}</span>
+              <div><strong>{entrega.repartidor.nombre}</strong><span>{entrega.repartidor.vehiculo} · {entrega.repartidor.placa}</span></div>
+            </div>
+          )}
+          {enPuerta && children}
+          <p className="entrega-nota">Sale de: Tienda Lunaria, {entrega.tienda.direccion}</p>
+          {entrega.destino.direccion && <p className="entrega-nota">Llega a: {entrega.destino.direccion}{entrega.destino.referencia && ` · ${entrega.destino.referencia}`}</p>}
+          {recargo > 0 && (
+            <p className="entrega-recargo">Recargo por cambio de lugar: <strong>+${entrega.recargo}</strong><br />
+              Total con recargo: <strong>${(Number(pedido.total) + recargo).toFixed(2)}</strong> <small>(simulado, no se cobra a tu tarjeta)</small></p>
+          )}
+          {activo && (cambiando
+            ? <CambioLugar pedidoId={pedido.id} punto={punto} alElegir={setPunto} alCerrar={cerrar} alGuardar={(datos) => { guardar(datos); cerrar(); }} />
+            : <button type="button" className="fashion-btn-outline" onClick={() => setCambiando(true)}>Cambiar lugar de entrega</button>)}
+          <p className="entrega-simulado">Reparto simulado con fines académicos.</p>
+        </div>
+      </section>
+      <ChatPedido pedidoId={pedido.id} repartidor={entrega.repartidor?.nombre ?? 'Repartidor'} abierto={activo}
+        propio={Number(pedido.usuario_id) === Number(usuario?.id) ? 'cliente' : 'tienda'} />
+    </div>
+  );
+}

@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1 -Proyecto otro-proyecto
 # Se puede ejecutar varias veces: no duplica datos. Cuentas: admin@tienda.test, ana@tienda.test,
-# luis@tienda.test, todas con la clave Prueba123!
+# y luis@tienda.test, todas con la clave Prueba123!
 # (Este archivo usa solo caracteres ASCII para que Windows PowerShell 5.1 lo lea bien.)
 param(
     [string]$Proyecto = 'tienda-ropa'

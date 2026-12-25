@@ -1,4 +1,5 @@
 import { obtenerProductos } from './catalogApi';
+import PortadaCatalogo from './PortadaCatalogo';
 import { useState, useEffect, useCallback } from 'react';
 import ProductImage from '../../shared/ui/ProductImage';
 import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
@@ -126,17 +127,7 @@ const ProductCatalog = () => {
 
   return (
     <div className="fashion-catalog">
-      <section className="fashion-intro" aria-labelledby="collection-title">
-        <div className="fashion-intro-copy">
-          <span className="fashion-eyebrow">La colección Lunaria</span>
-          <h1 id="collection-title">Esenciales con <em>carácter.</em></h1>
-          <p>Prendas versátiles para vestir a tu manera, todos los días.</p>
-          <a href="#catalogo" className="fashion-btn-primary">Explorar la colección <span aria-hidden="true">↓</span></a>
-        </div>
-        <div className="fashion-intro-photo">
-          <img src="/lunaria-editorial.jpg" alt="Chaqueta rosa frambuesa sobre un fondo lila" width="1536" height="1024" fetchPriority="high" />
-        </div>
-      </section>
+      <PortadaCatalogo publico={publico} />
       {!stockDisponible && (
         <div className="fashion-feedback fashion-feedback-error" role="status">
           La disponibilidad no se puede confirmar en este momento. Puedes ver la colección; vuelve a intentar en unos segundos para comprar.

@@ -2,7 +2,7 @@
 -- Ejecutar con scripts/cargar-datos-prueba.ps1 o:
 --   Get-Content database/datos-prueba/auth.sql -Raw | docker compose exec -T auth-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 -- Se puede ejecutar varias veces: lo que ya existe no se duplica.
--- Contraseña de las tres cuentas: Prueba123!
+-- Contraseña de todas las cuentas: Prueba123!
 BEGIN;
 
 INSERT INTO usuarios (id, rol_id, nombre, apellido, correo, password_hash, telefono)
@@ -32,4 +32,4 @@ SELECT setval('auditoria_eventos_id_seq', GREATEST((SELECT MAX(id) FROM auditori
 
 COMMIT;
 
-SELECT u.id, u.correo, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id BETWEEN 1001 AND 1003 ORDER BY u.id;
+SELECT u.id, u.correo, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.correo LIKE '%@tienda.test' ORDER BY u.id;

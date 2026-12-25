@@ -32,6 +32,7 @@ function createAuthServer(overrides = {}) {
 
     const rutas = createRoutes(container);
     app.use('/api/auth', rutas.autenticacion);
+    app.use('/api/usuarios', rutas.usuarios);
     app.use(notFound);
     app.use(createErrorHandler({ logger }));
 

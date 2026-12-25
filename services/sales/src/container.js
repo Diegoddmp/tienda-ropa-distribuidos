@@ -8,6 +8,9 @@ const { logger } = require('./config/logger');
 const { InventoryRepository } = require('./repositories/InventoryRepository');
 const { OrderRepository } = require('./repositories/OrderRepository');
 const { PaymentRepository } = require('./repositories/PaymentRepository');
+const { NoticeRepository } = require('./repositories/NoticeRepository');
+const { DeliveryRepository } = require('./repositories/DeliveryRepository');
+const { DispatchRepository } = require('./repositories/DispatchRepository');
 const { CatalogClient } = require('./infrastructure/clients/CatalogClient');
 const { NullNotifier } = require('./infrastructure/events/EventBusNotifier');
 const { SimulatedCardGateway } = require('./domain/payment/SimulatedCardGateway');
@@ -15,9 +18,16 @@ const { InventoryService } = require('./services/InventoryService');
 const { OrderService } = require('./services/OrderService');
 const { CheckoutService } = require('./services/CheckoutService');
 const { PaymentService } = require('./services/PaymentService');
+const { NoticeService } = require('./services/NoticeService');
+const { OrderAutomationService } = require('./services/OrderAutomationService');
+const { DeliveryService } = require('./services/DeliveryService');
+const { DispatchService } = require('./services/DispatchService');
 const { InventoryController } = require('./controllers/InventoryController');
 const { OrderController } = require('./controllers/OrderController');
 const { PaymentController } = require('./controllers/PaymentController');
+const { NoticeController } = require('./controllers/NoticeController');
+const { DeliveryController } = require('./controllers/DeliveryController');
+const { DispatchController } = require('./controllers/DispatchController');
 
 /**
  * @param {{ pool?, catalogClient?, paymentGateway?, notifier?, sessionChecker? }} [overrides]
@@ -37,15 +47,34 @@ function buildContainer(overrides = {}) {
     const inventoryRepository = new InventoryRepository({ pool });
     const orderRepository = new OrderRepository({ pool });
     const paymentRepository = new PaymentRepository({ pool });
+    const noticeRepository = new NoticeRepository({ pool });
+    const deliveryRepository = new DeliveryRepository({ pool });
 
     // ---- servicios de negocio ----
     const comun = { transactions, notifier, logger };
     const inventoryService = new InventoryService({ inventoryRepository, catalogClient, ...comun });
-    const orderService = new OrderService({ orderRepository, inventoryRepository, paymentRepository, ...comun });
+    const { tienda, entregaConfirmarSegundos: confirmarSegundos } = config;
+    const dispatchService = new DispatchService({
+        dispatchRepository: new DispatchRepository({ pool }), orderRepository, deliveryRepository, noticeRepository, tienda, ...comun
+    });
+    const orderService = new OrderService({
+        orderRepository, inventoryRepository, paymentRepository, noticeRepository, deliveryRepository, dispatchService, confirmarSegundos, ...comun
+    });
     const checkoutService = new CheckoutService({
-        paymentGateway, catalogClient, orderRepository, inventoryRepository, paymentRepository, ...comun
+        paymentGateway, catalogClient, orderRepository, inventoryRepository, paymentRepository, noticeRepository, deliveryRepository, tienda, ...comun
     });
     const paymentService = new PaymentService({ paymentRepository, paymentGateway });
+    const deliveryService = new DeliveryService({ orderRepository, deliveryRepository, noticeRepository, dispatchService, tienda, ...comun });
+    const { activo, prepararSegundos } = config.pedidosAutomaticos;
+    const orderAutomationService = new OrderAutomationService({
+        orderRepository, noticeRepository, ...comun,
+        pasos: activo ? [{ desde: 'pendiente', hacia: 'preparando', segundos: prepararSegundos }] : [],
+        tareas: [
+            () => deliveryService.avisarLlegadas(),
+            () => orderService.confirmarVencidas(),
+            () => dispatchService.finalizarRegresos()
+        ]
+    });
 
     // ---- controladores HTTP ----
     return {
@@ -54,6 +83,10 @@ function buildContainer(overrides = {}) {
         pool,
         auth,
         sessionChecker,
+        orderAutomationService,
+        noticeController: new NoticeController({ noticeService: new NoticeService({ noticeRepository }) }),
+        dispatchController: new DispatchController({ dispatchService }),
+        deliveryController: new DeliveryController({ deliveryService }),
         inventoryController: new InventoryController({ inventoryService }),
         orderController: new OrderController({ orderService }),
         paymentController: new PaymentController({ checkoutService, paymentService })

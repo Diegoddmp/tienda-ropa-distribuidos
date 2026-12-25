@@ -11,6 +11,7 @@ module.exports = {
     ...require('./src/logging/routeLabels'),
     ...require('./src/context/requestContext'),
     // seguridad
+    ...require('./src/security/permissions'),
     ...require('./src/security/tokens'),
     ...require('./src/security/SessionChecker'),
     ...require('./src/security/authMiddleware'),

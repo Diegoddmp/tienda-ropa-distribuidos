@@ -1,5 +1,5 @@
 // Adaptador HTTP de pagos simulados y checkout.
-const { AppError, errorBody, esAdministrador } = require('@tienda/shared');
+const { AppError, errorBody, PERMISOS, tienePermiso } = require('@tienda/shared');
 
 const CLAVE_VALIDA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REFERENCIA_VALIDA = /^SIM-[A-Z0-9-]{6,36}$/;
@@ -65,11 +65,11 @@ class PaymentController {
     };
 
     listar = async (req, res) => {
-        const admin = esAdministrador(req.usuario);
+        const verTodos = tienePermiso(req.usuario, PERMISOS.PAGOS_VER_TODOS);
         const pagos = await this.payments.listar(req.usuario);
         res.status(200).json(pagos.map((fila) => ({
             ...pagoPublico(fila),
-            ...(admin ? { usuario_id: Number(fila.usuario_id) } : {})
+            ...(verTodos ? { usuario_id: Number(fila.usuario_id) } : {})
         })));
     };
 

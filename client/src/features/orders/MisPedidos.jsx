@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import socket from '../../shared/api/socket';
-import { cambiarEstadoPedido, listarPedidos } from './ordersApi';
+import { listarMisPedidos } from './ordersApi';
+import AccionesPedido from './AccionesPedido';
+import { useAccionesPedido } from './useAccionesPedido';
 import { readApiError, publicErrorMessage } from '../../shared/api/apiError';
 import { etiquetaPago } from './estadoPago';
 import '../auth/Auth.css';
 
 const ETIQUETAS = {
-  pendiente: 'Recibido',
+  pendiente: 'Confirmado',
   preparando: 'En preparación',
   enviado: 'Enviado',
   entregado: 'Entregado',
@@ -20,12 +22,10 @@ export default function MisPedidos() {
   const [pedidos, setPedidos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [aviso, setAviso] = useState('');
-  const [cancelando, setCancelando] = useState(null);
 
   const cargar = useCallback(async () => {
     try {
-      const respuesta = await listarPedidos();
+      const respuesta = await listarMisPedidos();
       if (!respuesta.ok) throw await readApiError(respuesta, 'No pudimos consultar tus pedidos.');
       setPedidos(await respuesta.json());
       setError('');
@@ -48,33 +48,15 @@ export default function MisPedidos() {
     };
   }, [cargar]);
 
-  const cancelar = async (pedido) => {
-    if (!window.confirm(`¿Cancelar el pedido #${pedido.id}? Las prendas vuelven al inventario${pedido.estado_pago === 'aprobado' ? ' y el pago se reembolsa (simulado)' : ''}.`)) return;
-    setCancelando(pedido.id);
-    setAviso('');
-    setError('');
-    try {
-      const respuesta = await cambiarEstadoPedido(pedido.id, {
-        estado: 'cancelado', observacion: 'Cancelado por el cliente',
-      });
-      if (!respuesta.ok) throw await readApiError(respuesta, 'No se pudo cancelar el pedido.');
-      const datos = await respuesta.json().catch(() => null);
-      setAviso(datos?.mensaje ? `Pedido #${pedido.id}: ${datos.mensaje}.` : `El pedido #${pedido.id} fue cancelado y las prendas volvieron al inventario.`);
-      await cargar();
-    } catch (err) {
-      setError(publicErrorMessage(err, 'No se pudo cancelar el pedido.'));
-    } finally {
-      setCancelando(null);
-    }
-  };
+  const acciones = useAccionesPedido(cargar);
 
   return (
     <section className="my-orders" aria-labelledby="my-orders-title">
       <span className="fashion-eyebrow">Tu cuenta</span>
       <h1 id="my-orders-title">Mis pedidos.</h1>
 
-      {aviso && <div className="fashion-feedback" role="status">{aviso}</div>}
-      {error && <div className="fashion-feedback fashion-feedback-error" role="alert">{error}</div>}
+      {acciones.aviso && <div className="fashion-feedback" role="status">{acciones.aviso}</div>}
+      {(error || acciones.error) && <div className="fashion-feedback fashion-feedback-error" role="alert">{error || acciones.error}</div>}
       {cargando && <p className="my-orders-empty" role="status">Consultando tus pedidos…</p>}
 
       {!cargando && pedidos.length === 0 && !error && (
@@ -97,11 +79,7 @@ export default function MisPedidos() {
               </div>
               <div className="my-orders-actions">
                 <Link to={`/seguimiento/${pedido.id}`} className="fashion-btn-outline">Ver seguimiento</Link>
-                {pedido.estado === 'pendiente' && (
-                  <button type="button" className="fashion-btn-outline" onClick={() => cancelar(pedido)} disabled={cancelando === pedido.id}>
-                    {cancelando === pedido.id ? 'Cancelando…' : 'Cancelar pedido'}
-                  </button>
-                )}
+                <AccionesPedido pedido={pedido} acciones={acciones} />
               </div>
             </li>
           ))}

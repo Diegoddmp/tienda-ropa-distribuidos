@@ -33,7 +33,7 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
     ...(body ? { body: JSON.stringify(body) } : {})
   });
   const comprar = (body) => request('/pagos/checkout', 'POST', { ...body,
-    tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }
+    entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }
   }, 'cliente');
   const noRecibe = (client, event) => {
     let count = 0;
@@ -122,20 +122,22 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
   await t.test('estados: transiciones válidas, historial y rechazo de saltos', async () => {
     await assertHttpError(await request('/pedidos/1/estado', 'PATCH', { estado: 'entregado' }), 409);
     await assertHttpError(await request('/pedidos/1/estado', 'PATCH', { estado: 'pendiente' }), 409);
-    for (const estado of ['preparando', 'enviado']) {
+    for (const estado of ['preparando']) {
       const updates = [once(clients.admin, 'order:status'), once(clients.cliente, 'order:status')];
       assert.equal((await request('/pedidos/1/estado', 'PATCH', { estado })).status, 200);
       const events = await Promise.all(updates);
       assert.equal(events[0][0].id, 1); assert.equal(events[1][0].estado, estado);
       assert.equal((await (await request('/pedidos/1')).json()).pedido.estado, estado);
     }
+    await assertHttpError(await request('/pedidos/1/estado', 'PATCH', { estado: 'enviado' }), 409); // Solo sale con un reparto.
+    server.state.orders[0].estado = 'enviado';
     // Un pedido enviado ya no se puede cancelar.
     const cancelarEnviado = await assertHttpError(await request('/pedidos/1/estado', 'PATCH', { estado: 'cancelado' }), 409);
     assert.match(cancelarEnviado.detail, /entregado/);
     assert.equal((await request('/pedidos/1/estado', 'PATCH', { estado: 'entregado' })).status, 200);
     await assertHttpError(await request('/pedidos/1/estado', 'PATCH', { estado: 'cancelado' }), 409);
     assert.deepEqual(server.state.history.map((h) => [h[1], h[2], h[3]]),
-      [['pendiente', 'preparando', 1], ['preparando', 'enviado', 1], ['enviado', 'entregado', 1]]);
+      [['pendiente', 'preparando', 1], ['enviado', 'entregado', 1]]);
     assert.equal((await request('/pedidos/1/estado', 'PATCH', { estado: 'inexistente' })).status, 400);
     assert.equal(server.state.stock, 3, 'cambiar estados no toca el stock');
   });

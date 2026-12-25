@@ -69,7 +69,7 @@ Un `docker compose up` sin ese archivo vuelve a cerrar los puertos. Para dejarlo
 
 ### Datos de prueba
 
-Las bases nuevas solo traen roles y categorías. Para probar la tienda con datos **ficticios** (3 cuentas, 7 productos con stock, pedidos y pagos simulados), ejecuta con la tienda levantada:
+Las bases nuevas solo traen roles y categorías. Para probar la tienda con datos **ficticios** (3 cuentas, 62 productos con stock, pedidos y pagos simulados), ejecuta con la tienda levantada:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
@@ -175,9 +175,20 @@ Abre `http://localhost:5173` en el navegador. El frontend sigue usando `http://l
 
 ## Gestión del catálogo desde el panel
 
-Entra como administrador en `/admin` y abre **Categorías y productos**. Ahí puedes crear y editar categorías, eliminar categorías sin productos asociados, administrar el precio y la URL de la imagen de cada producto y gestionar sus variantes. Los productos y las variantes desactivados se siguen mostrando en el listado administrativo con su estado.
+Al iniciar sesión, el administrador entra directo a su panel (`/admin`), que no muestra las páginas de la tienda. Cada tarea tiene su ventana en el menú lateral:
 
-Crea al menos una variante con stock inicial al registrar un producto. Si el stock queda pendiente de sincronización, la fila lo indica y se actualiza cuando Sales confirma el alta. Para modificar existencias de variantes ya creadas, usa **Consultar o ajustar inventario** o entra en **Pedidos e inventario**. El formulario conserva la vista previa de la imagen y pide confirmación antes de eliminar o desactivar.
+| Ventana | Qué se hace |
+| --- | --- |
+| **Resumen** | Totales de pedidos, pedidos por enviar y prendas por terminarse |
+| **Pedidos** | Preparar, cancelar, marcar entregado, ver el mapa y contestar el chat |
+| **Repartos** | Elegir qué pedidos salen (para hoy o mañana) y con quién; seguir a los repartidores y su regreso en el mapa |
+| **Repartidores** | Agregar, editar y activar o desactivar empleados; ver sus entregas y tiempo promedio |
+| **Stock** | Agregar, editar, actualizar existencias y eliminar tallas y colores |
+| **Productos** | Crear, editar y eliminar prendas, con precio e imagen |
+| **Categorías** | Crear, editar y eliminar categorías sin productos |
+| **Usuarios y roles** | Crear cuentas, cambiar roles y activar o desactivar accesos |
+
+Eliminar un producto o una variante lo retira de la venta y conserva su historial. Si un alta queda pendiente de sincronización, la fila lo indica y se actualiza cuando Sales la confirma. Para ver la tienda, cierra sesión o entra con una cuenta de cliente. Qué puede hacer cada rol: [Seguridad](docs/SEGURIDAD.md#roles-y-permisos).
 
 ## API y consistencia
 
@@ -191,7 +202,7 @@ Crea al menos una variante con stock inicial al registrar un producto. Si el sto
 Las pruebas de abajo cubren los contratos REST, el formato de errores, la disponibilidad, las transacciones de Sales y Socket.IO. Las compras y ajustes de esta suite se ejecutan con un pool simulado en memoria. El [contrato de errores](docs/ERRORES_HTTP.md) incluye instrucciones para PowerShell y Postman.
 
 ```powershell
-node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js client/test/permisos.test.js client/test/recorrido.test.js client/test/envio.test.js scripts/test-permisos.cjs scripts/test-usuarios.cjs scripts/test-avisos.cjs scripts/test-entregas.cjs scripts/test-repartos.cjs scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
 npm.cmd test --prefix services/realtime
@@ -214,6 +225,7 @@ $env:E2E_API = 'http://localhost:3000/api'
 $env:E2E_ADMIN_CORREO = $env:ADMIN_CORREO
 $env:E2E_ADMIN_PASSWORD = $env:ADMIN_PASSWORD
 node scripts/e2e-seguridad.mjs
+node scripts/e2e-roles.mjs
 ```
 
 Para probar caídas utiliza un proyecto aislado con prefijo `tienda-verificacion-` y un puerto alternativo para el Gateway. El script `scripts/e2e-fallos.mjs` valida el nombre del proyecto y el puerto publicado antes de detener un servicio. Consulta [pruebas de tolerancia a fallos](docs/CONEXIONES_Y_PRUEBAS.md#tolerancia-a-fallos).
