@@ -43,6 +43,11 @@ class EventBusNotifier {
         this.#publicar('order:message', this.#salasDelPedido(pedido), { pedido_id: Number(pedido.id), mensajes });
     }
 
+    // `autor`: de quién eran los mensajes que se acaban de leer.
+    mensajesLeidos(pedido, { autor, hastaId }) {
+        this.#publicar('order:read', this.#salasDelPedido(pedido), { pedido_id: Number(pedido.id), autor, hasta_id: hastaId });
+    }
+
     // Solo a quien tiene pedidos:ver-todos y al dueño del pedido.
     #salasDelPedido(pedido) {
         const salas = [SALA_ADMINS];
@@ -64,6 +69,7 @@ class NullNotifier {
     avisosCreados() {}
     entregaActualizada() {}
     mensajesCreados() {}
+    mensajesLeidos() {}
     repartosActualizados() {}
 }
 

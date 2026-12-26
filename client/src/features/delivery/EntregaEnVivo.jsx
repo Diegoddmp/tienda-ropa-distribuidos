@@ -57,6 +57,7 @@ export default function EntregaEnVivo({ pedido, children }) {
   const [titulo, detalle] = situacion(entrega, instante, restante);
   const cerrar = () => { setCambiando(false); setPunto(null); };
   const recargo = Number(entrega.recargo);
+  const esCliente = Number(pedido.usuario_id) === Number(usuario?.id);
 
   return (
     <div className="entrega">
@@ -83,8 +84,7 @@ export default function EntregaEnVivo({ pedido, children }) {
           <p className="entrega-simulado">Reparto simulado con fines académicos.</p>
         </div>
       </section>
-      <ChatPedido pedidoId={pedido.id} repartidor={entrega.repartidor?.nombre ?? 'Repartidor'} abierto={activo}
-        propio={Number(pedido.usuario_id) === Number(usuario?.id) ? 'cliente' : 'tienda'} />
+      <ChatPedido pedidoId={pedido.id} abierto={activo} propio={esCliente ? 'cliente' : 'tienda'} otro={esCliente ? 'Tienda Lunaria' : 'Cliente'} />
     </div>
   );
 }

@@ -90,6 +90,7 @@ const libre = repartos.repartidores.find((r) => r.activo && r.estado === 'en_tie
 assert.ok(libre && repartos.por_despachar.some((p) => String(p.id) === String(pedido)));
 const despachar = (pedidos, token = admin.token) => llamar('/repartos', { method: 'POST', token, body: { repartidor_id: libre.id, pedidos } });
 await esperar(403, despachar([pedido], cliente.token), 'cliente despacha');
+assert.ok(repartos.por_despachar.find((p) => String(p.id) === String(pedido)).prendas.length === 1);
 const [salio, repetido] = (await Promise.all([despachar([pedido]), despachar([pedido])])).toSorted((a, b) => a.status - b.status);
 assert.deepEqual([salio.status, repetido.status], [201, 409], 'dos despachos simultáneos: solo sale uno');
 assert.match((await esperar(200, llamar('/avisos', { token: cliente.token }), 'avisos')).avisos[0].mensaje, /^Va en camino: .+ Llega en unos/);

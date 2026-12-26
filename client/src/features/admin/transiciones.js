@@ -15,7 +15,7 @@ const PERMISO_POR_ESTADO = {
   cancelado: PERMISOS.PEDIDOS_CANCELAR,
 };
 export const ETIQUETAS_ESTADO = {
-  pendiente: 'Pendiente', preparando: 'Preparando', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado',
+  pendiente: 'Por preparar', preparando: 'Preparado', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado',
 };
 
 export const esEstadoFinal = (estado) => !TRANSICIONES[estado]?.length;

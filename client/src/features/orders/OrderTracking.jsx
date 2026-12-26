@@ -14,8 +14,8 @@ const EntregaEnVivo = lazy(() => import('../delivery/EntregaEnVivo'));
 
 // `next` explica qué falta y quién lo hace, para que el pedido nunca parezca detenido.
 const STEPS = [
-  { value: 'pendiente', label: 'Confirmado', description: 'Recibimos tu compra.', next: 'En un momento empezamos a preparar tus prendas. No tienes que hacer nada: esta página se actualiza sola.', panel: 'Pagado. Pasa solo a preparación en un momento.' },
-  { value: 'preparando', label: 'En preparación', description: 'Alistamos tus prendas.', next: 'Estamos empacando tu ropa. Te avisaremos cuando el repartidor salga, con su nombre y el tiempo estimado.', panel: 'Listo para salir. Envíalo con un repartidor desde Repartos.' },
+  { value: 'pendiente', label: 'Confirmado', description: 'Recibimos tu compra.', next: 'La tienda va a preparar tus prendas. No tienes que hacer nada: esta página se actualiza sola.', panel: 'Pagado. Alístalo desde «Por preparar».' },
+  { value: 'preparando', label: 'Preparado', description: 'Tus prendas están listas.', next: 'Tu ropa ya está empacada. Te avisaremos cuando el repartidor salga, con su nombre y el tiempo estimado.', panel: 'Listo para salir. Envíalo con un repartidor desde Repartos.' },
   { value: 'enviado', label: 'Enviado', description: 'Tu pedido va en camino.', next: 'Tu pedido va en camino. Cuando el repartidor llegue, confirma con «Ya lo recibí».', panel: 'El repartidor lo lleva. El cliente confirma al recibirlo; si no lo hace, se confirma solo.' },
   { value: 'entregado', label: 'Entregado', description: 'Pedido completado.', next: '¡Listo! Gracias por comprar en Lunaria.', panel: 'El pedido ya está con el cliente.' },
 ];

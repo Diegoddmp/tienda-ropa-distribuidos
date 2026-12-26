@@ -11,9 +11,10 @@ const DUENO = { id: 5, rol: 'cliente' };
 const ADMIN = { id: 1, rol: 'administrador' };
 
 function preparar(estado = 'pendiente', actualizado = Date.now()) {
-    const pedido = { id: '7', usuario_id: '5', estado, actualizado_en: new Date(actualizado) };
+    const pedido = { id: '7', usuario_id: '5', nombre_cliente: 'Ana', estado, actualizado_en: new Date(actualizado) };
     const chat = [];
     const emitidos = [];
+    const avisosLeidos = [];
     let entrega = null;
     const service = new DeliveryService({
         tienda: TIENDA,
@@ -28,14 +29,15 @@ function preparar(estado = 'pendiente', actualizado = Date.now()) {
             enCaminoSinLlegar: async () => (pedido.estado === 'enviado' && !entrega?.llego_en ? ['7'] : []),
             marcarLlegada: async () => { entrega.llego_en = new Date(); },
             mensajes: async () => [...chat],
-            crearMensaje: async (m) => { chat.push(m); return m; }
+            crearMensaje: async (m) => { const nuevo = { id: chat.length + 1, leido_en: null, ...m }; chat.push(nuevo); return nuevo; },
+            marcarMensajesLeidos: async ({ autor, hastaId }) => chat.filter((m) => m.autor === autor && m.id <= Number(hastaId) && !m.leido_en).map((m) => { m.leido_en = new Date(); }).length
         },
-        noticeRepository: { crear: async (a) => a, crearVarios: async (a) => a },
+        noticeRepository: { crear: async (a) => a, crearVarios: async (a) => a, marcarChatLeido: async ({ usuarioId }) => { avisosLeidos.push(usuarioId); } },
         transactions: { run: (_n, fn) => fn({}) },
-        notifier: { entregaActualizada: () => emitidos.push('entrega'), repartosActualizados() {}, mensajesCreados: (_p, m) => emitidos.push(...m.map((x) => x.autor)), avisosCreados: (a) => emitidos.push(...a.map((x) => x.tipo)) },
+        notifier: { entregaActualizada: () => emitidos.push('entrega'), repartosActualizados() {}, mensajesCreados: (_p, m) => emitidos.push(...m.map((x) => x.autor)), mensajesLeidos: (_p, { autor }) => emitidos.push('leido:' + autor), avisosCreados: (a) => emitidos.push(...a.map((x) => x.tipo)) },
         logger: { info() {} }
     });
-    return { service, pedido, emitidos, chat };
+    return { service, pedido, emitidos, chat, avisosLeidos };
 }
 const es = (status) => (error) => error.status === status || error.statusCode === status;
 
@@ -72,22 +74,31 @@ test('corregir la dirección antes de preparar es gratis; después suma recargo 
     assert.equal(final.recargo, recargo);
     assert.notDeepEqual(final.ruta[0], ORIGEN);
     assert.ok(final.transcurrido_segundos < 2);
-    assert.deepEqual(emitidos.slice(0, 3), ['entrega', 'repartidor', 'cambio_entrega']);
+    assert.deepEqual(emitidos.slice(0, 3), ['entrega', 'cambio_entrega', 'entrega']);
     await assert.rejects(service.cambiarDestino({ pedidoId: '7', destino: { lat: 10, lng: 10 }, usuario: DUENO }), es(400));
 });
 
-test('chat: responde solo, avisa emergencias y cede el turno a la tienda', async () => {
-    const { service, pedido, emitidos, chat } = preparar();
+test('chat: solo escriben el cliente y la tienda, y cada uno sabe si lo leyeron', async () => {
+    const { service, pedido, emitidos, chat, avisosLeidos } = preparar();
     const decir = (texto, usuario = DUENO) => service.enviarMensaje({ pedidoId: '7', texto, usuario });
-    assert.match((await decir('¿Dónde está mi pedido?'))[1].texto, /en la tienda/);
-    assert.deepEqual(emitidos, ['cliente', 'repartidor'], 'una pregunta frecuente no molesta a la tienda');
+    const leer = (hastaId, usuario) => service.marcarLeidos({ pedidoId: '7', hastaId, usuario });
+    assert.equal((await decir('¿Dónde está mi pedido?')).length, 1, 'nadie responde solo');
+    assert.deepEqual(emitidos, ['cliente', 'mensaje_pedido'], 'siempre avisa a la tienda');
     await decir('Tengo una EMERGENCIA');
     assert.equal(emitidos.at(-1), 'emergencia');
-    await decir('Hola, le ayudo', ADMIN);
+    await leer('1', ADMIN);
+    assert.deepEqual(chat.map((m) => Boolean(m.leido_en)), [true, false], 'solo hasta donde leyó');
+    assert.equal(emitidos.at(-1), 'leido:cliente');
+    await decir('Ya sale, llega en 5 minutos', ADMIN);
     assert.equal(chat.at(-1).autor, 'tienda');
     assert.equal(emitidos.at(-1), 'mensaje_tienda');
-    assert.equal((await decir('gracias')).length, 1);
-    assert.equal(emitidos.at(-1), 'mensaje_pedido');
+    await leer('3', DUENO);
+    assert.ok(chat[2].leido_en && !chat[1].leido_en, 'nadie marca como leído lo propio');
+    assert.deepEqual(avisosLeidos, [null, DUENO.id]);
+    const antes = emitidos.length;
+    await leer('3', DUENO);
+    assert.equal(emitidos.length, antes, 'sin cambios no se avisa');
+    await assert.rejects(leer('3', { id: 9, rol: 'cliente' }), es(403));
     await assert.rejects(decir('hola', { id: 9, rol: 'cliente' }), es(403));
     await assert.rejects(service.obtener('7', { id: 9, rol: 'cliente' }), es(403));
     await assert.rejects(service.obtener('8', DUENO), es(404));
@@ -103,6 +114,6 @@ test('la llegada se avisa una sola vez, al cliente y a la tienda', async () => {
     pedido.actualizado_en = new Date(Date.now() - 600_000);
     await service.avisarLlegadas();
     await service.avisarLlegadas();
-    assert.deepEqual(emitidos, ['entrega', 'repartidor', 'llegada', 'llegada']);
-    assert.match(chat[0].texto, /Ya llegué a tu casa/);
+    assert.deepEqual(emitidos, ['entrega', 'llegada', 'llegada']);
+    assert.equal(chat.length, 0, 'en el chat solo escriben personas');
 });

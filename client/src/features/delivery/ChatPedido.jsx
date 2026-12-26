@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { useChat } from './useChat';
+import { useVisible } from './useVisible';
+import './Entrega.css';
 
-const RAPIDOS = ['¿Dónde está mi pedido?', 'Quiero cambiar la ubicación', 'Voy a demorar en salir', 'Tengo una emergencia'];
+const RAPIDOS = ['¿Dónde está mi pedido?', 'No estoy en casa', 'Voy a demorar en salir', 'Tengo una emergencia'];
+const hora = (fecha) => new Date(fecha).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+// Conversación entre el cliente y la tienda; nadie responde de forma automática.
 // `propio`: autor que corresponde a quien mira ('cliente' o 'tienda'); sus mensajes van a la derecha.
-export default function ChatPedido({ pedidoId, repartidor, propio, abierto }) {
-  const { mensajes, error, enviando, enviar } = useChat(pedidoId);
+export default function ChatPedido({ pedidoId, propio, otro, abierto }) {
+  const { mensajes, error, enviando, enviar, marcarLeidos } = useChat(pedidoId);
   const [texto, setTexto] = useState('');
   const lista = useRef(null);
-  const nombres = { cliente: 'Cliente', tienda: 'Tienda Lunaria', repartidor: `${repartidor} · respuesta automática` };
+  const visible = useVisible(lista);
+  const sinLeer = mensajes.findLast((m) => m.autor !== propio && !m.leido_en)?.id;
+  const ultimo = mensajes.at(-1);
 
   useEffect(() => { lista.current.scrollTop = lista.current.scrollHeight; }, [mensajes]);
+  useEffect(() => { if (visible && sinLeer) marcarLeidos(sinLeer); }, [visible, sinLeer, marcarLeidos]);
 
   const mandar = async (event) => {
     event.preventDefault();
@@ -19,15 +26,16 @@ export default function ChatPedido({ pedidoId, repartidor, propio, abierto }) {
 
   return (
     <section className="chat-pedido" aria-labelledby="chat-titulo">
-      <h2 id="chat-titulo">Chat del pedido</h2>
+      <h2 id="chat-titulo">Chat con {otro}</h2>
       <div className="chat-lista" ref={lista} role="log" aria-live="polite" tabIndex={0} aria-label="Mensajes">
-        {mensajes.length === 0 && <p className="chat-vacio">{abierto ? 'Escribe si necesitas algo con tu entrega.' : 'No hubo mensajes en este pedido.'}</p>}
+        {mensajes.length === 0 && <p className="chat-vacio">{!abierto ? 'No hubo mensajes en este pedido.' : propio === 'cliente' ? 'Escríbenos si necesitas algo con tu entrega. Te responde una persona de la tienda.' : 'Todavía no hay mensajes. Puedes escribir primero.'}</p>}
         {mensajes.map((m) => (
           <div key={m.id} className={`chat-mensaje ${m.autor === propio ? 'is-propio' : ''}`}>
-            <span>{m.autor === propio ? 'Tú' : nombres[m.autor]} · {new Date(m.creado_en).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            <span>{m.autor === propio ? 'Tú' : otro} · {hora(m.creado_en)}</span>
             <p>{m.texto}</p>
           </div>
         ))}
+        {ultimo?.autor === propio && <p className="chat-visto">{ultimo.leido_en ? 'Visto' : 'Enviado'}</p>}
       </div>
       {error && <p className="entrega-error" role="alert">{error}</p>}
       {abierto ? (

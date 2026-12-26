@@ -1,8 +1,11 @@
-// Mapa de la administración: todos los repartidores en la calle, sus paradas y su regreso a la tienda.
+// Mapa de la administración: el camino completo de cada repartidor (tienda, paradas numeradas y regreso) y por dónde va.
 import { useEffect, useRef } from 'react';
 import { animar, crearMapa, crearMarcador, crearRuta, crearTienda, encuadrar } from '../../delivery/mapaBase';
-import { posicionEn, segundosTranscurridos } from '../../delivery/recorrido';
+import { partirRuta, segundosTranscurridos } from '../../delivery/recorrido';
+import { colorDe } from './colores';
 import '../../delivery/Entrega.css';
+
+const ESTILOS = { hecho: { opacity: 0.3 }, pendiente: { opacity: 0.7, weight: 4, dashArray: '3 9' } };
 
 export default function MapaRepartos({ panel }) {
   const contenedor = useRef(null);
@@ -19,17 +22,30 @@ export default function MapaRepartos({ panel }) {
     const puntos = [panel.tienda];
     const movimientos = [];
 
-    for (const { nombre, viaje } of panel.repartidores) {
+    for (const { id, nombre, viaje } of panel.repartidores) {
       if (!viaje?.tramo) continue;
       const tramo = { ...viaje.tramo, estado: 'enviado', recibidaEn: panel.recibidaEn };
       const moto = crearMarcador('is-repartidor', '🛵', nombre, 500).bindTooltip(nombre, { permanent: true, direction: 'top', offset: [0, -18] });
-      movimientos.push(() => moto.setLatLng(posicionEn(tramo.ruta, segundosTranscurridos(tramo, performance.now()) / tramo.duracion_segundos)));
-      capas.push(crearRuta(tramo.ruta), moto);
-      puntos.push(...tramo.ruta);
-      for (const parada of viaje.paradas.filter((p) => p.estado === 'enviado')) {
-        capas.push(crearMarcador('is-destino', '🏠', `Pedido #${parada.pedido_id}: ${parada.cliente}`).setLatLng(parada.destino));
-        puntos.push(parada.destino);
+      const color = colorDe(panel.repartidores, id);
+      const recorrido = crearRuta([], { color, ...ESTILOS.hecho });
+      const porRecorrer = crearRuta([], { color });
+      movimientos.push(() => {
+        const { hecho, falta } = partirRuta(tramo.ruta, segundosTranscurridos(tramo, performance.now()) / tramo.duracion_segundos);
+        recorrido.setLatLngs(hecho);
+        porRecorrer.setLatLngs(falta);
+        moto.setLatLng(falta[0]);
+      });
+      for (const { estado: avance, ruta } of viaje.camino) {
+        if (avance !== 'actual') capas.push(crearRuta(ruta, { color, ...ESTILOS[avance] }));
+        puntos.push(...ruta);
       }
+      capas.push(recorrido, porRecorrer, moto);
+      viaje.paradas.forEach((parada, i) => {
+        const entregado = parada.estado === 'entregado';
+        capas.push(crearMarcador(entregado ? 'is-entregado' : 'is-parada', entregado ? '✓' : i + 1,
+          `Parada ${i + 1}, pedido #${parada.pedido_id}: ${parada.cliente}${entregado ? ' (entregado)' : ''}`).setLatLng(parada.destino));
+        puntos.push(parada.destino);
+      });
     }
     const mover = () => movimientos.forEach((m) => m());
     mover();

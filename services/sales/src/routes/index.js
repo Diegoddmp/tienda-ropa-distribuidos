@@ -16,6 +16,7 @@ function createRoutes({ auth, inventoryController, orderController, paymentContr
     const pedidos = express.Router();
     pedidos.get('/', requerirAutenticacion, orderController.listar);
     pedidos.get('/datos-entrega', requerirAutenticacion, deliveryController.datosParaPagar);
+    pedidos.get('/conversaciones', ...conPermiso(PERMISOS.PEDIDOS_DESPACHAR), deliveryController.conversaciones);
     pedidos.get('/:id', requerirAutenticacion, orderController.obtener);
     pedidos.post('/', requerirAutenticacion, orderController.crearHeredado);
     pedidos.patch('/:id/estado', requerirAutenticacion, orderController.cambiarEstado);
@@ -26,6 +27,7 @@ function createRoutes({ auth, inventoryController, orderController, paymentContr
     pedidos.patch('/:id/entrega', requerirAutenticacion, deliveryController.cambiarDestino);
     pedidos.get('/:id/mensajes', requerirAutenticacion, deliveryController.mensajes);
     pedidos.post('/:id/mensajes', requerirAutenticacion, deliveryController.enviarMensaje);
+    pedidos.patch('/:id/mensajes/leidos', requerirAutenticacion, deliveryController.marcarLeidos);
 
     // /api/pagos
     const pagos = express.Router();

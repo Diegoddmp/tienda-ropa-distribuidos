@@ -4,7 +4,7 @@ import socket from '../../../shared/api/socket';
 import { publicErrorMessage } from '../../../shared/api/apiError';
 import { obtenerRepartos } from './repartosApi';
 
-const EVENTOS = ['connect', 'dispatch:update', 'order:status'];
+const EVENTOS = ['connect', 'order:new', 'dispatch:update', 'order:status'];
 
 export function useRepartos() {
   const [panel, setPanel] = useState(null);

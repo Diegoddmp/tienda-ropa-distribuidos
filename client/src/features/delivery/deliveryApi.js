@@ -22,6 +22,13 @@ export const cambiarEntrega = (id, cuerpo) => json(
 
 export const listarMensajes = (id) => json(apiFetch(`/api/pedidos/${id}/mensajes`), 'No pudimos cargar el chat.');
 
+export async function marcarMensajesLeidos(id, hastaId) {
+  const respuesta = await apiFetch(`/api/pedidos/${id}/mensajes/leidos`, { method: 'PATCH', body: { hasta_id: hastaId } });
+  if (!respuesta.ok) throw await readApiError(respuesta, 'No pudimos marcar los mensajes como leídos.');
+}
+
+export const listarConversaciones = () => json(apiFetch('/api/pedidos/conversaciones'), 'No se pudieron cargar los mensajes.');
+
 export const enviarMensaje = (id, texto) => json(
   apiFetch(`/api/pedidos/${id}/mensajes`, { method: 'POST', body: { texto } }), 'No pudimos enviar tu mensaje.',
 );

@@ -15,8 +15,7 @@ export default function AdminLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const operacion = useOperacionTienda();
-  const { conectado, pedidos } = operacion;
-  const porEnviar = pedidos.filter(({ estado }) => estado === 'preparando').length;
+  const { conectado } = operacion;
   const actual = SECCIONES.find(({ ruta }) => ruta === pathname);
 
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
@@ -32,10 +31,10 @@ export default function AdminLayout() {
       <aside className="admin-lateral">
         <p className="admin-lateral__marca">Lunaria<span>Administración</span></p>
         <nav aria-label="Ventanas del panel">
-          {SECCIONES.filter(({ permiso }) => puede(permiso)).map(({ ruta, etiqueta }) => (
+          {SECCIONES.filter(({ permiso }) => puede(permiso)).map(({ ruta, etiqueta, contar }) => (
             <NavLink key={ruta} to={ruta} end={ruta === '/admin'}>
               {etiqueta}
-              {ruta === '/admin/repartos' && porEnviar > 0 && <span className="admin-lateral__cuenta" aria-label={`${porEnviar} por enviar`}>{porEnviar}</span>}
+              {contar?.(operacion) > 0 && <span className="admin-lateral__cuenta">{contar(operacion)}</span>}
             </NavLink>
           ))}
         </nav>
@@ -48,7 +47,7 @@ export default function AdminLayout() {
         <header className="admin-barra">
           {actual && <h1>{actual.etiqueta}</h1>}
           <span className={`admin-barra__conexion ${conectado ? 'is-conectado' : ''}`} role="status">{conectado ? 'En vivo' : 'Sin conexión'}</span>
-          <CampanaAvisos key={usuario.id} vacio="Aquí verás las compras, los pedidos por enviar y las prendas por terminarse." />
+          <CampanaAvisos key={usuario.id} vacio="Aquí verás las compras, los repartos y las prendas por terminarse." />
         </header>
         <Outlet context={operacion} />
       </main>

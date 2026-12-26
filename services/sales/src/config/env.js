@@ -17,7 +17,7 @@ const config = Object.freeze({
     corsOrigins: ['http://localhost:5173', 'http://localhost:5174'],
     // Los pedidos pagados pasan solos a preparación. Con 'false' el administrador los mueve a mano.
     pedidosAutomaticos: Object.freeze({
-        activo: process.env.PEDIDOS_AUTOMATICOS !== 'false',
+        activo: process.env.PEDIDOS_AUTOMATICOS === 'true',
         prepararSegundos: segundos(process.env.PEDIDOS_PREPARAR_SEGUNDOS, 60),
         intervaloMs: 5000
     }),

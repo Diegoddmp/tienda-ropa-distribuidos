@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAvisos } from './useAvisos';
 import './CampanaAvisos.css';
 
 const rutaPedido = (aviso) => `/seguimiento/${aviso.pedido_id}`;
+const rutaMensajes = (aviso) => `/admin/mensajes?pedido=${aviso.pedido_id}`;
 
 // A dónde lleva cada tipo de aviso. Uno nuevo = una entrada.
 const TIPOS = {
-  pedido_nuevo: { ruta: () => '/admin/pedidos', accion: 'Ver pedidos' },
+  pedido_nuevo: { ruta: () => '/admin/preparacion', accion: 'Preparar' },
   por_aprobar: { ruta: (aviso) => `/admin/repartos?pedido=${aviso.pedido_id}`, accion: 'Elegir repartidor' },
   repartidor_libre: { ruta: () => '/admin/repartos', accion: 'Ver repartos' },
   stock_bajo: { ruta: () => '/admin/stock', accion: 'Reponer' },
   agotado: { ruta: () => '/admin/stock', accion: 'Reponer' },
-  mensaje_pedido: { ruta: rutaPedido, accion: 'Responder' },
-  emergencia: { ruta: rutaPedido, accion: 'Responder' },
-  mensaje_tienda: { ruta: rutaPedido, accion: 'Responder' },
+  mensaje_pedido: { ruta: rutaMensajes, accion: 'Responder', chat: true },
+  emergencia: { ruta: rutaMensajes, accion: 'Responder', chat: true },
+  mensaje_tienda: { ruta: rutaPedido, accion: 'Responder', chat: true },
 };
 const POR_DEFECTO = { ruta: (aviso) => (aviso.pedido_id ? rutaPedido(aviso) : '/'), accion: 'Ver mapa' };
 
@@ -45,6 +46,9 @@ export default function CampanaAvisos({ vacio }) {
   const { avisos, sinLeer, emergentes, error, marcarLeidos, cerrarEmergente } = useAvisos();
   const [abierta, setAbierta] = useState(false);
   const contenedor = useRef(null);
+  const { pathname, search } = useLocation();
+  // Con el chat abierto, el mensaje ya se ve ahí.
+  const visibles = emergentes.filter((aviso) => !(TIPOS[aviso.tipo]?.chat && TIPOS[aviso.tipo].ruta(aviso) === pathname + search));
 
   useEffect(() => {
     if (!abierta) return undefined;
@@ -84,7 +88,7 @@ export default function CampanaAvisos({ vacio }) {
       )}
 
       <div className="avisos-emergentes" role="status" aria-live="polite">
-        {!abierta && emergentes.map((aviso) => (
+        {!abierta && visibles.map((aviso) => (
           <Aviso key={aviso.id} aviso={aviso} alAbrir={() => cerrarEmergente(aviso.id)}>
             <button type="button" className="avisos-cerrar" onClick={() => cerrarEmergente(aviso.id)} aria-label="Cerrar aviso">×</button>
           </Aviso>

@@ -35,11 +35,13 @@ export function useAvisos() {
     Promise.resolve().then(cargar);
     socket.on('connect', cargar);
     socket.on('notice:new', alLlegar);
+    socket.on('order:read', cargar); // Leer un chat también marca sus avisos.
     if (!socket.connected) socket.connect();
     return () => {
       temporizadores.forEach(clearTimeout);
       socket.off('connect', cargar);
       socket.off('notice:new', alLlegar);
+      socket.off('order:read', cargar);
     };
   }, [cargar]);
 

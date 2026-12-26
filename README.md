@@ -179,10 +179,12 @@ Al iniciar sesión, el administrador entra directo a su panel (`/admin`), que no
 
 | Ventana | Qué se hace |
 | --- | --- |
-| **Resumen** | Totales de pedidos, pedidos por enviar y prendas por terminarse |
-| **Pedidos** | Preparar, cancelar, marcar entregado, ver el mapa y contestar el chat |
-| **Repartos** | Elegir qué pedidos salen (para hoy o mañana) y con quién; seguir a los repartidores y su regreso en el mapa |
+| **Resumen** | Pedidos por preparar, pedidos por enviar y prendas por terminarse |
+| **Por preparar** | Compras pagadas con sus prendas, primero las urgentes (hoy); marcarlas como preparadas |
+| **Repartos** | Elegir qué pedidos preparados salen hoy y con quién (los de mañana esperan su día); ver en vivo el camino completo de cada repartidor: paradas numeradas, qué entregó, qué le queda y su regreso |
+| **Mensajes** | Conversar con cada cliente viendo al lado el camino de su pedido; muestra lo que falta por leer |
 | **Repartidores** | Agregar, editar y activar o desactivar empleados; ver sus entregas y tiempo promedio |
+| **Todos los pedidos** | Historial, cancelar, marcar entregado, ver el mapa y el chat |
 | **Stock** | Agregar, editar, actualizar existencias y eliminar tallas y colores |
 | **Productos** | Crear, editar y eliminar prendas, con precio e imagen |
 | **Categorías** | Crear, editar y eliminar categorías sin productos |

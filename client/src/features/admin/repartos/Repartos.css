@@ -12,16 +12,39 @@
 .admin-panel .repartos-envio { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding-top: 14px; border-top: 1px solid var(--admin-line); }
 .admin-panel .repartos-envio label { display: grid; flex: 1 1 180px; gap: 5px; color: var(--admin-muted); font-size: 11px; }
 .admin-panel .repartos-error { margin: 0; color: var(--fashion-error); font-size: 12px; }
-.admin-panel .repartos .entrega-mapa { height: 360px; }
+.admin-panel .repartos .entrega-mapa { height: 420px; }
 .admin-panel .repartos-viajes, .admin-panel .repartos-viajes ol { margin: 0; padding: 0; list-style: none; }
 .admin-panel .repartos-viajes > li { padding: 16px 26px; border-top: 1px solid var(--admin-line); font-size: 12px; }
-.admin-panel .repartos-viajes > li > div { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .admin-panel .repartos-viajes p { margin: 3px 0 8px; color: var(--admin-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.admin-panel .repartos-viajes ol li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-variant-numeric: tabular-nums; }
-.admin-panel .repartos-viajes ol a { color: var(--fashion-accent); }
-.admin-panel .repartos-viajes .is-entregado { color: var(--fashion-success); }
+.admin-panel .repartos-leyenda { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 26px; color: var(--admin-muted); font-size: 11px; }
+.admin-panel .viaje-titulo { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.admin-panel .repartos-viajes .viaje-ahora { padding: 10px 14px; border-left: 4px solid var(--viaje); background: var(--admin-sand); color: inherit; font-size: 13px; }
+.admin-panel .viaje-cuenta { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 12px 0; }
+.admin-panel .viaje-cuenta dt { color: var(--admin-muted); font-size: 11px; }
+.admin-panel .viaje-cuenta dd { margin: 0; font-size: 14px; font-weight: 600; }
+.admin-panel .viaje-pasos li { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; padding-bottom: 14px; }
+.admin-panel .viaje-pasos li:not(:last-child)::before { content: ''; position: absolute; top: 26px; bottom: 0; left: 12px; border-left: 2px dashed var(--admin-line); }
+.admin-panel .viaje-pasos li.is-hecho::before { border-left: 2px solid var(--viaje); }
+.admin-panel .viaje-pasos li > span { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--viaje); border-radius: 50%; background: #fff; color: var(--viaje); font-size: 12px; font-weight: 700; }
+.admin-panel .viaje-pasos li:is(.is-hecho, .is-actual) > span { background: var(--viaje); color: #fff; }
+.admin-panel .viaje-pasos div { padding-top: 4px; overflow-wrap: anywhere; }
+.admin-panel .viaje-pasos strong { font-weight: 600; }
+.admin-panel .viaje-pasos a { color: var(--fashion-accent); font-weight: 600; }
+.admin-panel .viaje-pasos .viaje-escribir { margin-left: 12px; font-weight: 400; }
+.admin-panel .viaje-pasos small { display: block; color: var(--admin-muted); font-size: 11px; }
+.admin-panel .viaje-pasos em { padding-top: 4px; font-style: normal; font-variant-numeric: tabular-nums; }
+.admin-panel .viaje-pasos .is-hecho em { color: var(--fashion-success); }
 .admin-panel .repartos-estado { padding: 3px 10px; border-radius: 10px; background: var(--admin-sand); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .admin-panel .repartos-estado.is-en_tienda { background: var(--fashion-success-bg); color: var(--fashion-success); }
 .admin-panel .repartos-estado.is-entregando { background: var(--fashion-blush); color: var(--fashion-accent); }
 .admin-panel .repartos-estado.is-regresando { background: #fdf3df; color: #6d4a0c; }
+.admin-panel .repartos-espera { float: right; padding: 7px 0; color: var(--admin-muted); font-size: 11px; }
+.admin-panel .repartos-nuevo fieldset:disabled label { cursor: default; }
+.admin-panel .preparacion, .admin-panel .preparacion ul { margin: 0; padding: 0; list-style: none; }
+.admin-panel .preparacion > li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) auto; align-items: center; gap: 12px 24px; padding: 18px 26px; border-top: 1px solid var(--admin-line); font-size: 13px; overflow-wrap: anywhere; }
+.admin-panel .preparacion > li:first-child { border-top: 0; }
+.admin-panel .preparacion__pedido > * { display: block; }
+.admin-panel .preparacion span { color: var(--admin-muted); font-size: 11px; }
+.admin-panel .preparacion ul li { padding: 3px 0; }
+@media (max-width: 700px) { .admin-panel .preparacion > li { grid-template-columns: minmax(0, 1fr); } .admin-panel .preparacion button { justify-self: start; } }
 @media (max-width: 1100px) { .admin-panel .repartos { grid-template-columns: minmax(0, 1fr); } }

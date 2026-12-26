@@ -20,7 +20,7 @@ export function crearMarcador(clase, simbolo, titulo, zIndexOffset = 0) {
 export const crearTienda = () => crearMarcador('is-tienda', '🏬', 'Tienda Lunaria')
   .bindTooltip('Tienda Lunaria', { permanent: true, direction: 'bottom', offset: [0, 18] });
 
-export const crearRuta = (puntos = []) => L.polyline(puntos, { color: '#9d2951', weight: 5, opacity: 0.75 });
+export const crearRuta = (puntos = [], estilo = {}) => L.polyline(puntos, { color: '#9d2951', weight: 5, opacity: 0.75, ...estilo });
 
 export const encuadrar = (mapa, puntos) => mapa.fitBounds(L.latLngBounds(puntos), { padding: [40, 40], maxZoom: 15, animate: false });
 

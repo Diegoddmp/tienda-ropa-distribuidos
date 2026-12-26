@@ -4,7 +4,7 @@ const { AppError } = require('@tienda/shared');
 const { OrderStatus } = require('../domain/OrderStatus');
 const { calcularRecorrido, calcularTramo } = require('../domain/delivery/reparto');
 const { fechaLocal } = require('../domain/delivery/envio');
-const { PARADAS_MAXIMAS, ordenarParadas, estimarViaje } = require('../domain/delivery/viaje');
+const { PARADAS_MAXIMAS, ordenarParadas, estimarViaje, trazarViaje } = require('../domain/delivery/viaje');
 const { avisoDeSalida, avisoDeSiguiente, avisoDeRegreso } = require('../domain/avisos');
 
 const tramoPublico = ({ ruta, duracion, transcurrido }) => ({ ruta, duracion_segundos: duracion, transcurrido_segundos: transcurrido });
@@ -22,12 +22,13 @@ class DispatchService {
     }
 
     async panel() {
-        const [repartidores, pedidos] = await Promise.all([this.dispatch.repartidores(), this.dispatch.porDespachar()]);
+        const [repartidores, pedidos] = await Promise.all([this.dispatch.repartidores(), this.dispatch.enTienda()]);
         return {
             tienda: { lat: this.tienda.lat, lng: this.tienda.lng, direccion: this.tienda.direccion },
             hoy: fechaLocal(this.tienda.zona),
             paradas_maximas: PARADAS_MAXIMAS,
-            por_despachar: pedidos,
+            por_preparar: pedidos.filter((p) => p.estado === 'pendiente'),
+            por_despachar: pedidos.filter((p) => p.estado === 'preparando'),
             repartidores: await Promise.all(repartidores.map((r) => this.#presentar(r)))
         };
     }
@@ -47,7 +48,10 @@ class DispatchService {
 
             const entregas = [];
             for (const pedido of pedidos.values()) entregas.push(await this.deliveries.asegurar(pedido.id, this.tienda, db));
-            const paradas = ordenarParadas(this.tienda, entregas, fechaLocal(this.tienda.zona));
+            const hoy = fechaLocal(this.tienda.zona);
+            const futura = entregas.find((e) => e.fecha_entrega > hoy);
+            if (futura) throw new AppError(409, `El pedido #${futura.pedido_id} es para mañana: todavía no puede salir`);
+            const paradas = ordenarParadas(this.tienda, entregas);
             const viaje = await this.dispatch.crearViaje(repartidor.id, db);
             for (const [i, { pedido_id: pedidoId }] of paradas.entries()) {
                 await this.dispatch.asignar({ pedidoId, viajeId: viaje.id, orden: i + 1, repartidor }, db);
@@ -145,7 +149,7 @@ class DispatchService {
         return estimarViaje(await this.dispatch.paradas(viajeId, { soloPendientes: true }, db), this.tienda);
     }
 
-    async #presentar({ viaje_id: viajeId, viaje_estado: viajeEstado, regreso_lat, regreso_lng, regreso_desde, ...repartidor }) {
+    async #presentar({ viaje_id: viajeId, viaje_estado: viajeEstado, salio_en: salioEn, regreso_lat, regreso_lng, regreso_desde, ...repartidor }) {
         if (!viajeId) return { ...repartidor, estado: 'en_tienda', viaje: null };
         const paradas = await this.dispatch.paradas(viajeId);
         const pendientes = paradas.filter((p) => p.estado === OrderStatus.ENVIADO);
@@ -158,11 +162,14 @@ class DispatchService {
             estado: viajeEstado,
             viaje: {
                 id: viajeId,
+                salio_en: salioEn,
+                camino: trazarViaje(paradas, this.tienda, viajeEstado === 'regresando' ? { lat: regreso_lat, lng: regreso_lng } : null),
                 tramo: tramo ? tramoPublico(tramo) : null,
                 vuelve_en_segundos: viajeEstado === 'regresando' ? tramo.duracion - tramo.transcurrido : regreso,
                 paradas: paradas.map((p) => ({
                     pedido_id: Number(p.pedido_id), cliente: p.nombre_cliente, telefono: p.telefono_contacto, direccion: p.direccion,
                     destino: { lat: p.destino_lat, lng: p.destino_lng }, estado: p.estado, en_puerta: p.estado === OrderStatus.ENVIADO && Boolean(p.llego_en),
+                    prendas: p.prendas, entregado_en: p.estado === OrderStatus.ENTREGADO ? p.estado_desde : null,
                     llega_en_segundos: llegadas.get(String(p.pedido_id)) ?? null
                 }))
             }

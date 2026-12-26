@@ -4,14 +4,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import socket from "../../shared/api/socket";
 import { listarPedidos } from "../orders/ordersApi";
+import { listarConversaciones } from "../delivery/deliveryApi";
 import { listarInventario } from "./inventarioApi";
 
 export function useOperacionTienda() {
   const [conectado, setConectado] = useState(false);
   const [pedidos, setPedidos] = useState([]);
+  const [conversaciones, setConversaciones] = useState([]);
   const [inventario, setInventario] = useState([]);
   const [errorInventario, setErrorInventario] = useState("");
   const inventarioRequestRef = useRef(0);
+  const conversacionesRequestRef = useRef(0);
 
   // Consultar los pedidos guardados en PostgreSQL
   const obtenerPedidos = useCallback(async () => {
@@ -27,6 +30,17 @@ export function useOperacionTienda() {
 
     } catch (error) {
       console.error("Error al obtener pedidos:", error);
+    }
+  }, []);
+
+  // Chats con los clientes: el último mensaje de cada pedido y lo que falta por leer
+  const obtenerConversaciones = useCallback(async () => {
+    const requestId = ++conversacionesRequestRef.current;
+    try {
+      const datos = await listarConversaciones();
+      if (requestId === conversacionesRequestRef.current) setConversaciones(datos);
+    } catch (error) {
+      console.error("Error al obtener mensajes:", error);
     }
   }, []);
 
@@ -63,6 +77,7 @@ export function useOperacionTienda() {
       // Sincronizar datos al reconectarse
       obtenerPedidos();
       obtenerInventario();
+      obtenerConversaciones();
     };
 
     const desconectar = () => {
@@ -73,6 +88,8 @@ export function useOperacionTienda() {
     socket.on("disconnect", desconectar);
     socket.on("order:new", obtenerPedidos);
     socket.on("order:status", obtenerPedidos);
+    const eventosChat = ["order:message", "order:read", "order:status"];
+    eventosChat.forEach((evento) => socket.on(evento, obtenerConversaciones));
 
     // Escuchar cambios de inventario
     socket.on("inventory:update", obtenerInventario);
@@ -81,6 +98,7 @@ export function useOperacionTienda() {
     Promise.resolve().then(() => {
       obtenerPedidos();
       obtenerInventario();
+      obtenerConversaciones();
       setConectado(socket.connected);
     });
     socket.connect();
@@ -90,15 +108,16 @@ export function useOperacionTienda() {
       socket.off("disconnect", desconectar);
       socket.off("order:new", obtenerPedidos);
       socket.off("order:status", obtenerPedidos);
+      eventosChat.forEach((evento) => socket.off(evento, obtenerConversaciones));
       socket.off("inventory:update", obtenerInventario);
 
       // La conexión es compartida; otras vistas pueden seguir utilizándola.
     };
 
-  }, [obtenerPedidos, obtenerInventario]);
+  }, [obtenerPedidos, obtenerInventario, obtenerConversaciones]);
 
   return {
-    conectado, pedidos, inventario, errorInventario,
+    conectado, pedidos, conversaciones, inventario, errorInventario,
     obtenerPedidos, obtenerInventario,
   };
 }

@@ -42,7 +42,7 @@ test('una compra guarda y publica los avisos; cada quien lee los suyos', async (
     assert.deepEqual(await (await avisos('cliente')).json(), { avisos: [], sin_leer: 0 }, 'el cliente no ve los avisos de la tienda');
     const lista = await (await avisos('admin')).json();
     assert.equal(lista.sin_leer, 2);
-    assert.match(lista.avisos[1].mensaje, /pedido #1 de Ana, 4 prendas por \$60\.00/);
+    assert.match(lista.avisos[1].mensaje, /^Por preparar, sale HOY: pedido #1 de Ana, 4 prendas por \$60\.00/);
     const leer = (hasta) => avisos('admin', '/leidos', { method: 'PATCH', body: JSON.stringify({ hasta }) });
     assert.equal((await leer('x')).status, 400);
     assert.deepEqual(await (await leer('1')).json(), { sin_leer: 1 });
@@ -54,12 +54,12 @@ test('una compra guarda y publica los avisos; cada quien lee los suyos', async (
     assert.equal((await estado('cliente', 'enviado')).status, 403);
     assert.equal((await estado('admin', 'enviado')).status, 409, 'solo sale con un repartidor');
     assert.deepEqual(server.state.notices.slice(2).map((a) => [a.tipo, a.usuario_id === null]),
-        [['por_aprobar', true], ['pedido_estado', false]]);
+        [['pedido_estado', false]]);
     const delCliente = await (await avisos('cliente')).json();
     assert.equal(delCliente.sin_leer, 1);
-    assert.match(delCliente.avisos[0].mensaje, /^En preparación: /);
+    assert.match(delCliente.avisos[0].mensaje, /^Pedido preparado: /);
     assert.equal((await (await avisos('otroCliente')).json()).avisos.length, 0);
-    assert.deepEqual(publicados.slice(1).map((m) => m.salas[0] === 'admins'), [true, false]);
+    assert.deepEqual(publicados.slice(1).map((m) => m.salas[0] === 'admins'), [false]);
 });
 
 test('avance automático: sin pisar una cancelación y sin enviar sin aprobación', async () => {
@@ -87,7 +87,7 @@ test('avance automático: sin pisar una cancelación y sin enviar sin aprobació
     await servicio.procesar();
     assert.deepEqual(pedidos, { 1: 'preparando', 2: 'cancelado', 3: 'preparando' });
     assert.deepEqual(emitidos, [[1, 'preparando', 'aprobado']]);
-    assert.deepEqual(avisados, ['por_aprobar', 'pedido_estado']);
+    assert.deepEqual(avisados, ['pedido_estado']);
     assert.equal(tareas, 1);
     assert.ok(historial.every((h) => h.usuarioId === null && h.observacion === 'Avance automático'));
 });

@@ -40,6 +40,16 @@ class NoticeRepository {
         return rows[0].total;
     }
 
+    // Avisos de mensajes de un pedido: los del cliente (`usuarioId`) o los de la administración (null).
+    async marcarChatLeido({ pedidoId, usuarioId }, db = this.pool) {
+        await db.query(
+            `UPDATE notificaciones SET leida = TRUE
+             WHERE pedido_id = $1 AND usuario_id IS NOT DISTINCT FROM $2::bigint AND NOT leida
+               AND tipo IN ('mensaje_pedido', 'emergencia', 'mensaje_tienda')`,
+            [pedidoId, usuarioId]
+        );
+    }
+
     // Hasta un id: un aviso que llega mientras se abre la lista sigue sin leer.
     async marcarLeidos({ usuarioId, administracion, hastaId }, db = this.pool) {
         await db.query(

@@ -10,7 +10,7 @@ import '../auth/Auth.css';
 
 const ETIQUETAS = {
   pendiente: 'Confirmado',
-  preparando: 'En preparación',
+  preparando: 'Preparado',
   enviado: 'Enviado',
   entregado: 'Entregado',
   cancelado: 'Cancelado',

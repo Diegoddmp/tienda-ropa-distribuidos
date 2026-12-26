@@ -5,10 +5,10 @@ const { OrderStatus } = require('../domain/OrderStatus');
 const { centavosATexto } = require('../domain/money');
 const reparto = require('../domain/delivery/reparto');
 const { asegurarCobertura } = require('../domain/delivery/envio');
-const { responderA } = require('../domain/delivery/respuestas');
-const { avisosDeLlegada, avisosDeMensajeTienda } = require('../domain/avisos');
+const { avisosDeLlegada, avisoDeMensajeCliente, avisosDeMensajeTienda } = require('../domain/avisos');
 
 const MENSAJES_VISIBLES = 100;
+const CONVERSACIONES_VISIBLES = 100;
 
 class DeliveryService {
     constructor({ orderRepository, deliveryRepository, noticeRepository, dispatchService, transactions, notifier, logger, tienda }) {
@@ -39,7 +39,7 @@ class DeliveryService {
     }
 
     async cambiarDestino({ pedidoId, destino, direccion, referencia, usuario }) {
-        const { pedido, entrega, mensaje, aviso } = await this.transactions.run('change_delivery', async (db) => {
+        const { pedido, entrega, aviso } = await this.transactions.run('change_delivery', async (db) => {
             const pedido = this.#asegurarAcceso(await this.orders.bloquear(pedidoId, db), usuario, PERMISOS.PEDIDOS_DESPACHAR);
             this.#asegurarActivo(pedido);
             let actual = await this.#entregaDe(pedido, db);
@@ -56,19 +56,15 @@ class DeliveryService {
                 origen: enCamino ? reparto.calcularRecorrido(actual, pedido).posicion : this.tienda
             }, db);
             const extra = Number(recargo) > 0 ? ` Recargo de envío: $${recargo} (simulado).` : '';
-            const mensaje = await this.deliveries.crearMensaje({
-                pedidoId, autor: 'repartidor', texto: `Listo, ya tengo el nuevo lugar de entrega.${extra}`
-            }, db);
             const aviso = await this.notices.crear({
                 tipo: 'cambio_entrega', pedidoId, mensaje: `Cambio de entrega: pedido #${pedidoId} tiene un nuevo lugar.${extra}`
             }, db);
-            return { pedido, entrega, mensaje, aviso };
+            return { pedido, entrega, aviso };
         });
 
         this.logger.info('Lugar de entrega actualizado', { type: 'business', event: 'delivery_changed', status: 200 });
         this.notifier.entregaActualizada(pedido);
         this.notifier.repartosActualizados();
-        this.notifier.mensajesCreados(pedido, [mensaje]);
         this.notifier.avisosCreados([aviso]);
         return this.#presentar(pedido, entrega);
     }
@@ -78,25 +74,20 @@ class DeliveryService {
         return this.deliveries.mensajes(pedidoId, MENSAJES_VISIBLES);
     }
 
+    // Cada pedido con mensajes, el más reciente primero, para la ventana de la administración.
+    conversaciones() {
+        return this.deliveries.conversaciones(CONVERSACIONES_VISIBLES);
+    }
+
+    // El chat es entre personas: el cliente y la administración.
     async enviarMensaje({ pedidoId, texto, usuario }) {
         const { pedido, mensajes, avisos } = await this.transactions.run('send_message', async (db) => {
             const pedido = this.#asegurarAcceso(await this.orders.bloquear(pedidoId, db), usuario, PERMISOS.PEDIDOS_DESPACHAR);
             this.#asegurarActivo(pedido);
             const autor = esDueno(usuario, pedido) ? 'cliente' : 'tienda';
-            const previos = autor === 'cliente' ? await this.deliveries.mensajes(pedidoId, MENSAJES_VISIBLES, db) : [];
             const mensajes = [await this.deliveries.crearMensaje({ pedidoId, autor, texto }, db)];
-            const avisos = [];
-            if (autor === 'cliente') {
-                const { avisar, respuesta } = await this.#respuestaAutomatica(pedido, texto, db);
-                // Si una persona de la tienda ya está conversando, el repartidor automático no interrumpe.
-                const atiendeTienda = previos.findLast((m) => m.autor !== 'cliente')?.autor === 'tienda';
-                if (!atiendeTienda) mensajes.push(await this.deliveries.crearMensaje({ pedidoId, autor: 'repartidor', texto: respuesta }, db));
-                const tipo = avisar ?? (atiendeTienda ? 'mensaje_pedido' : null);
-                if (tipo) avisos.push(await this.notices.crear({ tipo, pedidoId, mensaje: textoDeAviso(tipo, pedidoId, texto) }, db));
-            } else {
-                avisos.push(...await this.notices.crearVarios(avisosDeMensajeTienda(pedido), db));
-            }
-            return { pedido, mensajes, avisos };
+            const nuevos = autor === 'cliente' ? [avisoDeMensajeCliente(pedido, texto)] : avisosDeMensajeTienda(pedido);
+            return { pedido, mensajes, avisos: await this.notices.crearVarios(nuevos, db) };
         });
 
         // El texto del chat no se escribe en los logs.
@@ -104,6 +95,17 @@ class DeliveryService {
         this.notifier.mensajesCreados(pedido, mensajes);
         if (avisos.length) this.notifier.avisosCreados(avisos);
         return mensajes;
+    }
+
+    // Quien mira el chat leyó lo que escribió la otra persona; sus avisos de esos mensajes también quedan leídos.
+    async marcarLeidos({ pedidoId, hastaId, usuario }) {
+        const pedido = this.#asegurarAcceso(await this.orders.buscar(pedidoId), usuario, PERMISOS.PEDIDOS_DESPACHAR);
+        const autor = esDueno(usuario, pedido) ? 'tienda' : 'cliente';
+        const leidos = await this.transactions.run('read_messages', async (db) => {
+            await this.notices.marcarChatLeido({ pedidoId, usuarioId: autor === 'tienda' ? usuario.id : null }, db);
+            return this.deliveries.marcarMensajesLeidos({ pedidoId, autor, hastaId }, db);
+        });
+        if (leidos) this.notifier.mensajesLeidos(pedido, { autor, hastaId });
     }
 
     // La llama la tarea periódica. Cada llegada se avisa una sola vez, aunque haya varias réplicas.
@@ -115,25 +117,14 @@ class DeliveryService {
                 const entrega = await this.#entregaDe(pedido, db);
                 if (entrega.llego_en || !reparto.calcularRecorrido(entrega, pedido).llego) return null;
                 await this.deliveries.marcarLlegada(id, db);
-                const mensaje = await this.deliveries.crearMensaje({
-                    pedidoId: id, autor: 'repartidor', texto: 'Ya llegué a tu casa con tu pedido. Cuando lo tengas, pulsa «Ya lo recibí».'
-                }, db);
-                return { pedido, mensaje, avisos: await this.notices.crearVarios(avisosDeLlegada(pedido, entrega.repartidor ?? 'El repartidor'), db) };
+                return { pedido, avisos: await this.notices.crearVarios(avisosDeLlegada(pedido, entrega.repartidor ?? 'El repartidor'), db) };
             });
             if (!resultado) continue;
             this.logger.info('El repartidor llegó al destino', { type: 'business', event: 'delivery_arrived', status: 200 });
             this.notifier.entregaActualizada(resultado.pedido);
             this.notifier.repartosActualizados();
-            this.notifier.mensajesCreados(resultado.pedido, [resultado.mensaje]);
             this.notifier.avisosCreados(resultado.avisos);
         }
-    }
-
-    async #respuestaAutomatica(pedido, texto, db) {
-        const { entrega, espera, duracion, transcurrido } = await this.#situacion(pedido, db);
-        return responderA(texto, {
-            estado: pedido.estado, envio: entrega.tipo_envio, antes: espera?.antes ?? 0, restante: espera?.segundos ?? duracion - transcurrido
-        });
     }
 
     #entregaDe(pedido, db) {
@@ -188,11 +179,6 @@ class DeliveryService {
             transcurrido_segundos: transcurrido
         };
     }
-}
-
-function textoDeAviso(tipo, pedidoId, texto) {
-    const corto = [...texto].slice(0, 120).join('');
-    return `${tipo === 'emergencia' ? 'Emergencia' : 'Mensaje'}: pedido #${pedidoId}, «${corto}»`;
 }
 
 module.exports = { DeliveryService };

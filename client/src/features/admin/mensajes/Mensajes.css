@@ -1,0 +1,21 @@
+.admin-panel .mensajes { display: grid; grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.admin-panel .mensajes:not(.is-abierto) { grid-template-columns: 320px minmax(0, 1fr); }
+.admin-panel .mensajes-vacio, .admin-panel .mensajes-parada { margin: 0; padding: 18px 26px; color: var(--admin-muted); font-size: 13px; }
+.admin-panel .mensajes-parada { color: inherit; }
+.admin-panel :is(.mensajes-parada, .mensajes-situacion .admin-panel__section-header) a { color: var(--fashion-accent); }
+.admin-panel .mensajes-lista { max-height: 70svh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.admin-panel .mensajes-lista a { display: grid; gap: 3px; padding: 14px 18px; border-bottom: 1px solid var(--admin-line); color: inherit; font-size: 13px; text-decoration: none; }
+.admin-panel .mensajes-lista a:hover, .admin-panel .mensajes-lista a.is-elegida { background: var(--fashion-blush); }
+.admin-panel .mensajes-lista :is(.mensajes-cliente, .mensajes-ultimo) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-panel .mensajes-lista :is(strong, .mensajes-ultimo > span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-panel .mensajes-lista :is(time, small) { flex-shrink: 0; color: var(--admin-muted); font-size: 11px; }
+.admin-panel .mensajes-ultimo > span { font-size: 12px; }
+.admin-panel .mensajes-lista b { display: grid; flex-shrink: 0; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--fashion-accent); color: #fff; font-size: 11px; }
+.admin-panel .mensajes .chat-lista { flex: none; height: 52svh; }
+.admin-panel .mensajes .entrega-mapa { height: 320px; }
+@media (max-width: 1250px) { .admin-panel .mensajes.is-abierto { grid-template-columns: 240px minmax(0, 1fr); } .admin-panel .mensajes-situacion { grid-column: 2; } }
+@media (max-width: 700px) {
+  .admin-panel .mensajes, .admin-panel .mensajes.is-abierto, .admin-panel .mensajes:not(.is-abierto) { grid-template-columns: minmax(0, 1fr); }
+  .admin-panel .mensajes-situacion { grid-column: 1; }
+  .admin-panel .mensajes.is-abierto .mensajes-lista { max-height: 180px; }
+}

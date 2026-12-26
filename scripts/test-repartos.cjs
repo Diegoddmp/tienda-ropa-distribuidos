@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { validarEntrega, fechaDeEntrega } = require('../services/sales/src/domain/delivery/envio');
-const { ordenarParadas, estimarViaje } = require('../services/sales/src/domain/delivery/viaje');
+const { ordenarParadas, estimarViaje, trazarViaje } = require('../services/sales/src/domain/delivery/viaje');
 const { DispatchService } = require('../services/sales/src/services/DispatchService');
 const { OrderService } = require('../services/sales/src/services/OrderService');
 
@@ -22,8 +22,8 @@ test('datos de entrega: obligatorios, dentro de la zona y con la fecha de la tie
     assert.equal(fechaDeEntrega('manana', TIENDA.zona, madrugada), '2027-01-01');
 });
 
-test('paradas: primero las de hoy, después la más cercana; el estimado crece con cada una', () => {
-    const orden = ordenarParadas(TIENDA, [parada(1, -0.181, '2026-01-11'), parada(2, -0.22), parada(3, -0.19), parada(4, -0.25, '2026-01-09')], '2026-01-10');
+test('paradas: siempre la más cercana; el estimado crece con cada una', () => {
+    const orden = ordenarParadas(TIENDA, [parada(1, -0.27), parada(2, -0.22), parada(3, -0.19), parada(4, -0.25)]);
     assert.deepEqual(orden.map((p) => p.pedido_id), [3, 2, 4, 1]);
     const [primera, ...resto] = orden;
     const viaje = [{ ...primera, viaje_id: 1, origen_lat: TIENDA.lat, origen_lng: TIENDA.lng, tramo_desde: new Date(0) }, ...resto];
@@ -56,7 +56,7 @@ function tienda() {
             const v = [...viajes.values()].find((x) => x.repartidor_id === r.id && x.estado !== 'terminado');
             return { ...r, viaje_id: v?.id ?? null, viaje_estado: v?.estado, regreso_lat: v?.regreso_lat, regreso_lng: v?.regreso_lng, regreso_desde: v?.regreso_desde };
         }),
-        porDespachar: async () => [...pedidos.values()].filter((p) => p.estado === 'preparando'),
+        enTienda: async () => [...pedidos.values()].filter((p) => ['pendiente', 'preparando'].includes(p.estado)),
         bloquearRepartidor: async (id) => repartidores.has(id) ? { ...repartidores.get(id), ocupado: ocupado(id) } : null,
         crearViaje: async (repartidorId) => { const v = { id: viajes.size + 1, repartidor_id: repartidorId, nombre: 'Carlos', estado: 'entregando' }; viajes.set(v.id, v); return v; },
         bloquearViaje: async (id) => viajes.get(id),
@@ -110,12 +110,28 @@ test('un repartidor sale con varios pedidos, los entrega en orden y vuelve a la 
     assert.deepEqual(t.avisos.at(-1), [null, 'Repartidor disponible']);
 });
 
+test('camino del viaje: tienda, paradas en orden y regreso, con lo recorrido marcado', () => {
+    const enCurso = { origen_lat: TIENDA.lat, origen_lng: TIENDA.lng, tramo_desde: new Date() };
+    const [una, dos] = [{ ...parada('1', -0.19), ...enCurso, estado: 'enviado' }, { ...parada('2', -0.22), tramo_desde: null, estado: 'enviado' }];
+    const resumen = (tramos) => tramos.map((t) => [t.pedido_id, t.estado, t.ruta[0].lat, t.ruta.at(-1).lat]);
+    assert.deepEqual(resumen(trazarViaje([una, dos], TIENDA)), [[1, 'actual', -0.18, -0.19], [2, 'pendiente', -0.19, -0.22], [null, 'pendiente', -0.22, -0.18]]);
+    const entregadas = [{ ...una, estado: 'entregado' }, { ...dos, ...enCurso, origen_lat: -0.19, estado: 'entregado' }];
+    assert.deepEqual(resumen(trazarViaje(entregadas, TIENDA, { lat: -0.22, lng: -78.48 })), [[1, 'hecho', -0.18, -0.19], [2, 'hecho', -0.19, -0.22], [null, 'actual', -0.22, -0.18]]);
+    // Entregada antes de su turno: no se dibuja un camino que nadie hizo.
+    assert.deepEqual(trazarViaje([una, { ...dos, estado: 'entregado' }], TIENDA).map((t) => t.pedido_id), [1, null]);
+});
+
 test('no sale un repartidor ocupado ni un pedido que no está listo', async () => {
     const t = tienda();
     const salir = (pedidoIds, repartidorId = 1) => t.dispatch.despachar({ repartidorId, pedidoIds, usuario: ADMIN });
     await assert.rejects(salir(['3']), { status: 409 });
     await assert.rejects(salir(['99']), { status: 404 });
     await assert.rejects(salir(['1'], 5), { status: 404 });
+    t.entregas.set('2', { ...t.entregas.get('2'), fecha_entrega: '2999-01-01' });
+    await assert.rejects(salir(['1', '2']), { status: 409 }, 'uno es para otro día');
+    const panel = await t.dispatch.panel();
+    assert.deepEqual([panel.por_preparar.length, panel.por_despachar.length], [1, 2]);
     await salir(['1']);
-    await assert.rejects(salir(['2']), { status: 409 });
+    t.entregas.set('2', parada('2', -0.19));
+    await assert.rejects(salir(['2']), { status: 409 }, 'el repartidor ya salió');
 });

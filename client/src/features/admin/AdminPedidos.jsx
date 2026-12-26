@@ -7,7 +7,7 @@ import { etiquetaPago } from "../orders/estadoPago";
 import { ETIQUETAS_ESTADO, esEstadoFinal, siguientesEstados } from "./transiciones";
 
 const ACCIONES = {
-  preparando: "Preparar", entregado: "Marcar entregado", cancelado: "Cancelar",
+  preparando: "Ya está preparado", entregado: "Marcar entregado", cancelado: "Cancelar",
 };
 
 // Un botón por cada paso permitido: el pedido avanza con un clic.
@@ -63,7 +63,7 @@ export default function AdminPedidos() {
 
       <section className="admin-panel__section" aria-labelledby="admin-panel-orders-title">
         <div className="admin-panel__section-header">
-          <div><h2 id="admin-panel-orders-title" className="admin-panel__section-title">Pedidos recibidos</h2><p>Los pedidos pagados se preparan solos. Tú decides con qué repartidor salen, en la ventana Repartos.</p></div>
+          <div><h2 id="admin-panel-orders-title" className="admin-panel__section-title">Pedidos recibidos</h2><p>Historial completo. Los nuevos se alistan en «Por preparar» y salen desde «Repartos».</p></div>
           <span className="admin-panel__count">{pedidos.length} pedidos</span>
         </div>
         <div className="admin-panel__table-scroll" role="region" aria-label="Tabla de pedidos; desplaza horizontalmente para ver todas las columnas" tabIndex={0}>

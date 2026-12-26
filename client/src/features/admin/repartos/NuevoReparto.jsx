@@ -1,11 +1,7 @@
 import { useState } from 'react';
 import { publicErrorMessage } from '../../../shared/api/apiError';
+import { agruparPorDia } from './grupos';
 import { despachar } from './repartosApi';
-
-const GRUPOS = [
-  { titulo: 'Para hoy', incluye: (pedido, hoy) => !pedido.fecha_entrega || pedido.fecha_entrega <= hoy },
-  { titulo: 'Para mañana', incluye: (pedido, hoy) => pedido.fecha_entrega > hoy },
-];
 
 // Elegir pedidos y repartidor. `inicial`: pedido que ya viene elegido desde la campana o desde Pedidos.
 export default function NuevoReparto({ panel, inicial, alEnviar }) {
@@ -20,7 +16,8 @@ export default function NuevoReparto({ panel, inicial, alEnviar }) {
     .toSorted((a, b) => new Date(a.disponible_desde) - new Date(b.disponible_desde));
   const repartidor = libres.find((r) => String(r.id) === elegido) ?? libres[0];
   // Un pedido pudo salir o cancelarse desde otra pantalla.
-  const seleccion = pedidos.map((p) => String(p.id)).filter((id) => marcados.has(id));
+  const grupos = agruparPorDia(pedidos, hoy);
+  const seleccion = (grupos.find((g) => g.urgente)?.pedidos ?? []).map((p) => String(p.id)).filter((id) => marcados.has(id));
 
   const marcar = (ids, activo) => {
     setError('');
@@ -46,22 +43,22 @@ export default function NuevoReparto({ panel, inicial, alEnviar }) {
     }
   };
 
-  if (!pedidos.length) return <p className="repartos-vacio">No hay pedidos por enviar. Cuando un pedido esté preparado aparecerá aquí.</p>;
+  if (!pedidos.length) return <p className="repartos-vacio">No hay pedidos por enviar. Cuando marques uno como preparado, aparecerá aquí.</p>;
 
   return (
     <form className="repartos-nuevo" onSubmit={enviar}>
-      {GRUPOS.map(({ titulo, incluye }) => {
-        const grupo = pedidos.filter((p) => incluye(p, hoy));
-        if (!grupo.length) return null;
+      {grupos.map(({ titulo, urgente, pedidos: grupo }) => {
         const ids = grupo.map((p) => String(p.id));
         const todos = ids.every((id) => marcados.has(id));
         return (
-          <fieldset key={titulo} disabled={enviando}>
+          <fieldset key={titulo} disabled={enviando || !urgente}>
             <legend>{titulo} ({grupo.length})</legend>
-            <button type="button" className="repartos-todos" onClick={() => marcar(ids, !todos)}>{todos ? 'Quitar todos' : 'Elegir todos'}</button>
+            {urgente
+              ? <button type="button" className="repartos-todos" onClick={() => marcar(ids, !todos)}>{todos ? 'Quitar todos' : 'Elegir todos'}</button>
+              : <span className="repartos-espera">Podrás enviarlos mañana</span>}
             {grupo.map((p) => (
               <label key={p.id}>
-                <input type="checkbox" checked={marcados.has(String(p.id))} onChange={(event) => marcar([String(p.id)], event.target.checked)} />
+                {urgente && <input type="checkbox" checked={marcados.has(String(p.id))} onChange={(event) => marcar([String(p.id)], event.target.checked)} />}
                 <span><strong>#{p.id} · {p.nombre_cliente}</strong>
                   <small>{[p.direccion ?? 'Sin dirección escrita', p.referencia, p.telefono_contacto].filter(Boolean).join(' · ')}</small></span>
               </label>

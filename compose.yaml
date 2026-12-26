@@ -248,7 +248,7 @@ services:
       DB_PASSWORD: ${SALES_DB_PASSWORD:?Configura SALES_DB_PASSWORD en el archivo .env}
       CATALOG_URL: http://catalog:3002
       # Pedidos pagados: pasan solos a preparando; el administrador aprueba el envío. 'false' = todo manual.
-      PEDIDOS_AUTOMATICOS: ${PEDIDOS_AUTOMATICOS:-true}
+      PEDIDOS_AUTOMATICOS: ${PEDIDOS_AUTOMATICOS:-false}
       PEDIDOS_PREPARAR_SEGUNDOS: ${PEDIDOS_PREPARAR_SEGUNDOS:-60}
       # Ubicación de la tienda en el mapa de entregas.
       TIENDA_LAT: ${TIENDA_LAT:--0.1807}

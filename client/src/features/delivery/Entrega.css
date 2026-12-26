@@ -7,6 +7,8 @@
 .fashion-store .entrega-pin { display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid #fff; border-radius: 50%; background: var(--fashion-blush); box-shadow: 0 3px 10px rgb(66 30 56 / 35%); font-size: 19px; }
 .fashion-store .entrega-pin.is-repartidor { border-color: var(--fashion-accent); background: #fff; box-shadow: 0 0 0 6px rgb(157 41 81 / 22%); }
 .fashion-store .entrega-pin.is-nuevo { background: #fff; border-color: var(--fashion-accent); }
+.fashion-store .entrega-pin.is-parada { background: var(--fashion-plum); color: #fff; font-size: 16px; font-weight: 700; }
+.fashion-store .entrega-pin.is-entregado { background: var(--fashion-success); color: #fff; font-weight: 700; }
 .fashion-store .entrega-ficha { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 20px; padding: 16px 20px; font-size: 12px; }
 .fashion-store .entrega-ficha > :is(p, form) { grid-column: 1 / -1; margin: 0; }
 .fashion-store .entrega-ficha > button { justify-self: start; }
@@ -32,6 +34,7 @@
 .fashion-store .chat-mensaje span { color: var(--fashion-muted); font-size: 10px; }
 .fashion-store .chat-mensaje p { margin: 2px 0 0; padding: 8px 12px; border-radius: 4px 14px 14px; background: var(--fashion-sand); line-height: 1.5; text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
 .fashion-store .chat-mensaje.is-propio p { border-radius: 14px 4px 14px 14px; background: var(--fashion-accent); color: #fff; }
+.fashion-store .chat-visto { align-self: flex-end; margin: -6px 0 0; color: var(--fashion-muted); font-size: 10px; }
 .fashion-store .chat-rapidos { display: flex; flex-wrap: wrap; gap: 6px; }
 .fashion-store .chat-rapidos button { min-height: 30px; padding: 4px 10px; border: 1px solid var(--fashion-line); border-radius: 15px; background: #fff; color: var(--fashion-accent); font: inherit; font-size: 11px; cursor: pointer; }
 .fashion-store .chat-rapidos button:hover:not(:disabled) { background: var(--fashion-blush); }

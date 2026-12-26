@@ -35,6 +35,17 @@ class DeliveryController {
         res.status(200).json(await this.service.mensajes(leerId(req), req.usuario));
     };
 
+    conversaciones = async (_req, res) => {
+        res.status(200).json(await this.service.conversaciones());
+    };
+
+    marcarLeidos = async (req, res) => {
+        const hastaId = String(req.body?.hasta_id ?? '');
+        if (!idBigintValido(hastaId)) throw new AppError(400, 'Mensaje inválido');
+        await this.service.marcarLeidos({ pedidoId: leerId(req), hastaId, usuario: req.usuario });
+        res.status(204).end();
+    };
+
     enviarMensaje = async (req, res) => {
         const aviso = 'Escriba un mensaje de hasta 500 caracteres';
         const texto = typeof req.body?.texto === 'string' ? req.body.texto.trim() : '';

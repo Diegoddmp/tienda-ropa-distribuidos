@@ -4,11 +4,13 @@ const { enMinutos } = require('./delivery/viaje');
 
 const STOCK_BAJO = 5;
 
-function avisoDeCompra(pedido, unidades) {
+const DIA_DE_SALIDA = { hoy: 'HOY', manana: 'MAÑANA' };
+
+function avisoDeCompra(pedido, unidades, tipoEnvio) {
     return {
         tipo: 'pedido_nuevo',
         pedidoId: pedido.id,
-        mensaje: `Nueva compra: pedido #${pedido.id} de ${pedido.nombre_cliente}, ${unidades} ${unidades === 1 ? 'prenda' : 'prendas'} por $${pedido.total}`
+        mensaje: `Por preparar, sale ${DIA_DE_SALIDA[tipoEnvio]}: pedido #${pedido.id} de ${pedido.nombre_cliente}, ${unidades} ${unidades === 1 ? 'prenda' : 'prendas'} por $${pedido.total}`
     };
 }
 
@@ -28,8 +30,7 @@ const aLaTienda = (pedido, tipo, mensaje) => ({ tipo, pedidoId: pedido.id, mensa
 // Avisos al ENTRAR en cada estado. Un estado nuevo = una entrada.
 const POR_ESTADO = {
     preparando: (p) => [
-        aLaTienda(p, 'por_aprobar', `Entrega por aprobar: el pedido #${p.id} de ${p.nombre_cliente} está listo para salir`),
-        alCliente(p, 'pedido_estado', `En preparación: estamos alistando tu pedido #${p.id}`)
+        alCliente(p, 'pedido_estado', `Pedido preparado: tu pedido #${p.id} está listo. Te avisamos cuando salga el repartidor`)
     ],
     entregado: (p) => [aLaTienda(p, 'pedido_entregado', `Pedido entregado: el pedido #${p.id} ya está con ${p.nombre_cliente}`)],
     cancelado: (p) => [alCliente(p, 'pedido_estado', `Pedido cancelado: tu pedido #${p.id} no se enviará`)]
@@ -56,8 +57,18 @@ const avisosDeLlegada = (pedido, repartidor) => [
     aLaTienda(pedido, 'llegada', `Repartidor en destino: ${repartidor} llegó con el pedido #${pedido.id}`)
 ].filter(conDestinatario);
 
+// Estas palabras hacen que el aviso destaque como emergencia en la campana.
+const EMERGENCIA = /emergencia|urgente|accidente|peligro|robo|ayuda/i;
+
+function avisoDeMensajeCliente(pedido, texto) {
+    const urgente = EMERGENCIA.test(texto);
+    const corto = [...texto].slice(0, 120).join('');
+    return aLaTienda(pedido, urgente ? 'emergencia' : 'mensaje_pedido',
+        `${urgente ? 'Emergencia' : 'Mensaje'}: ${pedido.nombre_cliente} (pedido #${pedido.id}) escribió «${corto}»`);
+}
+
 const avisosDeMensajeTienda = (pedido) => [
     alCliente(pedido, 'mensaje_tienda', `Mensaje de la tienda: te escribieron sobre tu pedido #${pedido.id}`)
 ].filter(conDestinatario);
 
-module.exports = { STOCK_BAJO, avisoDeCompra, avisoDeStock, avisosDeEstado, avisoDeSalida, avisoDeSiguiente, avisoDeRegreso, avisosDeLlegada, avisosDeMensajeTienda };
+module.exports = { STOCK_BAJO, avisoDeCompra, avisoDeStock, avisosDeEstado, avisoDeSalida, avisoDeSiguiente, avisoDeRegreso, avisosDeLlegada, avisoDeMensajeCliente, avisosDeMensajeTienda };

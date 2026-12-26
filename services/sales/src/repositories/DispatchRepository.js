@@ -1,9 +1,13 @@
 // Acceso a datos de repartidores y viajes.
 const { AppError } = require('@tienda/shared');
 
+const PRENDAS = `
+    (SELECT COALESCE(json_agg(json_build_object('nombre', d.nombre_producto, 'talla', d.talla, 'color', d.color, 'cantidad', d.cantidad) ORDER BY d.id), '[]')
+     FROM detalle_pedido d WHERE d.pedido_id = p.id) AS prendas`;
 const PARADAS = `
     SELECT e.*, to_char(e.fecha_entrega, 'YYYY-MM-DD') AS fecha_entrega,
-           p.estado, p.nombre_cliente, p.telefono_contacto, p.usuario_id
+           p.estado, p.nombre_cliente, p.telefono_contacto, p.usuario_id,
+           p.actualizado_en AS estado_desde, ${PRENDAS}
     FROM entregas e JOIN pedidos p ON p.id = e.pedido_id`;
 
 class DispatchRepository {
@@ -15,7 +19,7 @@ class DispatchRepository {
     async repartidores(db = this.pool) {
         const { rows } = await db.query(
             `SELECT r.id, r.nombre, r.vehiculo, r.placa, r.activo,
-                    v.id AS viaje_id, v.estado AS viaje_estado, v.regreso_lat, v.regreso_lng, v.regreso_desde,
+                    v.id AS viaje_id, v.estado AS viaje_estado, v.salio_en, v.regreso_lat, v.regreso_lng, v.regreso_desde,
                     COALESCE(h.ultimo, r.creado_en) AS disponible_desde,
                     COALESCE(h.viajes, 0) AS viajes, h.segundos_promedio,
                     (SELECT COUNT(*)::int FROM viajes x JOIN entregas e ON e.viaje_id = x.id JOIN pedidos p ON p.id = e.pedido_id
@@ -53,13 +57,14 @@ class DispatchRepository {
         }
     }
 
-    // Pedidos preparados que todavía no salieron, los que vencen primero arriba.
-    async porDespachar(db = this.pool) {
+    // Pedidos que todavía están en la tienda, con sus prendas; los que salen primero arriba.
+    async enTienda(db = this.pool) {
         const { rows } = await db.query(
-            `SELECT p.id, p.nombre_cliente, p.telefono_contacto, p.total, e.direccion, e.referencia, e.destino_lat, e.destino_lng,
-                    COALESCE(e.tipo_envio, 'hoy') AS tipo_envio, to_char(e.fecha_entrega, 'YYYY-MM-DD') AS fecha_entrega
+            `SELECT p.id, p.estado, p.nombre_cliente, p.telefono_contacto, p.total, e.direccion, e.referencia, e.destino_lat, e.destino_lng,
+                    COALESCE(e.tipo_envio, 'hoy') AS tipo_envio, to_char(e.fecha_entrega, 'YYYY-MM-DD') AS fecha_entrega,
+                    ${PRENDAS}
              FROM pedidos p LEFT JOIN entregas e ON e.pedido_id = p.id
-             WHERE p.estado = 'preparando' ORDER BY e.fecha_entrega NULLS FIRST, p.id`
+             WHERE p.estado IN ('pendiente', 'preparando') ORDER BY e.fecha_entrega NULLS FIRST, p.id`
         );
         return rows;
     }
