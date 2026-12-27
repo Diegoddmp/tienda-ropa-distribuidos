@@ -76,6 +76,7 @@ export function useCart() {
           variante_id: varianteId,
           id: product.id,
           name: nombreProducto,
+          image: typeof product.imagen_url === 'string' ? product.imagen_url : null,
           price: precioUnitario,
           size: talla,
           color,

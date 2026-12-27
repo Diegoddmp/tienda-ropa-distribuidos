@@ -11,6 +11,7 @@ const { PaymentRepository } = require('./repositories/PaymentRepository');
 const { NoticeRepository } = require('./repositories/NoticeRepository');
 const { DeliveryRepository } = require('./repositories/DeliveryRepository');
 const { DispatchRepository } = require('./repositories/DispatchRepository');
+const { ChatRepository } = require('./repositories/ChatRepository');
 const { CatalogClient } = require('./infrastructure/clients/CatalogClient');
 const { NullNotifier } = require('./infrastructure/events/EventBusNotifier');
 const { SimulatedCardGateway } = require('./domain/payment/SimulatedCardGateway');
@@ -22,12 +23,14 @@ const { NoticeService } = require('./services/NoticeService');
 const { OrderAutomationService } = require('./services/OrderAutomationService');
 const { DeliveryService } = require('./services/DeliveryService');
 const { DispatchService } = require('./services/DispatchService');
+const { ChatService } = require('./services/ChatService');
 const { InventoryController } = require('./controllers/InventoryController');
 const { OrderController } = require('./controllers/OrderController');
 const { PaymentController } = require('./controllers/PaymentController');
 const { NoticeController } = require('./controllers/NoticeController');
 const { DeliveryController } = require('./controllers/DeliveryController');
 const { DispatchController } = require('./controllers/DispatchController');
+const { ChatController } = require('./controllers/ChatController');
 
 /**
  * @param {{ pool?, catalogClient?, paymentGateway?, notifier?, sessionChecker? }} [overrides]
@@ -87,6 +90,7 @@ function buildContainer(overrides = {}) {
         noticeController: new NoticeController({ noticeService: new NoticeService({ noticeRepository }) }),
         dispatchController: new DispatchController({ dispatchService }),
         deliveryController: new DeliveryController({ deliveryService }),
+        chatController: new ChatController({ chatService: new ChatService({ chatRepository: new ChatRepository({ pool }), noticeRepository, ...comun }) }),
         inventoryController: new InventoryController({ inventoryService }),
         orderController: new OrderController({ orderService }),
         paymentController: new PaymentController({ checkoutService, paymentService })

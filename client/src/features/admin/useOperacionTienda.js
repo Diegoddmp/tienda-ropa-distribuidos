@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import socket from "../../shared/api/socket";
 import { listarPedidos } from "../orders/ordersApi";
-import { listarConversaciones } from "../delivery/deliveryApi";
+import { listarConversaciones } from "../mensajes/mensajesApi";
 import { listarInventario } from "./inventarioApi";
 
 export function useOperacionTienda() {
@@ -33,7 +33,7 @@ export function useOperacionTienda() {
     }
   }, []);
 
-  // Chats con los clientes: el último mensaje de cada pedido y lo que falta por leer
+  // Conversaciones con los clientes: el último mensaje de cada uno y lo que falta por leer
   const obtenerConversaciones = useCallback(async () => {
     const requestId = ++conversacionesRequestRef.current;
     try {
@@ -88,7 +88,7 @@ export function useOperacionTienda() {
     socket.on("disconnect", desconectar);
     socket.on("order:new", obtenerPedidos);
     socket.on("order:status", obtenerPedidos);
-    const eventosChat = ["order:message", "order:read", "order:status"];
+    const eventosChat = ["chat:message", "chat:read"];
     eventosChat.forEach((evento) => socket.on(evento, obtenerConversaciones));
 
     // Escuchar cambios de inventario

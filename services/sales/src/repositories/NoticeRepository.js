@@ -6,12 +6,12 @@ class NoticeRepository {
         this.pool = pool;
     }
 
-    async crear({ tipo, mensaje, pedidoId = null, usuarioId = null }, db) {
+    async crear({ tipo, mensaje, pedidoId = null, usuarioId = null, clienteId = null }, db) {
         const { rows } = await db.query(
-            `INSERT INTO notificaciones (usuario_id, pedido_id, tipo, mensaje)
-             VALUES ($1, $2, $3, $4)
-             RETURNING id, usuario_id, pedido_id, tipo, mensaje, leida, creado_en`,
-            [usuarioId, pedidoId, tipo, mensaje]
+            `INSERT INTO notificaciones (usuario_id, pedido_id, tipo, mensaje, cliente_id)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, usuario_id, pedido_id, cliente_id, tipo, mensaje, leida, creado_en`,
+            [usuarioId, pedidoId, tipo, mensaje, clienteId]
         );
         return rows[0];
     }
@@ -24,7 +24,7 @@ class NoticeRepository {
 
     async listar({ usuarioId, administracion, limite }, db = this.pool) {
         const { rows } = await db.query(
-            `SELECT n.id, n.usuario_id, n.pedido_id, n.tipo, n.mensaje, n.leida, n.creado_en
+            `SELECT n.id, n.usuario_id, n.pedido_id, n.cliente_id, n.tipo, n.mensaje, n.leida, n.creado_en
              FROM notificaciones n
              WHERE ${VISIBLES} ORDER BY n.id DESC LIMIT $3`,
             [usuarioId, administracion, limite]
@@ -40,13 +40,13 @@ class NoticeRepository {
         return rows[0].total;
     }
 
-    // Avisos de mensajes de un pedido: los del cliente (`usuarioId`) o los de la administración (null).
-    async marcarChatLeido({ pedidoId, usuarioId }, db = this.pool) {
+    // Avisos de la conversación de un cliente: los suyos (`usuarioId`) o los de la administración (null).
+    async marcarChatLeido({ clienteId, usuarioId }, db = this.pool) {
         await db.query(
             `UPDATE notificaciones SET leida = TRUE
-             WHERE pedido_id = $1 AND usuario_id IS NOT DISTINCT FROM $2::bigint AND NOT leida
+             WHERE cliente_id = $1 AND usuario_id IS NOT DISTINCT FROM $2::bigint AND NOT leida
                AND tipo IN ('mensaje_pedido', 'emergencia', 'mensaje_tienda')`,
-            [pedidoId, usuarioId]
+            [clienteId, usuarioId]
         );
     }
 

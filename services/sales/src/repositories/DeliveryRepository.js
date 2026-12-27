@@ -81,48 +81,6 @@ class DeliveryRepository {
     async marcarLlegada(pedidoId, db) {
         await db.query('UPDATE entregas SET llego_en = NOW() WHERE pedido_id = $1', [pedidoId]);
     }
-
-    // Los últimos mensajes entre personas, en orden de lectura. Los 'repartidor' son respuestas automáticas de versiones anteriores.
-    async mensajes(pedidoId, limite, db = this.pool) {
-        const { rows } = await db.query(
-            `SELECT id, pedido_id, autor, texto, creado_en, leido_en FROM mensajes_pedido
-             WHERE pedido_id = $1 AND autor <> 'repartidor' ORDER BY id DESC LIMIT $2`,
-            [pedidoId, limite]
-        );
-        return rows.reverse();
-    }
-
-    // Último mensaje de cada pedido y cuántos del cliente faltan por leer.
-    async conversaciones(limite, db = this.pool) {
-        const { rows } = await db.query(
-            `SELECT p.id AS pedido_id, p.nombre_cliente, p.estado, u.autor, u.texto, u.creado_en,
-                    (SELECT COUNT(*)::int FROM mensajes_pedido m
-                     WHERE m.pedido_id = p.id AND m.autor = 'cliente' AND m.leido_en IS NULL) AS sin_leer
-             FROM (SELECT DISTINCT ON (pedido_id) * FROM mensajes_pedido
-                   WHERE autor <> 'repartidor' ORDER BY pedido_id, id DESC) u
-             JOIN pedidos p ON p.id = u.pedido_id ORDER BY u.id DESC LIMIT $1`,
-            [limite]
-        );
-        return rows;
-    }
-
-    // Hasta un id: lo que llega mientras se lee sigue pendiente. Devuelve cuántos cambiaron.
-    async marcarMensajesLeidos({ pedidoId, autor, hastaId }, db) {
-        const { rowCount } = await db.query(
-            'UPDATE mensajes_pedido SET leido_en = NOW() WHERE pedido_id = $1 AND autor = $2 AND id <= $3 AND leido_en IS NULL',
-            [pedidoId, autor, hastaId]
-        );
-        return rowCount;
-    }
-
-    async crearMensaje({ pedidoId, autor, texto }, db) {
-        const { rows } = await db.query(
-            `INSERT INTO mensajes_pedido (pedido_id, autor, texto) VALUES ($1, $2, $3)
-             RETURNING id, pedido_id, autor, texto, creado_en, leido_en`,
-            [pedidoId, autor, texto]
-        );
-        return rows[0];
-    }
 }
 
 module.exports = { DeliveryRepository };

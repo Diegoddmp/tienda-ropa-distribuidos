@@ -82,7 +82,7 @@ class CheckoutService {
                 asegurarStock(items, stock, catalogo);
                 const { pedido, detalles } = await this.#registrarPedido(db, { usuario, nombre, items, catalogo, stock, totalCentavos, entrega });
                 const pago = await this.payments.aprobar(pagoId, { pedidoId: pedido.id, motivo: autorizacion.motivo }, db);
-                const avisos = await this.#registrarAvisos(db, { pedido, items, catalogo, stock, tipoEnvio: entrega.tipoEnvio });
+                const avisos = await this.#registrarAvisos(db, { pedido, items, catalogo, stock, entrega });
                 return { pedido, detalles, pago, avisos };
             });
         } catch (error) {
@@ -145,9 +145,9 @@ class CheckoutService {
     }
 
     // `stock` conserva las cantidades previas a la compra.
-    async #registrarAvisos(db, { pedido, items, catalogo, stock, tipoEnvio }) {
+    async #registrarAvisos(db, { pedido, items, catalogo, stock, entrega }) {
         const unidades = items.reduce((total, item) => total + item.cantidad, 0);
-        const nuevos = [avisoDeCompra(pedido, unidades, tipoEnvio)];
+        const nuevos = [avisoDeCompra(pedido, unidades, entrega, this.tienda.zona)];
         for (const { variante_id: id, cantidad } of items) {
             const aviso = avisoDeStock(catalogo.get(id), stock.get(id), stock.get(id) - cantidad);
             if (aviso) nuevos.push({ ...aviso, pedidoId: pedido.id });

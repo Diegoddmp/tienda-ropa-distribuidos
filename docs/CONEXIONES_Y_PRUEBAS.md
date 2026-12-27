@@ -311,6 +311,8 @@ Cada servicio también lo comprueba en su `/health/ready`: Auth (PostgreSQL + Re
 
 ## 4. Pruebas manuales en la tienda
 
+El **plan completo, en orden** (login, compra con dos clientes, preparar, reparto con la ruta más corta, seguimiento, sumar pedidos, mensajes, entrega y caídas) está en [Pruebas manuales](PRUEBAS_MANUALES.md#plan-de-pruebas-paso-a-paso), junto con la explicación de cómo funciona cada servicio. Aquí quedan las pruebas puntuales.
+
 ### Pago con tarjeta simulada (cliente)
 
 Entra como `ana@tienda.test`, agrega productos a la bolsa y pulsa **Continuar al pago**.
@@ -345,6 +347,18 @@ Entra como `admin@tienda.test` y abre **Administración**.
 - Un cliente (`ana@tienda.test`) no debe poder entrar a Administración.
 - La tienda no muestra logs en ninguna pantalla, ni siquiera al administrador.
 
+### Envío y repartos
+
+- Al pagar, busca la dirección y elige el resultado de la lista; el pin se ajusta tocando el mapa. **Envío normal** es la opción por defecto (sale el próximo día laborable desde las 08:00). **Servicio exprés** se activa con un clic, solo de lunes a sábado de 09:00 a 15:00 y si el camino más corto llega en menos de 1 hora.
+- Los repartidores salen de lunes a sábado, de 08:00 a 16:00. Fuera de ese horario el botón **Enviar** está desactivado. Para probar de noche o en domingo: `ENTREGAS_SIN_HORARIO=true` en el `.env` y `docker compose -f compose.yaml -f compose.dbeaver.yaml up -d sales`.
+- En **Repartos**, al marcar pedidos aparece la **Ruta más corta** (Dijkstra sobre las calles reales de Quito). Cada cliente del viaje ve en su seguimiento el recorrido completo, las paradas en orden y el regreso. A un repartidor que ya salió se le pueden sumar pedidos: «se suma a su ruta».
+- Las calles salen de OpenStreetMap (datos © colaboradores de OpenStreetMap, licencia ODbL), en `services/sales/data/quito-calles.bin`. Para regenerarlas: `node scripts/generar-red-calles.cjs --descargar`.
+
+### Mensajes
+
+- El botón flotante **Mensajes** (abajo a la derecha) abre un chat tipo WhatsApp, a cualquier hora. El cliente conversa con la tienda; el administrador ve la lista de chats, cambia de cliente con ← y puede empezar un **+ Nuevo chat**.
+- ✓ = enviado, ✓✓ azul = visto. Todo queda en la tabla `mensajes` de `sales-db`.
+
 ### Consola de logs (otra ventana)
 
 Abre `http://localhost:5175` y entra como `admin@tienda.test`.
@@ -368,6 +382,7 @@ Sin Docker. Usan simulaciones en memoria de PostgreSQL, Redis y MongoDB, así qu
 
 ```powershell
 node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
+node --test scripts/test-repartos.cjs scripts/test-entregas.cjs scripts/test-mensajes.cjs scripts/test-avisos.cjs client/test/envio.test.js client/test/recorrido.test.js client/test/geocodificar.test.js
 npm.cmd test --prefix services/catalog
 npm.cmd test --prefix services/observability
 npm.cmd test --prefix services/realtime
@@ -378,7 +393,7 @@ npm.cmd run lint --prefix admin-console
 npm.cmd run build --prefix admin-console
 ```
 
-Resultado esperado: 51 pruebas aprobadas en la primera línea, 5 en Catalog (caché con Redis simulado), 15 en Observability (ingesta a MongoDB simulado) y 2 en la consola de administración, todas con 0 fallidas. En Observability aparece 1 omitida: es la prueba de equivalencia contra un MongoDB real, que solo corre si defines `MONGO_TEST_URL`. Para correrla, con la tienda levantada con `compose.dbeaver.yaml`:
+Resultado esperado: 51 pruebas aprobadas en la primera línea (salvo un caso de `test-auth` que ya fallaba: «Google crea la cuenta…» responde 500 en vez de 401), las de repartos, entregas, mensajes y avisos sin fallos en la segunda, 5 en Catalog (caché con Redis simulado), 15 en Observability (ingesta a MongoDB simulado) y 2 en la consola de administración, todas con 0 fallidas. En Observability aparece 1 omitida: es la prueba de equivalencia contra un MongoDB real, que solo corre si defines `MONGO_TEST_URL`. Para correrla, con la tienda levantada con `compose.dbeaver.yaml`:
 
 ```powershell
 $env:MONGO_TEST_URL = 'mongodb://logs_user:<LOGS_DB_PASSWORD>@localhost:27018/?authSource=admin'

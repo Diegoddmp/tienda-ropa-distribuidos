@@ -1,8 +1,8 @@
-// Datos de entrega que el cliente da al pagar: dónde, a qué teléfono y para qué día.
+// Datos de entrega que el cliente da al pagar: dónde y a qué teléfono.
+// El cliente elige envío normal (siguiente jornada) o exprés; el servidor decide si el exprés sigue disponible (horario.js).
 const { AppError } = require('@tienda/shared');
-const { COBERTURA_KM, enCobertura } = require('./reparto');
-
-const DIAS_POR_ENVIO = Object.freeze({ hoy: 0, manana: 1 });
+const { COBERTURA_KM, EXPRES_MAX_MIN, enCobertura, minutosEstimados } = require('./reparto');
+const { planificarEntrega, TIPOS_ENVIO } = require('./horario');
 
 function leerPunto({ lat, lng } = {}) {
     const punto = { lat: Number(lat ?? NaN), lng: Number(lng ?? NaN) };
@@ -30,24 +30,31 @@ function asegurarCobertura(tienda, destino) {
 // Fecha del calendario de la tienda (AAAA-MM-DD), no la del servidor.
 const fechaLocal = (zona, ahora = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: zona, dateStyle: 'short' }).format(ahora);
 
-function fechaDeEntrega(tipoEnvio, zona, ahora) {
-    const fecha = new Date(`${fechaLocal(zona, ahora)}T00:00:00Z`);
-    fecha.setUTCDate(fecha.getUTCDate() + DIAS_POR_ENVIO[tipoEnvio]);
-    return fecha.toISOString().slice(0, 10);
-}
-
-function validarEntrega(entrega, tienda) {
+function validarEntrega(entrega, tienda, ahora = new Date()) {
     if (!entrega || typeof entrega !== 'object') throw new AppError(400, 'Faltan los datos de entrega');
     const destino = leerPunto(entrega);
     asegurarCobertura(tienda, destino);
-    const { tipo_envio: tipoEnvio, telefono } = entrega;
-    if (typeof tipoEnvio !== 'string' || !Object.hasOwn(DIAS_POR_ENVIO, tipoEnvio)) throw new AppError(400, 'Elija si la entrega es para hoy o para mañana');
+    const { telefono, tipo_envio: tipo = 'normal' } = entrega;
+    if (!TIPOS_ENVIO.includes(tipo)) throw new AppError(400, 'Elija envío normal o servicio exprés');
     if (typeof telefono !== 'string' || !/^\+?[\d\s-]{7,20}$/.test(telefono.trim())) throw new AppError(400, 'Escriba un teléfono de contacto válido');
+    // El día lo pone el reloj de la tienda, nunca el navegador.
+    const plan = planificarEntrega(tienda.zona, { libre: tienda.horarioLibre, tipo }, ahora);
+    if (!plan) {
+        throw new AppError(409, 'El servicio exprés ya no está disponible: se activa de lunes a sábado, de 09:00 a 15:00', {
+            action: 'Elija envío normal: sale en la siguiente jornada desde las 08:00. No se realizó ningún cobro.'
+        });
+    }
+    const { tipoEnvio, fechaEntrega, inmediata } = plan;
+    const minutos = minutosEstimados(tienda, destino);
+    if (inmediata && minutos > EXPRES_MAX_MIN) {
+        throw new AppError(409, `Ese lugar queda a unos ${minutos} min: el servicio exprés solo llega a donde se puede entregar en menos de 1 hora`, {
+            action: 'Elija envío normal: sale en la siguiente jornada desde las 08:00. No se realizó ningún cobro.'
+        });
+    }
     return {
-        destino, tipoEnvio, telefono: telefono.trim(),
-        direccion: leerDireccion(entrega.direccion), referencia: leerReferencia(entrega.referencia),
-        fechaEntrega: fechaDeEntrega(tipoEnvio, tienda.zona)
+        destino, tipoEnvio, fechaEntrega, inmediata, minutos, telefono: telefono.trim(),
+        direccion: leerDireccion(entrega.direccion), referencia: leerReferencia(entrega.referencia)
     };
 }
 
-module.exports = { validarEntrega, leerPunto, leerDireccion, leerReferencia, asegurarCobertura, fechaLocal, fechaDeEntrega };
+module.exports = { validarEntrega, leerPunto, leerDireccion, leerReferencia, asegurarCobertura, fechaLocal };

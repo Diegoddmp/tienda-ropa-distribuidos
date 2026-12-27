@@ -8,7 +8,7 @@ const config = Object.freeze({
     serviceName: 'auth',
     port: Number(process.env.AUTH_PORT || 3001),
     host: process.env.AUTH_HOST || '127.0.0.1',
-    corsOrigins: ['http://localhost:5173', 'http://localhost:5174'],
+    corsOrigins: ['http://localhost:5173', 'http://localhost:5174', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174'],
     // Caché de intentos de login. Sin REDIS_URL se usa memoria del proceso (desarrollo y pruebas).
     redisUrl: process.env.REDIS_URL || '',
     // Solo detrás del Gateway: la IP real del cliente llega en X-Tienda-Client-IP.

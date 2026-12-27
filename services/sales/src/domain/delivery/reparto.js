@@ -1,9 +1,16 @@
 // Reglas del reparto simulado: cuánto tarda cada tramo y cuánto suma cambiar de lugar.
-const { distanciaKm, trazarRuta, largoKm, posicionEn } = require('./ruta');
+const { distanciaKm, posicionEn } = require('./ruta');
+const { caminoMasCorto } = require('./calles');
 
+// Solo dentro de la ciudad: 15 km desde La Carolina cubren Quito urbano, del sur (Quitumbe) al norte (Carcelén).
+// El exprés se promete solo si el estimado cabe en 1 hora; lo más lejano va con envío normal.
 const COBERTURA_KM = 15;
-const SEGUNDOS_POR_KM = 40; // Tiempo acelerado, para ver el recorrido completo.
-const DURACION = { minima: 60, maxima: 300 };
+const EXPRES_MAX_MIN = 60;
+const VELOCIDAD_KMH = 20; // Máximo en la ciudad: avenidas a 20 km/h y calles a 12 km/h (calles.js).
+const PREPARACION_MIN = 10; // Empacar y salir de la tienda.
+// El recorrido EN VIVO se ve más rápido para poder probarlo (REPARTO_ACELERACION=1 = tiempo real).
+const ACELERACION = Math.max(1, Number(process.env.REPARTO_ACELERACION) || 5);
+const DURACION_MINIMA = 60;
 const RECARGO_CENTAVOS = { base: 100, porKm: 50, maximo: 500 };
 
 // Destino de ejemplo para pedidos anteriores a la dirección obligatoria: siempre igual para un pedido.
@@ -15,6 +22,9 @@ function destinoInicial(pedidoId, tienda) {
 
 const enCobertura = (tienda, destino) => distanciaKm(tienda, destino) <= COBERTURA_KM;
 
+/** Minutos REALES que se le prometen al cliente: preparación + el camino más corto (Dijkstra). */
+const minutosEstimados = (tienda, destino) => PREPARACION_MIN + Math.ceil(caminoMasCorto(tienda, destino).minutos);
+
 function recargoCentavos(anterior, nuevo) {
     const { base, porKm, maximo } = RECARGO_CENTAVOS;
     return Math.min(maximo, base + Math.round(distanciaKm(anterior, nuevo) * porKm));
@@ -25,8 +35,9 @@ const cambioConRecargo = (entrega, estado) => estado !== 'pendiente' && (entrega
 
 /** Avance de un tramo. La posición depende solo del tiempo: igual en cada réplica. `desde` nulo = aún no empieza. */
 function calcularTramo({ origen, destino, desde }, ahora = Date.now()) {
-    const ruta = trazarRuta(origen, destino);
-    const duracion = Math.round(Math.min(DURACION.maxima, Math.max(DURACION.minima, largoKm(ruta) * SEGUNDOS_POR_KM)));
+    // La ruta es el camino más corto por calles (Dijkstra); su tiempo real se acelera para la demostración.
+    const { puntos: ruta, minutos } = caminoMasCorto(origen, destino);
+    const duracion = Math.round(Math.max(DURACION_MINIMA, minutos * 60 / ACELERACION));
     const transcurrido = desde ? Math.min(duracion, Math.max(0, (ahora - new Date(desde).getTime()) / 1000)) : 0;
     return { ruta, duracion, transcurrido, llego: transcurrido >= duracion, posicion: posicionEn(ruta, transcurrido / duracion) };
 }
@@ -47,5 +58,5 @@ function calcularRecorrido(entrega, pedido, ahora = Date.now()) {
 }
 
 module.exports = {
-    COBERTURA_KM, destinoInicial, enCobertura, recargoCentavos, cambioConRecargo, calcularTramo, calcularRecorrido, destinoDe, esperaTurno
+    COBERTURA_KM, VELOCIDAD_KMH, PREPARACION_MIN, EXPRES_MAX_MIN, minutosEstimados, destinoInicial, enCobertura, recargoCentavos, cambioConRecargo, calcularTramo, calcularRecorrido, destinoDe, esperaTurno
 };

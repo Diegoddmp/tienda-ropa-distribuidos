@@ -1,0 +1,67 @@
+/* Chat flotante tipo WhatsApp. Sirve en la tienda y en el panel (los dos van dentro de .fashion-store). */
+
+/* Botón flotante: en la esquina, encima de la bolsa cuando la bolsa está visible. */
+.fashion-store .chat-flotante { position: fixed; right: 20px; bottom: 20px; z-index: 56; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--fashion-plum); color: #fff; box-shadow: 0 10px 30px rgb(66 30 56 / 30%); cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; animation: chat-aparece .25s ease; }
+.fashion-store .chat-flotante.is-con-bolsa { bottom: 92px; }
+.fashion-store .chat-flotante:hover { background: var(--fashion-accent); }
+.fashion-store .chat-flotante:focus-visible { outline: 3px solid var(--fashion-focus); outline-offset: 3px; }
+.fashion-store .chat-flotante__cuenta { position: absolute; top: -6px; right: -4px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border: 2px solid #fff; border-radius: 11px; background: #d93a3a; color: #fff; font-size: 11px; font-weight: 700; }
+
+/* Panel acoplado en la esquina. */
+.fashion-store .chat-panel { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; flex-direction: column; width: min(100vw - 24px, 390px); height: min(100dvh - 40px, 600px); overflow: hidden; border-radius: 18px; background: var(--fashion-paper); color: var(--fashion-ink); box-shadow: 0 24px 70px rgb(66 30 56 / 32%); animation: chat-aparece .2s ease; }
+.fashion-store .chat-panel__cabecera { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; background: var(--fashion-plum); color: #fff; }
+.fashion-store .chat-panel__titulo { display: grid; flex: 1; min-width: 0; }
+.fashion-store .chat-panel__titulo strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.fashion-store .chat-panel__titulo span { overflow: hidden; color: rgb(255 255 255 / 78%); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.fashion-store .chat-panel__titulo a { color: #fff; }
+.fashion-store .chat-panel__icono { flex-shrink: 0; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+.fashion-store .chat-panel__icono:hover { background: rgb(255 255 255 / 15%); }
+.fashion-store .chat-avatar { display: grid; flex-shrink: 0; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 14px; font-weight: 700; }
+.fashion-store .chat-panel__cabecera .chat-avatar { border: 2px solid rgb(255 255 255 / 55%); }
+
+/* Lista de chats. */
+.fashion-store .chat-herramientas { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--fashion-line); }
+.fashion-store .chat-herramientas input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--fashion-sand); color: inherit; font: inherit; font-size: 13px; }
+.fashion-store .chat-herramientas button { flex-shrink: 0; padding: 0 12px; border: 1px solid var(--fashion-line); border-radius: 18px; background: #fff; color: var(--fashion-accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fashion-store .chat-chats { flex: 1; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.fashion-store .chat-chats button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fashion-store .chat-chats button:hover { background: var(--fashion-blush); }
+.fashion-store .chat-chats__cuerpo { display: grid; flex: 1; gap: 3px; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--fashion-line); }
+.fashion-store .chat-chats__fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.fashion-store .chat-chats__fila strong, .fashion-store .chat-chats__fila > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fashion-store .chat-chats__fila strong { font-size: 14px; }
+.fashion-store .chat-chats__fila > span { color: var(--fashion-muted); font-size: 12.5px; }
+.fashion-store .chat-chats__fila :is(time, small) { flex-shrink: 0; color: var(--fashion-muted); font-size: 11px; }
+.fashion-store .chat-chats .is-sin-leer time { color: #1f9d55; font-weight: 700; }
+.fashion-store .chat-chats .is-sin-leer .chat-chats__fila > span { color: var(--fashion-ink); font-weight: 600; }
+.fashion-store .chat-chats b { display: grid; flex-shrink: 0; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #1f9d55; color: #fff; font-size: 11px; }
+.fashion-store .chat-vacio--lista { padding: 0 20px; text-align: center; }
+
+/* Conversación. */
+.fashion-store .chat-conversacion { display: flex; flex: 1; flex-direction: column; min-height: 0; background: #f4ece6 radial-gradient(rgb(66 30 56 / 5%) 1px, transparent 1px) 0 0 / 14px 14px; }
+.fashion-store .chat-lista { display: flex; flex: 1; flex-direction: column; gap: 4px; min-height: 0; padding: 12px 14px; overflow-y: auto; }
+.fashion-store .chat-vacio { margin: auto 10px; padding: 10px 14px; border-radius: 10px; background: #fff8e0; color: #6b5a2c; font-size: 12.5px; text-align: center; }
+.fashion-store .chat-dia { display: flex; justify-content: center; margin: 8px 0 4px; }
+.fashion-store .chat-dia span { padding: 4px 10px; border-radius: 8px; background: rgb(255 255 255 / 90%); color: var(--fashion-muted); font-size: 11px; box-shadow: 0 1px 1px rgb(0 0 0 / 6%); text-transform: capitalize; }
+.fashion-store .chat-burbuja { position: relative; align-self: flex-start; max-width: 82%; padding: 6px 9px 4px; border-radius: 4px 12px 12px; background: #fff; box-shadow: 0 1px 1px rgb(0 0 0 / 8%); font-size: 13.5px; }
+.fashion-store .chat-burbuja.is-propia { align-self: flex-end; border-radius: 12px 4px 12px 12px; background: #f6dfe8; }
+.fashion-store .chat-burbuja__autor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.fashion-store .chat-burbuja p { margin: 0; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fashion-store .chat-burbuja__pie { display: flex; justify-content: flex-end; gap: 4px; margin-top: 2px; color: var(--fashion-muted); font-size: 10.5px; }
+.fashion-store .chat-marca { color: var(--fashion-muted); font-size: 11px; letter-spacing: -2px; margin-right: 4px; }
+.fashion-store .chat-marca.is-visto { color: #2b8fd6; }
+.fashion-store .chat-error { margin: 0; padding: 6px 14px; background: #fff; color: var(--fashion-error); font-size: 12px; }
+.fashion-store .chat-form { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; background: #efe6e0; }
+.fashion-store .chat-form textarea { flex: 1; min-width: 0; max-height: 110px; min-height: 42px; padding: 10px 14px; border: 0; border-radius: 21px; background: #fff; color: inherit; font: inherit; font-size: 14px; resize: none; field-sizing: content; }
+.fashion-store .chat-form textarea:focus-visible { outline: 2px solid var(--fashion-accent); }
+.fashion-store .chat-form button { display: grid; flex-shrink: 0; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--fashion-accent); color: #fff; cursor: pointer; }
+.fashion-store .chat-form button:disabled { background: #c9b8c0; cursor: default; }
+
+@keyframes chat-aparece { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .fashion-store :is(.chat-flotante, .chat-panel) { animation: none; } }
+/* En el celular el panel ocupa toda la pantalla, como una app de mensajes. */
+@media (max-width: 520px) {
+  .fashion-store .chat-panel { inset: 0; width: 100%; height: 100dvh; border-radius: 0; }
+  .fashion-store .chat-flotante__texto { display: none; }
+  .fashion-store .chat-flotante { width: 56px; height: 56px; justify-content: center; padding: 0; }
+}

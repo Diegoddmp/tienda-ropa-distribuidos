@@ -7,6 +7,20 @@ export function segundosTranscurridos(entrega, ahora) {
   return Math.min(entrega.duracion_segundos, entrega.transcurrido_segundos + extra);
 }
 
+// Tramo que recorre el repartidor ahora: el de este cliente o, si atiende a otro antes, el de ese otro.
+export function tramoEnCurso(entrega) {
+  if (entrega.ruta?.length) return { ruta: entrega.ruta, duracion_segundos: entrega.duracion_segundos, transcurrido_segundos: entrega.transcurrido_segundos };
+  return entrega.viaje?.tramo_actual ?? null;
+}
+
+export function posicionDelRepartidor(entrega, ahora) {
+  const tramo = tramoEnCurso(entrega);
+  if (!tramo || !tramo.ruta.length) return null;
+  const extra = entrega.estado === 'enviado' ? (ahora - entrega.recibidaEn) / 1000 : 0;
+  const pasado = Math.min(tramo.duracion_segundos, tramo.transcurrido_segundos + extra);
+  return posicionEn(tramo.ruta, tramo.duracion_segundos ? pasado / tramo.duracion_segundos : 1);
+}
+
 export const segundosRestantes = (entrega, ahora) => entrega.duracion_segundos - segundosTranscurridos(entrega, ahora);
 
 // Separa la ruta en lo recorrido y lo que falta; el punto de corte es donde va el repartidor.

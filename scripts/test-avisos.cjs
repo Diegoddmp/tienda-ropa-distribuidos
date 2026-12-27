@@ -24,7 +24,7 @@ test('una compra guarda y publica los avisos; cada quien lee los suyos', async (
     await server.eventBus.suscribir((m) => { if (m.evento === 'notice:new') publicados.push(m); });
     const pagar = (numero, cantidad, clave = randomUUID()) => fetch(server.url + '/api/pagos/checkout', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': clave, ...authHeader('cliente') },
-        body: JSON.stringify({ nombre_cliente: 'Ana', items: [{ variante_id: 1, cantidad }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero, titular: 'Ana', vencimiento: '12/30', cvv: '123' } })
+        body: JSON.stringify({ nombre_cliente: 'Ana', items: [{ variante_id: 1, cantidad }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000' }, tarjeta: { numero, titular: 'Ana', vencimiento: '12/30', cvv: '123' } })
     });
     const avisos = (rol, ruta = '', opciones = {}) => fetch(server.url + '/api/avisos' + ruta, { ...opciones, headers: { 'Content-Type': 'application/json', ...authHeader(rol) } });
 
@@ -42,7 +42,8 @@ test('una compra guarda y publica los avisos; cada quien lee los suyos', async (
     assert.deepEqual(await (await avisos('cliente')).json(), { avisos: [], sin_leer: 0 }, 'el cliente no ve los avisos de la tienda');
     const lista = await (await avisos('admin')).json();
     assert.equal(lista.sin_leer, 2);
-    assert.match(lista.avisos[1].mensaje, /^Por preparar, sale HOY: pedido #1 de Ana, 4 prendas por \$60\.00/);
+    // Sin clic en exprés: envío normal, sale en la siguiente jornada.
+    assert.match(lista.avisos[1].mensaje, /^Por preparar, sale .+ desde las 08:00: pedido #1 de Ana, 4 prendas por \$60\.00/);
     const leer = (hasta) => avisos('admin', '/leidos', { method: 'PATCH', body: JSON.stringify({ hasta }) });
     assert.equal((await leer('x')).status, 400);
     assert.deepEqual(await (await leer('1')).json(), { sin_leer: 1 });

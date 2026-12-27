@@ -1,4 +1,5 @@
 import { useAuth } from '../auth/AuthContext';
+import MiniaturaPrenda from './MiniaturaPrenda';
 
 export function ShoppingCart({
   cart,
@@ -37,28 +38,32 @@ export function ShoppingCart({
           <div className="fashion-cart-items" aria-label="Prendas en tu bolsa">
             {cart.map((item) => (
               <article key={item.variante_id} className="fashion-cart-item">
-                <div className="fashion-cart-item-heading">
-                  <h3>{item.name}</h3>
-                  <button type="button" className="fashion-cart-remove" onClick={() => onRemoveFromCart(item.variante_id)} aria-label={`Quitar ${item.name} de la bolsa`} title="Quitar prenda">×</button>
-                </div>
-                <p className="fashion-cart-variant">Talla: <strong>{item.size}</strong>{item.color ? <> · Color: <strong>{item.color}</strong></> : null}</p>
-                <p className="fashion-cart-unit-price">${item.price.toFixed(2)} por unidad</p>
-                <div className="fashion-cart-item-bottom">
-                  <div className="fashion-cart-quantity" role="group" aria-label={`Cantidad de ${item.name}`}>
-                    <button type="button" onClick={() => onUpdateQuantity(item.variante_id, item.quantity - 1)} aria-label={`Reducir cantidad de ${item.name}`}>−</button>
-                    <span aria-live="polite" aria-atomic="true">{item.quantity}</span>
-                    <button type="button" onClick={() => onUpdateQuantity(item.variante_id, item.quantity + 1)} disabled={item.quantity >= item.stock} aria-label={`Aumentar cantidad de ${item.name}`}>+</button>
+                <MiniaturaPrenda src={item.image} />
+                <div className="fashion-cart-item-body">
+                  <div className="fashion-cart-item-heading">
+                    <h3>{item.name}</h3>
+                    <button type="button" className="fashion-cart-remove" onClick={() => onRemoveFromCart(item.variante_id)} aria-label={`Quitar ${item.name} de la bolsa`} title="Quitar prenda">×</button>
                   </div>
-                  <p className="fashion-cart-subtotal"><span>Subtotal</span> ${item.subtotal.toFixed(2)}</p>
+                  <p className="fashion-cart-variant">
+                    Talla <strong>{item.size}</strong>{item.color ? <> · <strong>{item.color}</strong></> : null}
+                    <span className="fashion-cart-unit-price"> · ${item.price.toFixed(2)} c/u</span>
+                  </p>
+                  <div className="fashion-cart-item-bottom">
+                    <div className="fashion-cart-quantity" role="group" aria-label={`Cantidad de ${item.name}`}>
+                      <button type="button" onClick={() => onUpdateQuantity(item.variante_id, item.quantity - 1)} aria-label={`Reducir cantidad de ${item.name}`}>−</button>
+                      <span aria-live="polite" aria-atomic="true">{item.quantity}</span>
+                      <button type="button" onClick={() => onUpdateQuantity(item.variante_id, item.quantity + 1)} disabled={item.quantity >= item.stock} aria-label={`Aumentar cantidad de ${item.name}`}>+</button>
+                    </div>
+                    <p className="fashion-cart-subtotal"><span>Subtotal</span> ${item.subtotal.toFixed(2)}</p>
+                  </div>
+                  {item.quantity >= item.stock && <p className="fashion-cart-stock-note">Has alcanzado las unidades disponibles.</p>}
                 </div>
-                {item.quantity >= item.stock && <p className="fashion-cart-stock-note">Has alcanzado las unidades disponibles.</p>}
               </article>
             ))}
           </div>
 
+          {/* Fijo al pie del panel: el total y el botón de pago siempre a la vista. */}
           <div className="fashion-cart-checkout">
-            <span className="fashion-eyebrow">Un paso más</span>
-            <h3>Completa tu pedido</h3>
             {!usuario && (
               <div className="fashion-login-required" role="note">
                 Para pagar necesitas iniciar sesión. Tu bolsa se conserva.

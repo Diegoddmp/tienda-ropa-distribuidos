@@ -4,6 +4,8 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import { ShoppingCart } from '../features/cart/ShoppingCart';
 import CartDrawer from '../features/cart/CartDrawer';
+import BolsaFlotante from '../features/cart/BolsaFlotante';
+import MensajesCliente from '../features/mensajes/MensajesCliente';
 import CampanaAvisos from '../features/notifications/CampanaAvisos';
 import { PUBLICOS, publicoValido } from '../features/catalog/publicos';
 import { useCart } from '../features/cart/useCart';
@@ -112,13 +114,26 @@ export default function StorefrontLayout() {
         </CartDrawer>
       )}
 
+      {/* En el checkout no hace falta: ahí ya está el resumen de la compra. */}
+      {location.pathname !== '/checkout' && !isCartOpen && (
+        <BolsaFlotante
+          totalItemsCount={totalItemsCount}
+          totalAmount={totalAmount}
+          abierta={isCartOpen}
+          onAbrir={() => setIsCartOpen(true)}
+        />
+      )}
+
+      {/* Chat con la tienda, flotando encima de la bolsa. */}
+      {usuario && <MensajesCliente key={`m${usuario.id}`} conBolsa={location.pathname !== '/checkout' && !isCartOpen} />}
+
       {/* Contenido principal con acceso a la función addToCart para las rutas hijas */}
       <main className="fashion-main">
         <Outlet context={{ addToCart, openCart: () => setIsCartOpen(true), trackingOrderId, cart, totalAmount, totalItemsCount, clearCart, onOrderPaid: handleOrderPaid }} />
       </main>
       <footer className="fashion-footer">
         <Link to="/" className="fashion-footer-brand">Lunaria</Link>
-        <p>Tu estilo. Tu forma de llevarlo.</p>
+        <p>Tu estilo. Tu forma de llevarlo.<br />Compras las 24 horas · Entregas en Quito de lunes a sábado, 08:00 a 16:00 · Servicio exprés en menos de 1 hora, de 09:00 a 15:00.</p>
         <Link to="/">Volver al catálogo <span aria-hidden="true">↗</span></Link>
       </footer>
     </div>

@@ -71,9 +71,12 @@ await esperar(403, ajustar(cliente.token), 'ajuste cliente');
 await esperar(200, ajustar(admin.token), 'ajuste administrador');
 paso('Inventario: solo ajusta el administrador');
 
+// Exprés para poder despacharlo hoy: solo se puede pedir de 09:00 a 15:00, lunes a sábado.
+const { horario } = await esperar(200, llamar('/pedidos/datos-entrega', { token: cliente.token }), 'datos de entrega');
+if (!horario.expres.disponible) throw new Error('Fuera del horario exprés: esta prueba necesita ENTREGAS_SIN_HORARIO=true en el servicio sales.');
 const comprar = async (token) => (await esperar(201, llamar('/pagos/checkout', {
     method: 'POST', token, headers: { 'Idempotency-Key': randomUUID() },
-    body: { items: [{ variante_id: varianteId, cantidad: 1 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero: '4242424242424242', titular: 'Prueba', vencimiento: '12/30', cvv: '123' } }
+    body: { items: [{ variante_id: varianteId, cantidad: 1 }], entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'expres' }, tarjeta: { numero: '4242424242424242', titular: 'Prueba', vencimiento: '12/30', cvv: '123' } }
 }), 'compra')).pedido.id;
 const estado = (id, token, nuevo) => llamar(`/pedidos/${id}/estado`, { method: 'PATCH', token, body: { estado: nuevo } });
 
@@ -87,6 +90,11 @@ await esperar(409, estado(pedido, admin.token, 'enviado'), 'enviar sin repartido
 await esperar(403, llamar('/repartos', { token: cliente.token }), 'cliente ve repartos');
 const repartos = await esperar(200, llamar('/repartos', { token: admin.token }), 'repartos');
 const libre = repartos.repartidores.find((r) => r.activo && r.estado === 'en_tienda');
+// Los repartidores solo salen de 08:00 a 16:00 (lunes a sábado). Fuera de esa hora, el despacho debe negarse.
+if (repartos.horario && !repartos.horario.en_jornada) {
+  await esperar(409, llamar('/repartos', { method: 'POST', token: admin.token, body: { repartidor_id: libre.id, pedidos: [pedido] } }), 'despachar fuera de horario');
+  throw new Error('Fuera del horario de reparto: el resto de esta prueba necesita ENTREGAS_SIN_HORARIO=true en el servicio sales.');
+}
 assert.ok(libre && repartos.por_despachar.some((p) => String(p.id) === String(pedido)));
 const despachar = (pedidos, token = admin.token) => llamar('/repartos', { method: 'POST', token, body: { repartidor_id: libre.id, pedidos } });
 await esperar(403, despachar([pedido], cliente.token), 'cliente despacha');

@@ -255,6 +255,11 @@ services:
       TIENDA_LNG: ${TIENDA_LNG:--78.4838}
       TIENDA_DIRECCION: ${TIENDA_DIRECCION:-Parque La Carolina, Quito}
       TIENDA_ZONA: ${TIENDA_ZONA:-America/Guayaquil}
+      # Horario de entregas: lunes a sábado 08:00-16:00; de 09:00 a 15:00 llega en menos de 1 hora.
+      # 'true' lo apaga para demostrar fuera de horario (todo sale de inmediato).
+      ENTREGAS_SIN_HORARIO: ${ENTREGAS_SIN_HORARIO:-false}
+      # El recorrido en vivo va N veces más rápido que una moto real a 20 km/h (1 = tiempo real).
+      REPARTO_ACELERACION: ${REPARTO_ACELERACION:-5}
       ENTREGA_CONFIRMAR_SEGUNDOS: ${ENTREGA_CONFIRMAR_SEGUNDOS:-120}
       # Publica aquí los eventos (stock, pedidos); Realtime los entrega por WebSocket.
       EVENT_BUS_URL: redis://:${EVENT_BUS_PASSWORD:?Configura EVENT_BUS_PASSWORD en el archivo .env}@event-bus:6379

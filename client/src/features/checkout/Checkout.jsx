@@ -9,7 +9,7 @@ import {
 import CampoPago from './CampoPago';
 import CampoTarjeta from './CampoTarjeta';
 import DatosEntrega from './DatosEntrega';
-import { ENVIO_VACIO, TIPOS_ENVIO, cuerpoEnvio, validarEnvio } from './envio';
+import { ENVIO_VACIO, cuerpoEnvio, validarEnvio } from './envio';
 import PagoAprobado from './PagoAprobado';
 import TarjetasPrueba from './TarjetasPrueba';
 import TarjetaVisual from './TarjetaVisual';
@@ -236,7 +236,7 @@ export default function Checkout() {
               </li>
             ))}
           </ul>
-          <div className="checkout-summary__total"><span>Total <small>envío para {TIPOS_ENVIO.find(({ valor }) => valor === envio.tipo_envio).etiqueta.toLowerCase()}, sin costo</small></span><strong>{dinero(totalAmount)}</strong></div>
+          <div className="checkout-summary__total"><span>Total <small>{envio.tipo_envio === 'expres' ? 'servicio exprés' : 'envío normal'}, sin costo</small></span><strong>{dinero(totalAmount)}</strong></div>
           {error && (
             <div className="checkout-alert checkout-alert--error" role="alert">
               <strong>{error}</strong>

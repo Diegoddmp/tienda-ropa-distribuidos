@@ -1,22 +1,14 @@
 // Reglas de un viaje con varias paradas: en qué orden se entrega y cuándo se llega a cada una.
-const { distanciaKm, trazarRuta } = require('./ruta');
+const { caminoMasCorto, ordenOptimo } = require('./calles');
 const { calcularRecorrido, calcularTramo, destinoDe } = require('./reparto');
 
 const PARADAS_MAXIMAS = 8;
 const ESPERA_POR_PARADA = 45; // Segundos estimados mientras el cliente recibe.
 
-// Siempre sigue por la parada más cercana.
+// Orden de entrega ÓPTIMO: el que hace más corta la vuelta completa (tienda → casas → tienda),
+// con los tiempos del camino más corto por calles (Dijkstra) entre cada par. Ver calles.js.
 function ordenarParadas(origen, entregas) {
-    const faltan = [...entregas];
-    const ordenadas = [];
-    let punto = origen;
-    while (faltan.length) {
-        const [cerca] = faltan.toSorted((a, b) => distanciaKm(punto, destinoDe(a)) - distanciaKm(punto, destinoDe(b)));
-        faltan.splice(faltan.indexOf(cerca), 1);
-        ordenadas.push(cerca);
-        punto = destinoDe(cerca);
-    }
-    return ordenadas;
+    return ordenOptimo(origen, entregas.map(destinoDe)).map((k) => entregas[k]);
 }
 
 /**
@@ -51,10 +43,10 @@ function trazarViaje(paradas, tienda, regresoDesde = null) {
         if (entregada && !parada.tramo_desde) continue;
         const origen = parada.tramo_desde ? { lat: parada.origen_lat, lng: parada.origen_lng } : punto;
         punto = destinoDe(parada);
-        tramos.push({ pedido_id: Number(parada.pedido_id), estado: entregada ? 'hecho' : parada.tramo_desde ? 'actual' : 'pendiente', ruta: trazarRuta(origen, punto) });
+        tramos.push({ pedido_id: Number(parada.pedido_id), estado: entregada ? 'hecho' : parada.tramo_desde ? 'actual' : 'pendiente', ruta: caminoMasCorto(origen, punto).puntos });
     }
     const final = { lat: tienda.lat, lng: tienda.lng };
-    return [...tramos, { pedido_id: null, estado: regresoDesde ? 'actual' : 'pendiente', ruta: trazarRuta(regresoDesde ?? punto, final) }];
+    return [...tramos, { pedido_id: null, estado: regresoDesde ? 'actual' : 'pendiente', ruta: caminoMasCorto(regresoDesde ?? punto, final).puntos }];
 }
 
 const enMinutos = (segundos) => {

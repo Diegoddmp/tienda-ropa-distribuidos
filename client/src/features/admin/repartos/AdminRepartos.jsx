@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense} from 'react';
 import { useSearchParams } from 'react-router-dom';
 import NuevoReparto from './NuevoReparto';
 import ViajeEnVivo from './ViajeEnVivo';
@@ -6,8 +6,9 @@ import { colorDe } from './colores';
 import { useRepartos } from './useRepartos';
 import { useTranscurrido } from './useTranscurrido';
 import './Repartos.css';
+import { cargaDiferida } from '../../../shared/ui/cargaDiferida';
 
-const MapaRepartos = lazy(() => import('./MapaRepartos'));
+const MapaRepartos = cargaDiferida(() => import('./MapaRepartos'));
 
 function Viajes({ panel }) {
   const transcurrido = useTranscurrido(panel.recibidaEn);

@@ -4,6 +4,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { etiquetaRol } from '../auth/permisos';
 import CampanaAvisos from '../notifications/CampanaAvisos';
+import MensajesTienda from '../mensajes/MensajesTienda';
+import { PERMISOS } from '../auth/permisos';
 import { SECCIONES } from './secciones';
 import { useOperacionTienda } from './useOperacionTienda';
 import './AdminPanel.css';
@@ -51,6 +53,8 @@ export default function AdminLayout() {
         </header>
         <Outlet context={operacion} />
       </main>
+      {/* Chat flotante con los clientes, en cualquier ventana del panel. */}
+      {puede(PERMISOS.PEDIDOS_DESPACHAR) && <MensajesTienda conversaciones={operacion.conversaciones} pedidos={operacion.pedidos} />}
     </div>
   );
 }

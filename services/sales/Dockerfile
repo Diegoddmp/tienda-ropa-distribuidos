@@ -16,6 +16,8 @@ RUN npm ci --omit=dev --prefix services/sales
 COPY services/sales/server.js services/sales/
 COPY services/sales/src/ services/sales/src/
 COPY services/sales/migrations/ services/sales/migrations/
+# Red de calles de Quito (OpenStreetMap) para el camino más corto con Dijkstra.
+COPY services/sales/data/ services/sales/data/
 
 WORKDIR /app/services/sales
 ENV NODE_ENV=production SALES_HOST=0.0.0.0

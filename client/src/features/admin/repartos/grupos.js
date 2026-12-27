@@ -1,7 +1,7 @@
 // Agrupa los pedidos por el día en que salen. `hoy` es la fecha de la tienda, que manda el servidor.
 const GRUPOS = [
   { titulo: 'Para hoy', urgente: true, incluye: (pedido, hoy) => !pedido.fecha_entrega || pedido.fecha_entrega <= hoy },
-  { titulo: 'Para mañana', urgente: false, incluye: (pedido, hoy) => pedido.fecha_entrega > hoy },
+  { titulo: 'Próxima jornada de reparto', urgente: false, incluye: (pedido, hoy) => pedido.fecha_entrega > hoy },
 ];
 
 export const agruparPorDia = (pedidos, hoy) => GRUPOS

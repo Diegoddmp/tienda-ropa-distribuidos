@@ -38,7 +38,7 @@ export default function AdminPreparacion() {
       {grupos.map(({ titulo, urgente, pedidos }) => (
         <section key={titulo} className="admin-panel__section" aria-label={titulo}>
           <div className="admin-panel__section-header">
-            <div><h2 className="admin-panel__section-title">{titulo}</h2><p>{urgente ? 'Urgentes: prepáralos primero, salen hoy.' : 'Déjalos listos; salen en el reparto de mañana.'}</p></div>
+            <div><h2 className="admin-panel__section-title">{titulo}</h2><p>{urgente ? 'Urgentes (exprés): prepáralos primero, salen hoy.' : 'Envío normal: déjalos listos, salen en la próxima jornada desde las 08:00.'}</p></div>
             <span className="admin-panel__count">{pedidos.length} {pedidos.length === 1 ? 'pedido' : 'pedidos'}</span>
           </div>
           <ul className="preparacion">

@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { enlaceMensajes } from '../../mensajes/useVentanaMensajes';
 import { textoRestante } from '../../delivery/recorrido';
 import { ESTADOS_REPARTIDOR } from './estados';
 
@@ -27,6 +28,7 @@ function textoParada(parada, esSiguiente, transcurrido) {
 
 // Un viaje paso a paso: salida, cada entrega con sus prendas y el regreso a la tienda.
 export default function ViajeEnVivo({ repartidor, transcurrido, color }) {
+  const lugar = useLocation();
   const { nombre, vehiculo, placa, estado, viaje } = repartidor;
   const faltan = viaje.paradas.filter((p) => p.estado !== 'entregado');
   const [siguiente] = faltan;
@@ -51,7 +53,7 @@ export default function ViajeEnVivo({ repartidor, transcurrido, color }) {
               <span aria-hidden="true">{entregado ? '✓' : i + 1}</span>
               <div>
                 <Link to={`/admin/pedidos/${parada.pedido_id}`}>#{parada.pedido_id} · {parada.cliente}</Link>
-                {!entregado && <Link className="viaje-escribir" to={`/admin/mensajes?pedido=${parada.pedido_id}`}>Escribir</Link>}
+                {!entregado && parada.cliente_id && <Link className="viaje-escribir" to={enlaceMensajes(lugar, parada.cliente_id)}>Escribir</Link>}
                 {parada.direccion && <small>{parada.direccion}</small>}
                 {parada.prendas.map((prenda, n) => <small key={n}>{textoPrenda(prenda)}</small>)}
               </div>

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAvisos } from './useAvisos';
+import { enlaceMensajes } from '../mensajes/useVentanaMensajes';
 import './CampanaAvisos.css';
 
 const rutaPedido = (aviso) => `/seguimiento/${aviso.pedido_id}`;
-const rutaMensajes = (aviso) => `/admin/mensajes?pedido=${aviso.pedido_id}`;
+// Los mensajes se abren en una ventana sobre la página donde se está (?chat=).
+const chatDelCliente = (aviso, lugar) => enlaceMensajes(lugar, aviso.cliente_id ?? 'lista');
+const chatConLaTienda = (_aviso, lugar) => enlaceMensajes(lugar, 'tienda');
+const valorChat = (aviso) => (aviso.tipo === 'mensaje_tienda' ? 'tienda' : String(aviso.cliente_id ?? 'lista'));
 
 // A dónde lleva cada tipo de aviso. Uno nuevo = una entrada.
 const TIPOS = {
@@ -13,9 +17,9 @@ const TIPOS = {
   repartidor_libre: { ruta: () => '/admin/repartos', accion: 'Ver repartos' },
   stock_bajo: { ruta: () => '/admin/stock', accion: 'Reponer' },
   agotado: { ruta: () => '/admin/stock', accion: 'Reponer' },
-  mensaje_pedido: { ruta: rutaMensajes, accion: 'Responder', chat: true },
-  emergencia: { ruta: rutaMensajes, accion: 'Responder', chat: true },
-  mensaje_tienda: { ruta: rutaPedido, accion: 'Responder', chat: true },
+  mensaje_pedido: { ruta: chatDelCliente, accion: 'Responder', chat: true },
+  emergencia: { ruta: chatDelCliente, accion: 'Responder', chat: true },
+  mensaje_tienda: { ruta: chatConLaTienda, accion: 'Responder', chat: true },
 };
 const POR_DEFECTO = { ruta: (aviso) => (aviso.pedido_id ? rutaPedido(aviso) : '/'), accion: 'Ver mapa' };
 
@@ -26,6 +30,7 @@ function partes(mensaje) {
 }
 
 function Aviso({ aviso, alAbrir, children }) {
+  const lugar = useLocation();
   const { ruta, accion } = TIPOS[aviso.tipo] ?? POR_DEFECTO;
   const [titulo, detalle] = partes(aviso.mensaje);
   return (
@@ -34,7 +39,7 @@ function Aviso({ aviso, alAbrir, children }) {
       <p>{detalle}</p>
       <div className="avisos-item__pie">
         <time dateTime={aviso.creado_en}>{new Date(aviso.creado_en).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time>
-        <Link to={ruta(aviso)} onClick={alAbrir}>{accion}</Link>
+        <Link to={ruta(aviso, lugar)} onClick={alAbrir}>{accion}</Link>
       </div>
       {children}
     </div>
@@ -46,9 +51,10 @@ export default function CampanaAvisos({ vacio }) {
   const { avisos, sinLeer, emergentes, error, marcarLeidos, cerrarEmergente } = useAvisos();
   const [abierta, setAbierta] = useState(false);
   const contenedor = useRef(null);
-  const { pathname, search } = useLocation();
-  // Con el chat abierto, el mensaje ya se ve ahí.
-  const visibles = emergentes.filter((aviso) => !(TIPOS[aviso.tipo]?.chat && TIPOS[aviso.tipo].ruta(aviso) === pathname + search));
+  const { search } = useLocation();
+  // Con esa conversación abierta, el mensaje ya se ve ahí.
+  const chatAbierto = new URLSearchParams(search).get('chat');
+  const visibles = emergentes.filter((aviso) => !(TIPOS[aviso.tipo]?.chat && valorChat(aviso) === chatAbierto));
 
   useEffect(() => {
     if (!abierta) return undefined;

@@ -95,6 +95,19 @@ class DispatchRepository {
         );
     }
 
+    // Viaje en curso del repartidor (bloqueado), para sumarle paradas.
+    async viajeActivo(repartidorId, db) {
+        const { rows } = await db.query(
+            "SELECT * FROM viajes WHERE repartidor_id = $1 AND estado <> 'terminado' FOR UPDATE", [repartidorId]
+        );
+        return rows[0] || null;
+    }
+
+    // Nuevo turno de una parada que todavía no empieza (al recalcular la ruta).
+    async reordenar(pedidoId, orden, db) {
+        await db.query('UPDATE entregas SET orden = $2 WHERE pedido_id = $1', [pedidoId, orden]);
+    }
+
     // El repartidor empieza a ir hacia esta parada desde `origen`.
     async iniciarTramo({ pedidoId, origen }, db) {
         const { rows } = await db.query(

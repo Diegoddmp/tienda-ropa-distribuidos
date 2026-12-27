@@ -1,14 +1,12 @@
-// Casos de uso de la entrega: ver el recorrido, cambiar el lugar y chatear mientras el pedido está activo.
+// Casos de uso de la entrega: ver el recorrido y cambiar el lugar. Los mensajes con la tienda están en ChatService.
 const { AppError, PERMISOS, tienePermiso } = require('@tienda/shared');
 const { esDueno } = require('../domain/purchase');
 const { OrderStatus } = require('../domain/OrderStatus');
 const { centavosATexto } = require('../domain/money');
 const reparto = require('../domain/delivery/reparto');
 const { asegurarCobertura } = require('../domain/delivery/envio');
-const { avisosDeLlegada, avisoDeMensajeCliente, avisosDeMensajeTienda } = require('../domain/avisos');
-
-const MENSAJES_VISIBLES = 100;
-const CONVERSACIONES_VISIBLES = 100;
+const { presentarHorario } = require('../domain/delivery/horario');
+const { avisosDeLlegada } = require('../domain/avisos');
 
 class DeliveryService {
     constructor({ orderRepository, deliveryRepository, noticeRepository, dispatchService, transactions, notifier, logger, tienda }) {
@@ -29,7 +27,19 @@ class DeliveryService {
 
     // Lo que necesita la página de pago: dónde está la tienda y la última dirección usada.
     async datosParaPagar(usuario) {
-        return { tienda: this.#ubicacionTienda(), anterior: await this.deliveries.anteriorDe(usuario.id) };
+        return {
+            tienda: this.#ubicacionTienda(),
+            anterior: await this.deliveries.anteriorDe(usuario.id),
+            // Con esto el navegador muestra el horario y calcula el estimado del punto marcado; al pagar, el servidor decide.
+            horario: presentarHorario(this.tienda.zona, { libre: this.tienda.horarioLibre }),
+            reparto: { cobertura_km: reparto.COBERTURA_KM, velocidad_kmh: reparto.VELOCIDAD_KMH, preparacion_min: reparto.PREPARACION_MIN, expres_max_min: reparto.EXPRES_MAX_MIN }
+        };
+    }
+
+    estimar(destino) {
+        const enCobertura = reparto.enCobertura(this.tienda, destino);
+        const minutos = enCobertura ? reparto.minutosEstimados(this.tienda, destino) : null;
+        return { en_cobertura: enCobertura, minutos, expres_posible: enCobertura && minutos <= reparto.EXPRES_MAX_MIN };
     }
 
     async cotizar(pedidoId, destino, usuario) {
@@ -67,45 +77,6 @@ class DeliveryService {
         this.notifier.repartosActualizados();
         this.notifier.avisosCreados([aviso]);
         return this.#presentar(pedido, entrega);
-    }
-
-    async mensajes(pedidoId, usuario) {
-        this.#asegurarAcceso(await this.orders.buscar(pedidoId), usuario, PERMISOS.PEDIDOS_VER_TODOS);
-        return this.deliveries.mensajes(pedidoId, MENSAJES_VISIBLES);
-    }
-
-    // Cada pedido con mensajes, el más reciente primero, para la ventana de la administración.
-    conversaciones() {
-        return this.deliveries.conversaciones(CONVERSACIONES_VISIBLES);
-    }
-
-    // El chat es entre personas: el cliente y la administración.
-    async enviarMensaje({ pedidoId, texto, usuario }) {
-        const { pedido, mensajes, avisos } = await this.transactions.run('send_message', async (db) => {
-            const pedido = this.#asegurarAcceso(await this.orders.bloquear(pedidoId, db), usuario, PERMISOS.PEDIDOS_DESPACHAR);
-            this.#asegurarActivo(pedido);
-            const autor = esDueno(usuario, pedido) ? 'cliente' : 'tienda';
-            const mensajes = [await this.deliveries.crearMensaje({ pedidoId, autor, texto }, db)];
-            const nuevos = autor === 'cliente' ? [avisoDeMensajeCliente(pedido, texto)] : avisosDeMensajeTienda(pedido);
-            return { pedido, mensajes, avisos: await this.notices.crearVarios(nuevos, db) };
-        });
-
-        // El texto del chat no se escribe en los logs.
-        this.logger.info('Mensaje de pedido enviado', { type: 'business', event: 'order_message_sent', status: 201 });
-        this.notifier.mensajesCreados(pedido, mensajes);
-        if (avisos.length) this.notifier.avisosCreados(avisos);
-        return mensajes;
-    }
-
-    // Quien mira el chat leyó lo que escribió la otra persona; sus avisos de esos mensajes también quedan leídos.
-    async marcarLeidos({ pedidoId, hastaId, usuario }) {
-        const pedido = this.#asegurarAcceso(await this.orders.buscar(pedidoId), usuario, PERMISOS.PEDIDOS_DESPACHAR);
-        const autor = esDueno(usuario, pedido) ? 'tienda' : 'cliente';
-        const leidos = await this.transactions.run('read_messages', async (db) => {
-            await this.notices.marcarChatLeido({ pedidoId, usuarioId: autor === 'tienda' ? usuario.id : null }, db);
-            return this.deliveries.marcarMensajesLeidos({ pedidoId, autor, hastaId }, db);
-        });
-        if (leidos) this.notifier.mensajesLeidos(pedido, { autor, hastaId });
     }
 
     // La llama la tarea periódica. Cada llegada se avisa una sola vez, aunque haya varias réplicas.
@@ -176,7 +147,9 @@ class DeliveryService {
             espera: espera && { entregas_antes: espera.antes, llega_en_segundos: espera.segundos },
             ruta: espera ? [] : ruta,
             duracion_segundos: duracion,
-            transcurrido_segundos: transcurrido
+            transcurrido_segundos: transcurrido,
+            // Todo el recorrido del repartidor por calles, con las demás paradas sin datos personales.
+            viaje: pedido.estado === OrderStatus.ENVIADO && entrega.viaje_id ? await this.dispatch.rutaParaCliente(entrega) : null
         };
     }
 }

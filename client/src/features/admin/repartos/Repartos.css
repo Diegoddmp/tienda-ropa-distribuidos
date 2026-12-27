@@ -48,3 +48,13 @@
 .admin-panel .preparacion ul li { padding: 3px 0; }
 @media (max-width: 700px) { .admin-panel .preparacion > li { grid-template-columns: minmax(0, 1fr); } .admin-panel .preparacion button { justify-self: start; } }
 @media (max-width: 1100px) { .admin-panel .repartos { grid-template-columns: minmax(0, 1fr); } }
+
+/* Vista previa de la ruta antes de despachar */
+.admin-panel .repartos-plan { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid #e3dbe0; border-radius: 12px; background: #fbf7f9; }
+.admin-panel .repartos-plan h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font-size: 14px; }
+.admin-panel .repartos-plan h3 small { color: #776a72; font-size: 12px; font-weight: 500; }
+.admin-panel .repartos-plan__paradas { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.admin-panel .repartos-plan__paradas li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; }
+.admin-panel .repartos-plan__paradas span { grid-column: 1; color: #776a72; font-size: 12px; }
+.admin-panel .repartos-plan__paradas em { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: #9d2951; font-style: normal; font-weight: 600; white-space: nowrap; }
+.admin-panel .repartos-plan__mapa { height: 260px; border-radius: 10px; overflow: hidden; }

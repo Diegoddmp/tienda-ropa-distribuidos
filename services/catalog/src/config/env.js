@@ -13,7 +13,7 @@ const config = Object.freeze({
     port: Number(process.env.CATALOG_PORT || 3002),
     host: process.env.CATALOG_HOST || '127.0.0.1',
     salesUrl: process.env.SALES_URL || 'http://127.0.0.1:3003',
-    corsOrigins: ['http://localhost:5173', 'http://localhost:5174'],
+    corsOrigins: ['http://localhost:5173', 'http://localhost:5174', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174'],
     logDir: process.env.LOG_DIR || resolve(__dirname, '../../logs'),
     migrationsDir: resolve(__dirname, '../../migrations'),
     // Caché distribuida (Redis) del catálogo. Sin REDIS_URL el servicio funciona sin caché.

@@ -32,6 +32,16 @@ class DispatchController {
         res.status(200).json(await this.service.panel());
     };
 
+    // Vista previa: en qué orden y por qué calles iría el repartidor con estos pedidos.
+    plan = async (req, res) => {
+        const ids = [...new Set(String(req.query.pedidos ?? '').split(',').filter(Boolean))];
+        if (!ids.length || ids.length > PARADAS_MAXIMAS || !ids.every(idBigintValido)) {
+            throw new AppError(400, `Elija entre 1 y ${PARADAS_MAXIMAS} pedidos para ver la ruta`);
+        }
+        const repartidor = req.query.repartidor ? leerId(req.query.repartidor, 'Repartidor no válido') : null;
+        res.status(200).json(await this.service.planificar(ids, repartidor));
+    };
+
     despachar = async (req, res) => {
         const { repartidor_id: repartidor, pedidos } = req.body ?? {};
         const ids = Array.isArray(pedidos) ? [...new Set(pedidos.map(String))] : [];

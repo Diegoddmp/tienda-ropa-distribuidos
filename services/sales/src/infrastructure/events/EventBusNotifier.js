@@ -39,13 +39,14 @@ class EventBusNotifier {
         this.#publicar('dispatch:update', [SALA_ADMINS], null);
     }
 
-    mensajesCreados(pedido, mensajes) {
-        this.#publicar('order:message', this.#salasDelPedido(pedido), { pedido_id: Number(pedido.id), mensajes });
+    // La conversación de un cliente: la ven él y la administración.
+    mensajesCreados(clienteId, mensajes) {
+        this.#publicar('chat:message', [SALA_ADMINS, salaUsuario(clienteId)], { cliente_id: Number(clienteId), mensajes });
     }
 
     // `autor`: de quién eran los mensajes que se acaban de leer.
-    mensajesLeidos(pedido, { autor, hastaId }) {
-        this.#publicar('order:read', this.#salasDelPedido(pedido), { pedido_id: Number(pedido.id), autor, hasta_id: hastaId });
+    mensajesLeidos(clienteId, { autor, hastaId }) {
+        this.#publicar('chat:read', [SALA_ADMINS, salaUsuario(clienteId)], { cliente_id: Number(clienteId), autor, hasta_id: hastaId });
     }
 
     // Solo a quien tiene pedidos:ver-todos y al dueño del pedido.

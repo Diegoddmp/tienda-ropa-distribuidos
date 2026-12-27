@@ -21,21 +21,22 @@ docker compose down        # los datos se conservan
 docker compose down -v     # CUIDADO: borra también las bases
 ```
 
-## 2. Cargar los datos de prueba (una vez)
+## 2. Usuarios
+
+Las bases ya tienen el catálogo (62 productos con foto) y **las cuentas que creamos nosotros**:
+
+| Cuenta              | Rol           | Cómo se creó                                                                  |
+| ------------------- | ------------- | ----------------------------------------------------------------------------- |
+| `admin@lunaria.com` | Administrador | Con `services/auth/scripts/crear-admin.cjs` (ver abajo)                        |
+| Tus clientes        | Cliente       | Desde **Crear cuenta** en la tienda; el registro público siempre crea clientes |
+
+Las contraseñas no están en este documento: las define cada uno y en la base solo queda su hash bcrypt. Para crear otro administrador, o cambiarle la contraseña a uno existente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
+docker compose exec -e ADMIN_CORREO=admin@lunaria.com -e ADMIN_PASSWORD=<nueva> -e ADMIN_NOMBRE=Administrador auth node scripts/crear-admin.cjs
 ```
 
-Crea los 62 productos (hombre, mujer, niños y unisex), los usuarios, los pedidos y los pagos de prueba.
-
-### Cuentas para entrar a la tienda (ficticias)
-
-| Correo                | Contraseña    | Rol           |
-| --------------------- | -------------- | ------------- |
-| `admin@tienda.test` | `Prueba123!` | Administrador |
-| `ana@tienda.test`   | `Prueba123!` | Cliente       |
-| `luis@tienda.test`  | `Prueba123!` | Cliente       |
+> `scripts/cargar-datos-prueba.ps1` crea cuentas ficticias (`admin@tienda.test`, `ana@tienda.test`, `luis@tienda.test`) con pedidos de ejemplo. **No lo ejecutes en esta tienda**: mezclaría esas cuentas con las nuestras. Úsalo solo en un proyecto de prueba aparte.
 
 ### Direcciones
 
@@ -43,7 +44,7 @@ Crea los 62 productos (hombre, mujer, niños y unisex), los usuarios, los pedido
 | --------------- | --------------------- | ----------------------------------------------------------------- |
 | Tienda          | http://localhost:5173 | Clientes y administrador                                     |
 | API (Gateway)   | http://localhost:3000 | La usa la tienda; por ejemplo http://localhost:3000/api/productos |
-| Consola de logs | http://localhost:5175 | Solo `admin@tienda.test`                                        |
+| Consola de logs | http://localhost:5175 | Solo administradores (`admin@lunaria.com`)                      |
 
 ## 3. Contraseñas de las bases
 
@@ -157,6 +158,40 @@ Para salir, escribe `exit`.
 
 ## 8. Pruebas para mostrar
 
+Para demostrarlo a mano (entrar a cada base y a cada Redis, ver cómo se llenan y apagarlas una por una) sigue [Pruebas manuales](PRUEBAS_MANUALES.md).
+
+### Prueba funcional guiada (todos los servicios y sus caídas)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/prueba-funcional.ps1
+```
+
+El script va por pasos numerados. En cada uno te dice qué se prueba y qué hacer en el navegador; cuando presionas Enter, comprueba en las bases y en la API que pasó lo correcto y lo marca como `OK` o `FALLO`. Usa dos ventanas: **A** normal para el cliente y **B** de incógnito para el administrador.
+
+| Etapa | Qué se prueba |
+| ----- | ------------- |
+| 1 | Los 15 contenedores, el Gateway, las bases, los Redis y la suscripción de Realtime al bus (automática) |
+| 2 | Registro de clientes, login del admin, contraseñas con bcrypt y bloqueo por intentos en `auth-redis` |
+| 3 | Productos, fotos, caché en `catalog-redis` y que `catalog-db` y `sales-db` tengan las mismas variantes |
+| 4 | Pago rechazado (sin pedido ni descuento) y pago aprobado (pedido, pago, stock y aviso en vivo al admin) |
+| 5 | Preparar, enviar con repartidor, mensajes escritos por ustedes (chat flotante tipo WhatsApp) y entrega, todo en tiempo real |
+| 6 | Cancelación: reembolso simulado y devolución del stock una sola vez |
+| 7 | Logs: resumen, compras aprobadas y un mismo request ID en Gateway, Sales y Catalog |
+| 8 | Caídas de `sales`, `catalog`, `auth`, `realtime`, `observability`, `api-gateway` y `frontend` |
+| 9 | Caídas de `sales-db`, `catalog-db`, `auth-db`, `logs-db`, `catalog-redis`, `auth-redis` y `event-bus` |
+
+En las etapas 8 y 9 apaga un contenedor a la vez, comprueba que el resto siga funcionando, te pide probarlo en el navegador y lo vuelve a encender, aunque cortes el script con Ctrl+C.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/prueba-funcional.ps1 -Desde 4            # seguir desde la etapa 4
+powershell -ExecutionPolicy Bypass -File scripts/prueba-funcional.ps1 -Desde 8 -Hasta 9   # solo las caídas
+powershell -ExecutionPolicy Bypass -File scripts/prueba-funcional.ps1 -SinPausas          # solo lo automático
+```
+
+Pide la contraseña del administrador una vez y no la guarda. El resultado queda en `logs/prueba-funcional-<fecha>.txt`.
+
+### Otras pruebas
+
 ```powershell
 # Redis contra PostgreSQL (la caché de Catalog), con pausas para exponer
 powershell -ExecutionPolicy Bypass -File scripts/demo-cache.ps1 -ProbarCaida
@@ -176,11 +211,30 @@ docker compose exec logs-db mongosh --quiet --eval 'db.adminCommand({ ping: 1 })
 node --test tests/realtime.test.cjs client/test/*.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
 ```
 
+### Horario de entregas
+
+La tienda vende las 24 horas y el aviso al administrador llega siempre al instante. Al pagar, el cliente elige entre dos formas de envío, las dos gratis:
+
+| Forma de envío | Cuándo se puede elegir | Cuándo llega |
+| --- | --- | --- |
+| **Envío normal** (viene marcado) | Siempre | La siguiente jornada, desde las 08:00. Si compra el sábado o el domingo, el lunes |
+| **Servicio exprés** (se activa con un clic) | Lunes a sábado, de 09:00 a 15:00. Fuera de esa hora aparece apagado | Hoy, en menos de 1 hora: 10 min de preparación más el camino más corto por calles. Solo si la casa queda a menos de 1 hora (si no, aparece «Muy lejos») |
+
+- Si alguien marcó exprés a las 14:59 y paga a las 15:01, el servidor rechaza la compra antes de cobrar y le pide elegir envío normal. No le cambia el día a escondidas.
+- Los repartidores trabajan de lunes a sábado, de 08:00 a 16:00. Fuera de esa hora, el botón **Enviar** se desactiva y el servidor también lo niega (409). Los pedidos se pueden preparar a cualquier hora.
+- El camino del repartidor se calcula con **Dijkstra** sobre las **calles reales de Quito** (OpenStreetMap, con sentidos únicos; avenidas a 20 km/h, calles de barrio a 12) y el orden de las casas es el **óptimo** entre todas las combinaciones. En **Repartos**, al marcar pedidos se ve la ruta antes de enviarla; también se pueden sumar pedidos a un repartidor que ya salió. Cada cliente ve la ruta completa del repartidor y sus paradas (las de otros, sin datos personales), y se actualiza en vivo. Detalle en [Pruebas manuales](PRUEBAS_MANUALES.md#44-envío-normal-exprés-y-dirección-exacta).
+- Solo se entrega dentro de la ciudad: hasta 15 km en línea recta desde la tienda (de Quitumbe a Carcelén). Al sur lejano, como Chillogallo, llega con envío normal.
+- **Dirección exacta:** el cliente escribe su dirección y toca **Buscar esta dirección en el mapa**. Elige su lugar en la lista y el mapa se acerca para que ajuste el pin a su casa. Debajo del mapa se ve la calle y el barrio del **punto marcado**. Si toca el mapa sin haber escrito nada, la dirección se completa sola. El buscador es Nominatim, de OpenStreetMap, el mismo proyecto que dibuja el mapa.
+- La fecha la pone el servidor con la hora de Quito, nunca el navegador.
+- En el mapa en vivo el repartidor va 5 veces más rápido que una moto real, para poder verlo llegar. `REPARTO_ACELERACION=1` en el `.env` lo pone en tiempo real.
+- Para hacer la demo fuera de horario (de noche o en domingo), pon `ENTREGAS_SIN_HORARIO=true` en el `.env` y recrea `sales` con `docker compose up -d sales`. Así el exprés se puede pedir y el normal sale el mismo día. Quítalo al terminar.
+- Para las pruebas quedan 2 repartidores activos: Carlos Vega y Daniela Ríos. Mateo y Lucía están desactivados; se reactivan desde **Repartidores** en el panel.
+
 ### Recorrido para la demo en la tienda
 
-1. Abre la tienda en dos pestañas: en una entra como `ana@tienda.test` y en la otra como `admin@tienda.test`.
+1. Abre la tienda en dos ventanas (una normal y otra de incógnito): en una entra con un cliente tuyo y en la otra como `admin@lunaria.com`.
 2. Filtra el catálogo con **Mujer**, **Hombre** y **Niños**.
-3. Con Ana compra un producto. Con la tarjeta `4242 4242 4242 4242` el pago se aprueba.
+3. Con tu cliente compra un producto. Con la tarjeta `4242 4242 4242 4242` el pago se aprueba.
 4. En la pestaña del administrador el pedido nuevo aparece al instante, sin recargar. El aviso viaja de `sales` al `event-bus`, de ahí a `realtime` y llega al navegador.
 5. Abre la consola de logs en http://localhost:5175 y busca la compra.
 
@@ -191,6 +245,6 @@ node --test tests/realtime.test.cjs client/test/*.test.js scripts/test-api-gatew
 | DBeaver dice «Connection refused» | Levantaste sin `compose.dbeaver.yaml`: repite el paso 1                                                                                                                                                    |
 | «password authentication failed»  | Revisa la contraseña de `.env`, sin comillas ni espacios. Si la cambiaste después de crear la base, la vieja sigue vigente; solo `docker compose down -v` la reinicia, y eso **borra los datos** |
 | «port is already allocated»       | Otro programa usa ese puerto, por ejemplo un PostgreSQL instalado en Windows. Ciérralo o revisa con `docker ps`                                                                                           |
-| Los productos no se ven             | Corre `scripts/cargar-datos-prueba.ps1`                                                                                                                                                                    |
+| Los productos no se ven             | Revisa con `docker compose ps` que `catalog` y `catalog-db` estén `healthy`                                                                                                                                                                    |
 
 Más detalle: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md) y [Arquitectura](ARQUITECTURA.md).

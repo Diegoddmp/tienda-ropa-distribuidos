@@ -104,8 +104,9 @@ Requiere `usuarios:gestionar`. El Gateway reenvía `/api/usuarios` a Auth.
 | `POST /api/pagos/checkout` | 401 | ✅ | ✅ |
 | `GET /api/pedidos` | 401 | Solo los suyos | Todos |
 | `GET /api/pedidos/:id` | 401 | Solo los suyos (403 si es ajeno) | ✅ |
-| `GET·PATCH /api/pedidos/:id/entrega`, `GET·POST /api/pedidos/:id/mensajes`, `PATCH …/mensajes/leidos` | 401 | Solo el propio | ✅ |
-| `GET /api/pedidos/conversaciones` | 401 | 403 | ✅ |
+| `GET·PATCH /api/pedidos/:id/entrega` | 401 | Solo el propio | ✅ |
+| `GET·POST /api/mensajes`, `PATCH /api/mensajes/leidos` | 401 | Solo su propia conversación con la tienda | ✅ |
+| `GET /api/mensajes/conversaciones`, `GET·POST /api/mensajes/clientes/:id` | 401 | 403 | ✅ |
 | `GET /api/pedidos/datos-entrega` | 401 | Solo su última dirección | ✅ |
 | `/api/repartos`, `/api/repartos/repartidores` | 401 | 403 | ✅ |
 | `GET /api/avisos`, `PATCH /api/avisos/leidos` | 401 | Solo los propios | ✅ |

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import CambioLugar from './CambioLugar';
-import ChatPedido from './ChatPedido';
 import MapaEntrega from './MapaEntrega';
 import { segundosRestantes, textoRestante } from './recorrido';
 import { useEntrega } from './useEntrega';
+import { useVentanaMensajes } from '../mensajes/useVentanaMensajes';
 import './Entrega.css';
 
 function useAhora(activo) {
@@ -26,7 +26,7 @@ function salida({ fecha_entrega: fecha }) {
 
 function situacion(entrega, ahora, restante) {
   if (entrega.estado === 'entregado') return ['Pedido entregado', '¡Disfruta tu compra!'];
-  if (entrega.estado !== 'enviado') return [salida(entrega), 'Tu pedido está en la tienda. Te avisaremos cuando salga el repartidor.'];
+  if (entrega.estado !== 'enviado') return [salida(entrega), 'Tu pedido está en la tienda. Cuando salga el repartidor verás aquí toda su ruta: cada entrega en orden y su regreso a la tienda.'];
   if (entrega.espera) {
     const { entregas_antes: antes, llega_en_segundos: llega } = entrega.espera;
     const falta = Math.max(1, Math.ceil((llega - (ahora - entrega.recibidaEn) / 1000) / 60));
@@ -35,13 +35,39 @@ function situacion(entrega, ahora, restante) {
   return restante > 0 ? [`Llega en ${textoRestante(restante)}`, 'Va directo a la casa.'] : ['Llegó a la casa', 'Falta confirmar con «Ya lo recibí».'];
 }
 
-// Mapa, repartidor, cambio de lugar y chat de un pedido. `children` (confirmar) aparece cuando ya llegó.
+// Lista de entregas del viaje: la del cliente marcada; las otras sin datos de nadie.
+function RutaDelRepartidor({ viaje, ahora, recibidaEn }) {
+  if (!viaje || !viaje.paradas.length) return null;
+  const pasado = (ahora - recibidaEn) / 1000;
+  const minutos = (s) => Math.max(1, Math.ceil((s - pasado) / 60));
+  return (
+    <div className="entrega-ruta">
+      <strong>Ruta del repartidor: {viaje.paradas.length === 1 ? '1 entrega' : `${viaje.paradas.length} entregas`} y regreso, por calles y en el orden más corto</strong>
+      <ol className="entrega-paradas">
+        {viaje.paradas.map((p) => (
+          <li key={p.orden} className={`${p.tuya ? 'is-tuya' : ''} ${p.entregada ? 'is-entregada' : ''}`}>
+            <span>{p.orden}.</span>
+            <span>{p.tuya ? 'Tu casa' : 'Otra entrega'}
+              {p.entregada ? ' · entregado' : p.actual ? ' · va hacia allá' : ''}
+              {!p.entregada && p.llega_en_segundos != null && ` · ~${minutos(p.llega_en_segundos)} min`}</span>
+          </li>
+        ))}
+        {viaje.vuelve_en_segundos != null && (
+          <li className="is-regreso"><span>↩</span><span>Regresa a la tienda · ~{minutos(viaje.vuelve_en_segundos)} min</span></li>
+        )}
+      </ol>
+    </div>
+  );
+}
+
+// Mapa, repartidor y cambio de lugar de un pedido; los mensajes se abren en la ventana de Mensajes. `children` (confirmar) aparece cuando ya llegó.
 export default function EntregaEnVivo({ pedido, children }) {
   const { usuario } = useAuth();
   const { entrega, error, cargar, guardar } = useEntrega(pedido.id);
   const [cambiando, setCambiando] = useState(false);
   const [punto, setPunto] = useState(null);
   const ahora = useAhora(entrega?.estado === 'enviado');
+  const { abrir } = useVentanaMensajes();
 
   if (!entrega) {
     return error
@@ -58,6 +84,7 @@ export default function EntregaEnVivo({ pedido, children }) {
   const cerrar = () => { setCambiando(false); setPunto(null); };
   const recargo = Number(entrega.recargo);
   const esCliente = Number(pedido.usuario_id) === Number(usuario?.id);
+  const chat = esCliente ? 'tienda' : pedido.usuario_id;
 
   return (
     <div className="entrega">
@@ -71,6 +98,7 @@ export default function EntregaEnVivo({ pedido, children }) {
               <div><strong>{entrega.repartidor.nombre}</strong><span>{entrega.repartidor.vehiculo} · {entrega.repartidor.placa}</span></div>
             </div>
           )}
+          <RutaDelRepartidor viaje={entrega.viaje} ahora={instante} recibidaEn={entrega.recibidaEn} />
           {enPuerta && children}
           <p className="entrega-nota">Sale de: Tienda Lunaria, {entrega.tienda.direccion}</p>
           {entrega.destino.direccion && <p className="entrega-nota">Llega a: {entrega.destino.direccion}{entrega.destino.referencia && ` · ${entrega.destino.referencia}`}</p>}
@@ -81,10 +109,14 @@ export default function EntregaEnVivo({ pedido, children }) {
           {activo && (cambiando
             ? <CambioLugar pedidoId={pedido.id} punto={punto} alElegir={setPunto} alCerrar={cerrar} alGuardar={(datos) => { guardar(datos); cerrar(); }} />
             : <button type="button" className="fashion-btn-outline" onClick={() => setCambiando(true)}>Cambiar lugar de entrega</button>)}
+          {chat && (
+            <button type="button" className="fashion-btn-outline" onClick={() => abrir(chat)}>
+              {esCliente ? 'Escribir a la tienda' : 'Escribir al cliente'}
+            </button>
+          )}
           <p className="entrega-simulado">Reparto simulado con fines académicos.</p>
         </div>
       </section>
-      <ChatPedido pedidoId={pedido.id} abierto={activo} propio={esCliente ? 'cliente' : 'tienda'} otro={esCliente ? 'Tienda Lunaria' : 'Cliente'} />
     </div>
   );
 }

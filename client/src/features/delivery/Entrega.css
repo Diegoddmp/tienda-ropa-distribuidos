@@ -1,5 +1,5 @@
-.fashion-store .entrega { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; margin: 4px 0 24px; }
-.fashion-store .entrega-principal, .fashion-store .chat-pedido { overflow: hidden; border: 1px solid var(--fashion-line); border-radius: 18px; background: var(--fashion-paper); }
+.fashion-store .entrega { margin: 4px 0 24px; }
+.fashion-store .entrega-principal { overflow: hidden; border: 1px solid var(--fashion-line); border-radius: 18px; background: var(--fashion-paper); }
 /* isolation: las capas de Leaflet no tapan el menú ni la bolsa. */
 .fashion-store .entrega-mapa { isolation: isolate; z-index: 0; height: 340px; background: #ece6ea; font-family: var(--fashion-text); }
 .fashion-store .entrega-lienzo { height: 100%; background: inherit; font-family: inherit; }
@@ -8,6 +8,14 @@
 .fashion-store .entrega-pin.is-repartidor { border-color: var(--fashion-accent); background: #fff; box-shadow: 0 0 0 6px rgb(157 41 81 / 22%); }
 .fashion-store .entrega-pin.is-nuevo { background: #fff; border-color: var(--fashion-accent); }
 .fashion-store .entrega-pin.is-parada { background: var(--fashion-plum); color: #fff; font-size: 16px; font-weight: 700; }
+.fashion-store .entrega-pin.is-parada.is-tuya { background: var(--fashion-accent); font-size: 19px; box-shadow: 0 0 0 5px rgb(157 41 81 / 25%); }
+.fashion-store .entrega-pin.is-parada.is-entregada { background: #8a8a8a; opacity: .75; }
+.fashion-store .entrega-pin.is-parada.is-actual:not(.is-tuya) { outline: 3px solid var(--fashion-accent); }
+.fashion-store .entrega-ruta { display: grid; gap: 6px; font-size: .9rem; }
+.fashion-store .entrega-paradas { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .88rem; }
+.fashion-store .entrega-paradas li { display: flex; gap: 8px; align-items: baseline; }
+.fashion-store .entrega-paradas li.is-tuya { font-weight: 700; color: var(--fashion-accent); }
+.fashion-store .entrega-paradas li.is-entregada { color: #8a8a8a; text-decoration: line-through; }
 .fashion-store .entrega-pin.is-entregado { background: var(--fashion-success); color: #fff; font-weight: 700; }
 .fashion-store .entrega-ficha { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 20px; padding: 16px 20px; font-size: 12px; }
 .fashion-store .entrega-ficha > :is(p, form) { grid-column: 1 / -1; margin: 0; }
@@ -22,23 +30,8 @@
 .fashion-store .entrega-error { color: var(--fashion-error); font-size: 12px; }
 .fashion-store .entrega-cambio { display: grid; gap: 10px; }
 .fashion-store .entrega-cambio label { display: grid; gap: 4px; }
-.fashion-store :is(.entrega-cambio, .chat-form) input { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--fashion-line); border-radius: 10px; background: #fff; color: inherit; font: inherit; }
+.fashion-store .entrega-cambio input { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--fashion-line); border-radius: 10px; background: #fff; color: inherit; font: inherit; }
 .fashion-store .entrega-enlace { justify-self: start; padding: 4px 0; border: 0; background: none; color: var(--fashion-accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .fashion-store .entrega-botones { display: flex; flex-wrap: wrap; gap: 10px; }
-.fashion-store .chat-pedido { display: flex; flex-direction: column; gap: 10px; padding: 16px; font-size: 12px; }
-.fashion-store .chat-pedido h2 { margin: 0; font-family: var(--fashion-display); font-size: 20px; font-weight: 400; color: var(--fashion-plum); }
-.fashion-store .chat-lista { display: flex; flex: 1 1 260px; flex-direction: column; gap: 10px; height: 260px; min-height: 220px; overflow-y: auto; }
-.fashion-store .chat-vacio { color: var(--fashion-muted); }
-.fashion-store .chat-mensaje { align-self: flex-start; max-width: 88%; }
-.fashion-store .chat-mensaje.is-propio { align-self: flex-end; text-align: right; }
-.fashion-store .chat-mensaje span { color: var(--fashion-muted); font-size: 10px; }
-.fashion-store .chat-mensaje p { margin: 2px 0 0; padding: 8px 12px; border-radius: 4px 14px 14px; background: var(--fashion-sand); line-height: 1.5; text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
-.fashion-store .chat-mensaje.is-propio p { border-radius: 14px 4px 14px 14px; background: var(--fashion-accent); color: #fff; }
-.fashion-store .chat-visto { align-self: flex-end; margin: -6px 0 0; color: var(--fashion-muted); font-size: 10px; }
-.fashion-store .chat-rapidos { display: flex; flex-wrap: wrap; gap: 6px; }
-.fashion-store .chat-rapidos button { min-height: 30px; padding: 4px 10px; border: 1px solid var(--fashion-line); border-radius: 15px; background: #fff; color: var(--fashion-accent); font: inherit; font-size: 11px; cursor: pointer; }
-.fashion-store .chat-rapidos button:hover:not(:disabled) { background: var(--fashion-blush); }
-.fashion-store .chat-form { display: flex; gap: 8px; }
-.fashion-store .chat-form button { padding-inline: 16px; }
-@media (max-width: 900px) { .fashion-store .entrega { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .fashion-store .entrega-mapa { height: 280px; } .fashion-store .entrega-ficha { grid-template-columns: 1fr; } }
+.fashion-store .entrega-paradas li.is-regreso { color: var(--fashion-muted); font-style: italic; }

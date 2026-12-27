@@ -1,16 +1,24 @@
 // Reglas de los avisos: qué se avisa, a quién y con qué texto («Título: detalle»).
 // Sin usuarioId, el aviso es para la administración.
 const { enMinutos } = require('./delivery/viaje');
+const { cuandoSale, HORARIO, hhmm } = require('./delivery/horario');
+
+const HORARIO_DESDE = hhmm(HORARIO.jornada.inicio);
 
 const STOCK_BAJO = 5;
 
-const DIA_DE_SALIDA = { hoy: 'HOY', manana: 'MAÑANA' };
+// La compra llega a cualquier hora; el aviso dice cuándo debe salir según el horario de entregas.
+function salidaDeCompra({ inmediata, fechaEntrega, minutos }, zona) {
+    if (inmediata) return `EXPRÉS, sale YA (prometido en ${minutos} min)`;
+    const cuando = cuandoSale(fechaEntrega, zona);
+    return cuando === 'hoy' ? 'sale HOY' : `sale ${cuando.toUpperCase()} desde las ${HORARIO_DESDE}`;
+}
 
-function avisoDeCompra(pedido, unidades, tipoEnvio) {
+function avisoDeCompra(pedido, unidades, entrega, zona) {
     return {
         tipo: 'pedido_nuevo',
         pedidoId: pedido.id,
-        mensaje: `Por preparar, sale ${DIA_DE_SALIDA[tipoEnvio]}: pedido #${pedido.id} de ${pedido.nombre_cliente}, ${unidades} ${unidades === 1 ? 'prenda' : 'prendas'} por $${pedido.total}`
+        mensaje: `Por preparar, ${salidaDeCompra(entrega, zona)}: pedido #${pedido.id} de ${pedido.nombre_cliente}, ${unidades} ${unidades === 1 ? 'prenda' : 'prendas'} por $${pedido.total}`
     };
 }
 
@@ -50,6 +58,11 @@ const avisoDeSiguiente = (pedido, repartidor, segundos) => [
     alCliente(pedido, 'pedido_estado', `Tu entrega es la siguiente: ${repartidor} va hacia tu casa con el pedido #${pedido.id}. Llega en unos ${enMinutos(segundos)}`)
 ].filter(conDestinatario);
 
+// A los clientes que ya esperaban en el viaje: la ruta cambió porque se sumaron entregas.
+const avisoDeRutaActualizada = (pedido, repartidor, sumadas, segundos) => [
+    alCliente(pedido, 'pedido_estado', `Ruta actualizada: ${repartidor} sumó ${sumadas === 1 ? '1 entrega' : `${sumadas} entregas`} a su recorrido. Tu pedido #${pedido.id} llega en unos ${enMinutos(segundos)}`)
+].filter(conDestinatario);
+
 const avisoDeRegreso = (repartidor) => ({ tipo: 'repartidor_libre', mensaje: `Repartidor disponible: ${repartidor} volvió a la tienda` });
 
 const avisosDeLlegada = (pedido, repartidor) => [
@@ -60,15 +73,13 @@ const avisosDeLlegada = (pedido, repartidor) => [
 // Estas palabras hacen que el aviso destaque como emergencia en la campana.
 const EMERGENCIA = /emergencia|urgente|accidente|peligro|robo|ayuda/i;
 
-function avisoDeMensajeCliente(pedido, texto) {
+// Mensajes de la conversación con la tienda: el aviso lleva de qué cliente es (clienteId) para abrirla.
+function avisoDeMensajeCliente(cliente, texto) {
     const urgente = EMERGENCIA.test(texto);
     const corto = [...texto].slice(0, 120).join('');
-    return aLaTienda(pedido, urgente ? 'emergencia' : 'mensaje_pedido',
-        `${urgente ? 'Emergencia' : 'Mensaje'}: ${pedido.nombre_cliente} (pedido #${pedido.id}) escribió «${corto}»`);
+    return { tipo: urgente ? 'emergencia' : 'mensaje_pedido', clienteId: cliente.id, mensaje: `${urgente ? 'Emergencia' : 'Mensaje'}: ${cliente.nombre ?? 'Un cliente'} escribió «${corto}»` };
 }
 
-const avisosDeMensajeTienda = (pedido) => [
-    alCliente(pedido, 'mensaje_tienda', `Mensaje de la tienda: te escribieron sobre tu pedido #${pedido.id}`)
-].filter(conDestinatario);
+const avisoDeMensajeTienda = (clienteId) => ({ tipo: 'mensaje_tienda', usuarioId: clienteId, clienteId, mensaje: 'Mensaje de la tienda: te respondieron en Mensajes' });
 
-module.exports = { STOCK_BAJO, avisoDeCompra, avisoDeStock, avisosDeEstado, avisoDeSalida, avisoDeSiguiente, avisoDeRegreso, avisosDeLlegada, avisoDeMensajeCliente, avisosDeMensajeTienda };
+module.exports = { STOCK_BAJO, avisoDeCompra, avisoDeStock, avisosDeEstado, avisoDeSalida, avisoDeSiguiente, avisoDeRutaActualizada, avisoDeRegreso, avisosDeLlegada, avisoDeMensajeCliente, avisoDeMensajeTienda };

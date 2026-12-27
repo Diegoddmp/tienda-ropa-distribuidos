@@ -3,7 +3,7 @@
 const express = require('express');
 const { PERMISOS, soloInterno } = require('@tienda/shared');
 
-function createRoutes({ auth, inventoryController, orderController, paymentController, noticeController, deliveryController, dispatchController }) {
+function createRoutes({ auth, inventoryController, orderController, paymentController, noticeController, deliveryController, dispatchController, chatController }) {
     const { requerirAutenticacion, conPermiso } = auth;
 
     // /api/inventario (consulta pública, ajuste con permiso inventario:ajustar)
@@ -16,18 +16,15 @@ function createRoutes({ auth, inventoryController, orderController, paymentContr
     const pedidos = express.Router();
     pedidos.get('/', requerirAutenticacion, orderController.listar);
     pedidos.get('/datos-entrega', requerirAutenticacion, deliveryController.datosParaPagar);
-    pedidos.get('/conversaciones', ...conPermiso(PERMISOS.PEDIDOS_DESPACHAR), deliveryController.conversaciones);
+    pedidos.get('/estimado', requerirAutenticacion, deliveryController.estimar);
     pedidos.get('/:id', requerirAutenticacion, orderController.obtener);
     pedidos.post('/', requerirAutenticacion, orderController.crearHeredado);
     pedidos.patch('/:id/estado', requerirAutenticacion, orderController.cambiarEstado);
 
-    // Entrega y chat del pedido (dueño o administración)
+    // Entrega del pedido (dueño o administración)
     pedidos.get('/:id/entrega', requerirAutenticacion, deliveryController.obtener);
     pedidos.get('/:id/entrega/cotizacion', requerirAutenticacion, deliveryController.cotizar);
     pedidos.patch('/:id/entrega', requerirAutenticacion, deliveryController.cambiarDestino);
-    pedidos.get('/:id/mensajes', requerirAutenticacion, deliveryController.mensajes);
-    pedidos.post('/:id/mensajes', requerirAutenticacion, deliveryController.enviarMensaje);
-    pedidos.patch('/:id/mensajes/leidos', requerirAutenticacion, deliveryController.marcarLeidos);
 
     // /api/pagos
     const pagos = express.Router();
@@ -41,10 +38,24 @@ function createRoutes({ auth, inventoryController, orderController, paymentContr
     avisos.get('/', requerirAutenticacion, noticeController.listar);
     avisos.patch('/leidos', requerirAutenticacion, noticeController.marcarLeidos);
 
+    // /api/mensajes: una conversación por cliente con la tienda, a cualquier hora.
+    // Sin :cliente = la propia; con :cliente = la tienda responde a ese cliente.
+    const mensajes = express.Router();
+    mensajes.use(requerirAutenticacion);
+    const tienda = conPermiso(PERMISOS.PEDIDOS_DESPACHAR);
+    mensajes.get('/', chatController.mensajes);
+    mensajes.post('/', chatController.enviar);
+    mensajes.patch('/leidos', chatController.marcarLeidos);
+    mensajes.get('/conversaciones', ...tienda, chatController.conversaciones);
+    mensajes.get('/clientes/:cliente', ...tienda, chatController.mensajes);
+    mensajes.post('/clientes/:cliente', ...tienda, chatController.enviar);
+    mensajes.patch('/clientes/:cliente/leidos', ...tienda, chatController.marcarLeidos);
+
     // /api/repartos (repartidores propios y sus viajes)
     const repartos = express.Router();
     repartos.use(...conPermiso(PERMISOS.PEDIDOS_DESPACHAR));
     repartos.get('/', dispatchController.panel);
+    repartos.get('/plan', dispatchController.plan);
     repartos.post('/', dispatchController.despachar);
     repartos.post('/repartidores', dispatchController.crearRepartidor);
     repartos.patch('/repartidores/:id', dispatchController.editarRepartidor);
@@ -56,7 +67,7 @@ function createRoutes({ auth, inventoryController, orderController, paymentContr
     internas.post('/inventario', inventoryController.stockInicial);
     internas.post('/inventario/notificar', inventoryController.notificar);
 
-    return { inventario, pedidos, pagos, avisos, repartos, internas };
+    return { inventario, pedidos, pagos, avisos, mensajes, repartos, internas };
 }
 
 module.exports = { createRoutes };

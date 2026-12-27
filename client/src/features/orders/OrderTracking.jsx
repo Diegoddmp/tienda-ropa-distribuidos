@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import socket from '../../shared/api/socket';
 import { useAuth } from '../auth/AuthContext';
@@ -8,9 +8,10 @@ import { etiquetaPago } from './estadoPago';
 import AccionesPedido from './AccionesPedido';
 import { useAccionesPedido } from './useAccionesPedido';
 import './OrderTracking.css';
+import { cargaDiferida } from '../../shared/ui/cargaDiferida';
 
 // El mapa se descarga solo al abrir un seguimiento.
-const EntregaEnVivo = lazy(() => import('../delivery/EntregaEnVivo'));
+const EntregaEnVivo = cargaDiferida(() => import('../delivery/EntregaEnVivo'));
 
 // `next` explica qué falta y quién lo hace, para que el pedido nunca parezca detenido.
 const STEPS = [

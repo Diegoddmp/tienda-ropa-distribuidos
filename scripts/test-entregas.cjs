@@ -1,4 +1,4 @@
-// Pruebas de la entrega simulada y del chat de un pedido (sin PostgreSQL).
+// Pruebas de la entrega simulada de un pedido (sin PostgreSQL).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { DeliveryService } = require('../services/sales/src/services/DeliveryService');
@@ -12,9 +12,7 @@ const ADMIN = { id: 1, rol: 'administrador' };
 
 function preparar(estado = 'pendiente', actualizado = Date.now()) {
     const pedido = { id: '7', usuario_id: '5', nombre_cliente: 'Ana', estado, actualizado_en: new Date(actualizado) };
-    const chat = [];
     const emitidos = [];
-    const avisosLeidos = [];
     let entrega = null;
     const service = new DeliveryService({
         tienda: TIENDA,
@@ -27,17 +25,14 @@ function preparar(estado = 'pendiente', actualizado = Date.now()) {
                 recargo: (Number(entrega.recargo) + Number(recargo)).toFixed(2), destino_elegido: true, tramo_desde: enCamino ? new Date() : null
             }),
             enCaminoSinLlegar: async () => (pedido.estado === 'enviado' && !entrega?.llego_en ? ['7'] : []),
-            marcarLlegada: async () => { entrega.llego_en = new Date(); },
-            mensajes: async () => [...chat],
-            crearMensaje: async (m) => { const nuevo = { id: chat.length + 1, leido_en: null, ...m }; chat.push(nuevo); return nuevo; },
-            marcarMensajesLeidos: async ({ autor, hastaId }) => chat.filter((m) => m.autor === autor && m.id <= Number(hastaId) && !m.leido_en).map((m) => { m.leido_en = new Date(); }).length
+            marcarLlegada: async () => { entrega.llego_en = new Date(); }
         },
-        noticeRepository: { crear: async (a) => a, crearVarios: async (a) => a, marcarChatLeido: async ({ usuarioId }) => { avisosLeidos.push(usuarioId); } },
+        noticeRepository: { crear: async (a) => a, crearVarios: async (a) => a },
         transactions: { run: (_n, fn) => fn({}) },
-        notifier: { entregaActualizada: () => emitidos.push('entrega'), repartosActualizados() {}, mensajesCreados: (_p, m) => emitidos.push(...m.map((x) => x.autor)), mensajesLeidos: (_p, { autor }) => emitidos.push('leido:' + autor), avisosCreados: (a) => emitidos.push(...a.map((x) => x.tipo)) },
+        notifier: { entregaActualizada: () => emitidos.push('entrega'), repartosActualizados() {}, avisosCreados: (a) => emitidos.push(...a.map((x) => x.tipo)) },
         logger: { info() {} }
     });
-    return { service, pedido, emitidos, chat, avisosLeidos };
+    return { service, pedido, emitidos };
 }
 const es = (status) => (error) => error.status === status || error.statusCode === status;
 
@@ -78,42 +73,20 @@ test('corregir la dirección antes de preparar es gratis; después suma recargo 
     await assert.rejects(service.cambiarDestino({ pedidoId: '7', destino: { lat: 10, lng: 10 }, usuario: DUENO }), es(400));
 });
 
-test('chat: solo escriben el cliente y la tienda, y cada uno sabe si lo leyeron', async () => {
-    const { service, pedido, emitidos, chat, avisosLeidos } = preparar();
-    const decir = (texto, usuario = DUENO) => service.enviarMensaje({ pedidoId: '7', texto, usuario });
-    const leer = (hastaId, usuario) => service.marcarLeidos({ pedidoId: '7', hastaId, usuario });
-    assert.equal((await decir('¿Dónde está mi pedido?')).length, 1, 'nadie responde solo');
-    assert.deepEqual(emitidos, ['cliente', 'mensaje_pedido'], 'siempre avisa a la tienda');
-    await decir('Tengo una EMERGENCIA');
-    assert.equal(emitidos.at(-1), 'emergencia');
-    await leer('1', ADMIN);
-    assert.deepEqual(chat.map((m) => Boolean(m.leido_en)), [true, false], 'solo hasta donde leyó');
-    assert.equal(emitidos.at(-1), 'leido:cliente');
-    await decir('Ya sale, llega en 5 minutos', ADMIN);
-    assert.equal(chat.at(-1).autor, 'tienda');
-    assert.equal(emitidos.at(-1), 'mensaje_tienda');
-    await leer('3', DUENO);
-    assert.ok(chat[2].leido_en && !chat[1].leido_en, 'nadie marca como leído lo propio');
-    assert.deepEqual(avisosLeidos, [null, DUENO.id]);
-    const antes = emitidos.length;
-    await leer('3', DUENO);
-    assert.equal(emitidos.length, antes, 'sin cambios no se avisa');
-    await assert.rejects(leer('3', { id: 9, rol: 'cliente' }), es(403));
-    await assert.rejects(decir('hola', { id: 9, rol: 'cliente' }), es(403));
+test('solo el dueño o la tienda ven la entrega, y un pedido terminado ya no cambia de lugar', async () => {
+    const { service, pedido } = preparar();
     await assert.rejects(service.obtener('7', { id: 9, rol: 'cliente' }), es(403));
     await assert.rejects(service.obtener('8', DUENO), es(404));
     pedido.estado = 'entregado';
-    await assert.rejects(decir('hola'), es(409));
     await assert.rejects(service.cambiarDestino({ pedidoId: '7', destino: TIENDA, usuario: DUENO }), es(409));
 });
 
 test('la llegada se avisa una sola vez, al cliente y a la tienda', async () => {
-    const { service, pedido, emitidos, chat } = preparar('enviado');
+    const { service, pedido, emitidos } = preparar('enviado');
     await service.avisarLlegadas();
     assert.deepEqual(emitidos, [], 'todavía va en camino');
     pedido.actualizado_en = new Date(Date.now() - 600_000);
     await service.avisarLlegadas();
     await service.avisarLlegadas();
     assert.deepEqual(emitidos, ['entrega', 'llegada', 'llegada']);
-    assert.equal(chat.length, 0, 'en el chat solo escriben personas');
 });
