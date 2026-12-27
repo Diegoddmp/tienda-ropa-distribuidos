@@ -1,19 +1,8 @@
 # Pagos simulados con tarjeta
 
-El checkout (`/checkout` en la tienda) cobra con **tarjetas de prueba**. No hay pasarela real: ningún dato sale del sistema, y el servidor rechaza cualquier número que no esté en la lista de prueba. Nunca se guarda el número completo ni el CVV; del pago solo quedan la marca y los últimos 4 dígitos.
+Cómo funciona el pago: no se conecta a ningún banco, solo acepta tarjetas de prueba y guarda la marca y los últimos 4 dígitos. Las tarjetas para probar están en [Pruebas manuales · 2.5](PRUEBAS_MANUALES.md#25-pago-con-tarjeta-simulada). Parte de la documentación de la tienda Lunaria: el índice de todos los documentos está en el [README](../README.md#documentación).
 
-## Tarjetas de prueba
-
-| Número | Marca | Resultado |
-|---|---|---|
-| 4242 4242 4242 4242 | Visa | Aprobado |
-| 5555 5555 5555 4444 | Mastercard | Aprobado |
-| 3782 822463 10005 | Amex (CVV de 4 dígitos) | Aprobado |
-| 4000 0000 0000 0002 | Visa | Rechazado por el banco emisor |
-| 4000 0000 0000 9995 | Visa | Fondos insuficientes |
-| 5105 1051 0510 5100 | Mastercard | Tarjeta reportada como bloqueada |
-
-Cualquier vencimiento futuro (MM/AA) y cualquier CVV con el largo de la marca. El formulario valida en el navegador (Luhn, vencimiento, CVV) y el servidor repite la validación.
+El checkout (`/checkout` en la tienda) cobra con **tarjetas de prueba**. No hay pasarela real: ningún dato sale del sistema, y el servidor rechaza cualquier número que no esté en la lista de prueba (`services/sales/src/domain/payment/SimulatedCardGateway.js`). Nunca se guarda el número completo ni el CVV; del pago solo quedan la marca y los últimos 4 dígitos. El formulario valida en el navegador (Luhn, vencimiento, CVV) y el servidor repite la validación. La lista de tarjetas y cómo probarlas: [Pruebas manuales · Pago con tarjeta simulada](PRUEBAS_MANUALES.md#25-pago-con-tarjeta-simulada).
 
 ## Flujo
 
@@ -25,7 +14,7 @@ Cualquier vencimiento futuro (MM/AA) y cualquier CVV con el largo de la marca. E
 6. **Repetición** (doble clic, reintento): la misma clave devuelve el resultado original con `repetido: true`; nunca se cobra dos veces. `UNIQUE (usuario_id, clave_idempotencia)` lo garantiza aunque lleguen dos peticiones a la vez.
 7. **Cancelación**: al cancelar un pedido pagado se devuelve el stock y el pago pasa a `reembolsado` en la misma transacción.
 
-## Endpoints (vía Gateway, `http://localhost:3000`)
+## Endpoints de pagos (vía Gateway, `http://localhost:3000`)
 
 | Método y ruta | Acceso | Descripción |
 |---|---|---|
@@ -35,21 +24,3 @@ Cualquier vencimiento futuro (MM/AA) y cualquier CVV con el largo de la marca. E
 | `GET /api/pagos/:referencia` | Dueño o admin | Un pago (`SIM-…`). |
 
 `GET /api/pedidos` y `GET /api/pedidos/:id` incluyen `estado_pago` (`aprobado`, `reembolsado`, `sin_pago` para pedidos anteriores).
-
-## Prueba rápida en PowerShell
-
-```powershell
-$api = 'http://localhost:3000'
-$login = Invoke-RestMethod "$api/api/auth/login" -Method Post -ContentType 'application/json' -Body (@{ correo = 'ana@tienda.test'; password = 'Prueba123!' } | ConvertTo-Json)
-$h = @{ Authorization = "Bearer $($login.token)"; 'Idempotency-Key' = [guid]::NewGuid().ToString() }
-$cuerpo = @{
-    items = @(@{ variante_id = 1; cantidad = 1 })
-    entrega = @{ lat = -0.19; lng = -78.47; direccion = 'Calle de prueba 123'; telefono = '0990000000'; tipo_envio = 'hoy' }
-    tarjeta = @{ numero = '4242424242424242'; titular = 'CLIENTE PRUEBA'; vencimiento = '12/30'; cvv = '123' }
-} | ConvertTo-Json -Depth 4
-Invoke-RestMethod "$api/api/pagos/checkout" -Method Post -Headers $h -ContentType 'application/json' -Body $cuerpo
-# Repetir con la misma $h devuelve el mismo pago con repetido = true.
-Invoke-RestMethod "$api/api/pagos/checkout" -Method Post -Headers $h -ContentType 'application/json' -Body $cuerpo
-```
-
-Usa una variante que exista en tu base de prueba.

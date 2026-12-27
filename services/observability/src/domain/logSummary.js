@@ -1,5 +1,5 @@
 // Resumen de observabilidad (dominio puro).
-// Criterios de conteo (documentados en docs/OBSERVABILIDAD.md):
+// Criterios de conteo (documentados en docs/LOGS_Y_OBSERVABILIDAD.md):
 // - "Solicitudes" se cuentan solo en el Gateway (evento request_completed) para no contar dos
 //   veces la misma petición en los servicios internos. Se excluyen salud y Socket.IO.
 // - "Respuestas fallidas" son solicitudes del Gateway con estado HTTP >= 400.

@@ -1,6 +1,8 @@
 # Seguridad, autenticación y transacciones
 
-## Arquitectura
+Cómo se protege la tienda: inicio de sesión, token JWT, roles y permisos, quién puede llamar a cada ruta y cómo las transacciones evitan cobros o descuentos de stock a medias. Parte de la documentación de la tienda Lunaria: el índice de todos los documentos está en el [README](../README.md#documentación).
+
+## Cómo se protege cada petición
 
 Auth emite los JWT. Catalog, Sales, Realtime y Observability comprueban firma, emisor, audiencia y expiración, y usan `SESSION_AUTH_URL` para verificar la cuenta y la revocación en Auth. Las rutas públicas siguen disponibles cuando no se puede comprobar la sesión. Las protegidas responden `503` hasta que Auth se recupere.
 
@@ -21,14 +23,15 @@ El Gateway reenvía el encabezado `Authorization` sin modificarlo. Cada servicio
 | `services/realtime/src/infrastructure/socketServer.js` | Autenticación del handshake y salas de Socket.IO |
 | `services/auth/scripts/crear-admin.cjs` | Crea o promueve un administrador |
 
-## Variables de entorno (`.env` en la raíz)
+## Variables de entorno de seguridad (`.env` en la raíz)
 
 | Variable | Uso |
 |---|---|
-| `JWT_SECRET` | Obligatoria, mínimo 32 caracteres. La misma para Auth, Catalog, Sales y Observability. Genérala con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
+| `JWT_SECRET` | Obligatoria, mínimo 32 caracteres. La misma para Auth, Catalog, Sales, Realtime y Observability. Genérala con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `JWT_EXPIRES_IN` | Duración del token. Por defecto `30m`. |
 | `GOOGLE_CLIENT_ID` | Client ID de Google Cloud (es público). El *client secret* **no** se usa ni se guarda. Debe tener `http://localhost:5173` en «Orígenes autorizados de JavaScript». Auth necesita salida a Internet para descargar las llaves públicas de Google: por eso es el único servicio en la red `auth_salida`. |
 | `AUTH_REDIS_PASSWORD` | Obligatoria en Docker. Contraseña de `auth-redis`, donde Auth guarda los intentos de login. Compose arma con ella `REDIS_URL`. |
+| `INTERNAL_TOKEN` | Mínimo 32 caracteres. Protege las rutas `/internal` entre Catalog y Sales (`X-Internal-Token`). |
 
 ## Endpoints de Auth
 
@@ -46,13 +49,13 @@ Reglas de contraseña: 8 a 72 bytes, con letras y números. Se guarda con **bcry
 
 **Cierre de sesión.** El navegador elimina la sesión de la pestaña y solicita a Auth revocar el identificador `jti`. Si la red impide completar la solicitud, la sesión se cierra localmente y los tokens emitidos expiran según su duración. Volver a iniciar sesión genera otro `jti`.
 
-### Contenido del JWT
+## Contenido del JWT y límite de intentos
 
 ```json
 { "sub": "2", "rol": "cliente", "nombre": "Ana", "iss": "tienda-auth", "aud": "tienda-api", "jti": "e83215eb-4ed9-4f80-911a-be65654eea4a", "iat": 1797281000, "exp": 1797288200 }
 ```
 
-La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere expiración y `jti`. Auth limita login por correo e IP durante una ventana de 60 segundos. Responde `429` y `Retry-After` cuando se alcanza el límite. El Gateway reemplaza el encabezado interno de IP. Los contadores viven en `auth-redis` (claves `auth:login:ip:<ip>` y `auth:login:cuenta:<correo>`, con expiración de 60 s), así que el límite es el mismo para todas las réplicas de Auth y no se reinicia al reiniciar el servicio. Si Redis no responde, Auth usa un contador en memoria y registra `dependency_unavailable`; sin `REDIS_URL` (arranque local) usa siempre memoria. Cómo ver los contadores: [Conexiones y pruebas](CONEXIONES_Y_PRUEBAS.md#32-redis-auth-redis-catalog-redis).
+La verificación fija HS256, el emisor y la audiencia `tienda-api`, y requiere expiración y `jti`. Auth limita login por correo e IP durante una ventana de 60 segundos. Responde `429` y `Retry-After` cuando se alcanza el límite. El Gateway reemplaza el encabezado interno de IP. Los contadores viven en `auth-redis` (claves `auth:login:ip:<ip>` y `auth:login:cuenta:<correo>`, con expiración de 60 s), así que el límite es el mismo para todas las réplicas de Auth y no se reinicia al reiniciar el servicio. Si Redis no responde, Auth usa un contador en memoria y registra `dependency_unavailable`; sin `REDIS_URL` (arranque local) usa siempre memoria. Cómo ver los contadores: [Pruebas manuales · Redis](CONEXIONES.md#34-redis-auth-redis-catalog-redis-y-event-bus).
 
 ## Roles y permisos
 
@@ -77,7 +80,7 @@ Con su propio pedido y sin ningún permiso, el dueño puede cancelarlo mientras 
 
 **Agregar un rol:** una migración en `services/auth/migrations/` que inserte la fila en `roles`, y su entrada en `permissions.js`. No hay que tocar rutas ni servicios; sí reconstruir las imágenes, porque todas incluyen `packages/shared`.
 
-### Gestión de usuarios
+## Gestión de usuarios
 
 Requiere `usuarios:gestionar`. El Gateway reenvía `/api/usuarios` a Auth.
 
@@ -111,6 +114,7 @@ Requiere `usuarios:gestionar`. El Gateway reenvía `/api/usuarios` a Auth.
 | `/api/repartos`, `/api/repartos/repartidores` | 401 | 403 | ✅ |
 | `GET /api/avisos`, `PATCH /api/avisos/leidos` | 401 | Solo los propios | ✅ |
 | `PATCH /api/pedidos/:id/estado` | 401 | Con uno suyo: cancelar en `pendiente` o confirmar la entrega cuando el repartidor llegó | Transiciones válidas, salvo `enviado`: solo con un reparto |
+| `GET /api/logs`, `/api/logs/resumen` (solo desde la consola `5175`) | 401 | 403 | ✅ |
 
 ## Socket.IO
 
@@ -124,7 +128,7 @@ El cliente envía el token en el handshake: `io(url, { auth: { token }, transpor
 - Las conexiones autenticadas se cierran al expirar el JWT. Con Auth disponible, Realtime verifica su revocación cada 15 segundos.
 - `order:new` y `order:status` se envían solo a `admins` y a la sala del dueño del pedido. Antes se enviaban a todos, con el nombre del cliente incluido.
 
-## Transacciones (Tema 6)
+## Transacciones
 
 ### Compra con pago (`POST /api/pagos/checkout`)
 
@@ -132,7 +136,7 @@ Sales pide antes a Catalog los precios vigentes (`/internal/variantes`) y calcul
 
 ### Cambio de estado y cancelación (`PATCH /api/pedidos/:id/estado`)
 
-Estados permitidos:
+Estados permitidos (`services/sales/src/domain/OrderStatus.js`):
 
 ```
 pendiente ──▶ preparando ──▶ enviado ──▶ entregado
@@ -148,22 +152,4 @@ En una sola transacción: `SELECT … FOR UPDATE` del pedido → validación de 
 - **Consistencia:** `CHECK (stock >= 0)` y las transiciones validadas impiden estados imposibles.
 - **Durabilidad:** después del `COMMIT`, PostgreSQL garantiza que los cambios persisten.
 
-## Puesta en marcha
-
-1. Completa `JWT_SECRET` (y `GOOGLE_CLIENT_ID`) en el `.env` de la raíz.
-2. `docker compose up -d --build --wait`
-3. Crea el administrador:
-   ```powershell
-   docker compose exec -e ADMIN_CORREO=admin@tienda.test -e ADMIN_PASSWORD=Admin12345 -e ADMIN_NOMBRE=Admin auth node scripts/crear-admin.cjs
-   ```
-4. Prueba de punta a punta (crea datos ficticios):
-   ```powershell
-   node scripts/e2e-seguridad.mjs
-   ```
-5. En Postman, importa `docs/postman/Tienda-Seguridad.postman_collection.json`. Ejecuta primero «Login admin» y «Registro cliente»: los tokens se guardan solos en variables de la colección.
-
-## Pruebas automatizadas
-
-```powershell
-node --test tests/realtime.test.cjs client/test/orderTracking.test.js client/test/apiError.test.js client/test/tarjeta.test.js scripts/test-api-gateway.cjs scripts/test-catalog-errors.cjs scripts/test-logging.cjs scripts/test-auth.cjs scripts/test-pagos.cjs scripts/test-observabilidad.cjs
-```
+El alta de productos con sus variantes tiene su propia transacción en `services/catalog/src/services/ProductAdminService.js`.
