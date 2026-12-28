@@ -52,7 +52,8 @@ test('Auth: registro, login, Google y /me', { timeout: 20000 }, async (t) => {
     const server = createAuthServer(pool, {
         verificarGoogle: async (credential) => {
             if (!googlePayloads[credential]) {
-                const { AppError } = require('../packages/shared');
+                // La misma copia de @tienda/shared que carga Auth: en Windows, «d:» y «D:» serían dos módulos distintos.
+                const { AppError } = require(require.resolve('@tienda/shared', { paths: [require('node:path').join(__dirname, '../services/auth')] }));
                 throw new AppError(401, 'No se pudo verificar la cuenta de Google');
             }
             return googlePayloads[credential];

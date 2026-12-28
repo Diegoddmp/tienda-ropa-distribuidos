@@ -33,7 +33,7 @@ test('inventario y pedidos: transacciones, seguridad y eventos', { timeout: 1500
     ...(body ? { body: JSON.stringify(body) } : {})
   });
   const comprar = (body) => request('/pagos/checkout', 'POST', { ...body,
-    entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'hoy' }, tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }
+    entrega: { lat: -0.19, lng: -78.47, direccion: 'Calle de prueba 123', telefono: '0990000000', tipo_envio: 'normal' }, tarjeta: { numero: '4242424242424242', titular: 'Cliente Prueba', vencimiento: '12/30', cvv: '123' }
   }, 'cliente');
   const noRecibe = (client, event) => {
     let count = 0;
