@@ -39,7 +39,47 @@ Abre estas ventanas. Cada pestaña guarda su propia sesión, así que en el mism
 | B | Cliente 2 (Xavier), otra pestaña | http://localhost:5173 |
 | C | Administrador, en incógnito | http://localhost:5173/admin |
 | D | Consola de logs (administrador) | http://localhost:5175 |
-| DBeaver / Compass / terminales | Las bases | Ver [Conectarse a las bases](CONEXIONES.md#3-conectarse-a-las-bases) |
+| DBeaver / Compass / terminales | Las bases | Los comandos están justo abajo |
+
+### Cómo entrar a cada base desde la terminal
+
+Abre una terminal de PowerShell por base en la carpeta `tienda-ropa-distribuidos` (en VS Code: **Terminal → Dividir terminal** para tenerlas lado a lado). Ningún comando pide contraseña: la toman del propio contenedor.
+
+**Los tres Redis** (no tienen puerto hacia Windows ni se abren en DBeaver; solo por terminal):
+
+```powershell
+docker compose exec auth-redis    sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'   # intentos de login
+docker compose exec catalog-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'   # caché del catálogo
+docker compose exec event-bus     sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning'   # bus de eventos
+```
+
+Aparece `127.0.0.1:6379>`. Escribe `PING` y debe responder `PONG`. Comandos útiles:
+
+| Redis | Comando | Qué muestra |
+|---|---|---|
+| auth-redis | `KEYS *` · `GET auth:login:cuenta:<correo>` · `TTL auth:login:cuenta:<correo>` | Los intentos fallidos y cuántos segundos faltan para que se borren |
+| catalog-redis | `KEYS *` · `TTL catalog:productos:publicos` · `FLUSHDB` | La caché, cuánto le queda (60 s) y cómo vaciarla |
+| event-bus | `SUBSCRIBE tienda:tiempo-real` | Cada evento en vivo (compras, estados, mensajes) mientras usas la tienda. Sal con `Ctrl+C` |
+
+Para salir de cualquiera: `exit`. Explicación completa de cada Redis: [Conexiones · 3.4](CONEXIONES.md#34-redis-auth-redis-catalog-redis-y-event-bus).
+
+**Las tres PostgreSQL** (también se pueden abrir con DBeaver: [Conexiones · 3.3](CONEXIONES.md#33-postgresql-con-dbeaver-y-consultas-útiles)):
+
+```powershell
+docker compose exec auth-db    psql -U auth_user    -d auth_db
+docker compose exec catalog-db psql -U catalog_user -d catalog_db
+docker compose exec sales-db   psql -U sales_user   -d sales_db
+```
+
+Escribe el SQL dentro de esa consola, terminado en `;`. `\dt` lista las tablas y `\q` sale.
+
+**MongoDB (logs)** (también con Compass: [Conexiones · 3.5](CONEXIONES.md#35-mongodb-logs-db)):
+
+```powershell
+docker compose exec logs-db sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin observability'
+```
+
+Por ejemplo, `db.logs.find().sort({ timestamp: -1 }).limit(5)` muestra los 5 últimos logs. `exit` sale.
 
 ### Las pruebas, en orden
 
