@@ -71,32 +71,47 @@ Para volver a levantar después de un `stop`: `docker compose up -d --wait`.
 
 ## 2. Usuarios y datos de prueba
 
-Las bases nuevas solo traen roles y categorías. Hay dos formas de tener usuarios y datos. **No las mezcles en la misma tienda.**
+**Las bases empiezan limpias.** Los datos no se suben a GitHub: cada uno tiene sus propias bases en su Docker (en volúmenes) y no ve las cuentas ni los pedidos de los demás. En el primer arranque, las migraciones crean las tablas y solo esto:
 
-### Opción A: la tienda del equipo (cuentas propias)
+| Base | Trae al primer arranque | No trae |
+|---|---|---|
+| `auth-db` | Los roles (cliente, administrador) | **Ningún usuario, ni siquiera el administrador** |
+| `catalog-db` | Las categorías | Ningún producto |
+| `sales-db` | 4 repartidores (Carlos Vega, Daniela Ríos, Mateo Salas, Lucía Paredes) | Stock, pedidos y pagos |
 
-La tienda del equipo ya tiene el catálogo (62 productos con foto) y **las cuentas que creamos nosotros**:
+Las fotos de los productos sí vienen en el repositorio (carpeta `imagenes/`).
 
-| Cuenta              | Rol           | Cómo se creó                                                                  |
-| ------------------- | ------------- | ----------------------------------------------------------------------------- |
-| `admin@lunaria.com` | Administrador | Con `services/auth/scripts/crear-admin.cjs` (ver abajo)                        |
-| Tus clientes        | Cliente       | Desde **Crear cuenta** en la tienda; el registro público siempre crea clientes |
+Para tener usuarios y datos hay dos opciones. Elige **una** y **no las mezcles en la misma tienda**.
 
-Las contraseñas no están en este documento: las define cada uno y en la base solo queda su hash bcrypt. Para crear otro administrador, o cambiarle la contraseña a uno existente:
+| Si… | Usa |
+|---|---|
+| Acabas de clonar el repositorio y quieres probar todo rápido | **Opción B** (recomendada): un comando y tienes administrador, clientes, 62 productos con foto, stock para comprar y pedidos de ejemplo |
+| Quieres una tienda con tus propias cuentas y cargar tú los productos | **Opción A** |
 
-```powershell
-docker compose exec -e ADMIN_CORREO=admin@lunaria.com -e ADMIN_PASSWORD=<nueva> -e ADMIN_NOMBRE=Administrador auth node scripts/crear-admin.cjs
-```
+### Opción A: cuentas propias
+
+1. **Crea el administrador.** El registro público siempre crea clientes, así que el primer administrador se crea con un script. Elige tú el correo y la contraseña:
+
+   ```powershell
+   docker compose exec -e ADMIN_CORREO=admin@lunaria.com -e ADMIN_PASSWORD=<la-que-quieras> -e ADMIN_NOMBRE=Administrador auth node scripts/crear-admin.cjs
+   ```
+
+   El mismo comando sirve para crear otro administrador o cambiarle la contraseña a uno existente. En la base solo queda el hash bcrypt de la contraseña.
+
+2. **Crea los clientes** desde **Crear cuenta** en la tienda (http://localhost:5173).
+3. **Carga los productos** desde el panel de administración (`/admin`): el catálogo empieza vacío. Para la foto, escribe la ruta de una imagen de `imagenes/productos/` (ver [Imágenes de los productos](#imágenes-de-los-productos)) y agrega stock a cada variante.
+
+> En la tienda del equipo (la que ya tiene nuestras cuentas y los 62 productos) se usó esta opción: **ahí no ejecutes el script de la opción B**.
 
 ### Opción B: datos ficticios (proyecto de prueba)
 
-Para tener usuarios, productos, pedidos y pagos ficticios en una tienda vacía o en un proyecto de prueba aparte:
+Con la tienda ya levantada (paso 1), un solo comando carga cuentas, productos, stock y pedidos de ejemplo:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
 ```
 
-> Este script crea las cuentas ficticias de abajo con pedidos de ejemplo. **No lo ejecutes en la tienda del equipo (opción A)**: mezclaría esas cuentas con las nuestras. Úsalo en una tienda nueva o en un proyecto aparte (con `-Proyecto <nombre>`).
+Úsalo en una tienda **nueva** (por ejemplo, recién clonada) o en un proyecto aparte con `-Proyecto <nombre>`. **No lo ejecutes en una tienda que ya tenga cuentas propias (opción A)**: mezclaría las cuentas ficticias con las reales.
 
 | Base | Archivo | Qué carga |
 |---|---|---|
@@ -125,7 +140,7 @@ Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en
 
 ### Repartidores
 
-Para las pruebas quedan 2 repartidores activos: **Carlos Vega** y **Daniela Ríos**. Mateo y Lucía están desactivados; se reactivan desde **Repartidores** en el panel.
+Las migraciones crean 4 repartidores: **Carlos Vega**, **Daniela Ríos**, **Mateo Salas** y **Lucía Paredes**. Se activan, desactivan o agregan desde **Repartidores** en el panel. En la tienda del equipo, Mateo y Lucía están desactivados para las pruebas.
 
 ### Imágenes de los productos
 

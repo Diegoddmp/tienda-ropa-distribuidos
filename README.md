@@ -35,7 +35,7 @@ git clone https://github.com/Diegoddmp/tienda-ropa-distribuidos.git
 Set-Location tienda-ropa-distribuidos
 ```
 
-1. **Crea el `.env`** a partir del ejemplo y completa las contraseñas vacías (`AUTH_DB_PASSWORD`, `CATALOG_DB_PASSWORD`, `SALES_DB_PASSWORD`, `INTERNAL_TOKEN`, `JWT_SECRET` de mínimo 32 caracteres, `GOOGLE_CLIENT_ID`, las de Redis y MongoDB). El comando para generarlas está dentro de `.env.example`.
+1. **Crea el `.env`** a partir del ejemplo y completa las contraseñas vacías (`AUTH_DB_PASSWORD`, `CATALOG_DB_PASSWORD`, `SALES_DB_PASSWORD`, `INTERNAL_TOKEN`, `JWT_SECRET` de mínimo 32 caracteres, las de Redis y MongoDB). Si falta una, Docker no arranca y dice cuál. `GOOGLE_CLIENT_ID` ya viene puesto y es opcional: sin él solo deja de funcionar «Continuar con Google». El comando para generarlas está dentro de `.env.example`.
 
    ```powershell
    if (-not (Test-Path -LiteralPath '.env')) { Copy-Item -LiteralPath '.env.example' -Destination '.env' }
@@ -57,7 +57,15 @@ Set-Location tienda-ropa-distribuidos
    | API (Gateway) y Socket.IO | http://localhost:3000 |
    | Consola de logs (solo administradores, otra ventana) | http://localhost:5175 |
 
-Cada servicio aplica sus migraciones al arrancar y siembra los roles y las categorías. Para cargar usuarios, productos y pedidos de prueba, conectarse a las bases y probar todo, sigue [Pruebas manuales](docs/PRUEBAS_MANUALES.md). Para apagar: `docker compose stop` (conserva todo) o `docker compose down` (borra los contenedores, conserva los datos).
+4. **Crea los usuarios y los datos.** Las bases empiezan limpias: no hay ningún usuario (ni siquiera el administrador) ni productos. Lo más rápido en un clon nuevo es cargar los datos ficticios:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
+   ```
+
+   Crea el administrador `admin@tienda.test`, los clientes `ana@tienda.test` y `luis@tienda.test` (clave `Prueba123!`, solo para pruebas), 62 productos con foto (12 variantes con stock para comprar) y pedidos de ejemplo. Si prefieres tus propias cuentas y cargar tú los productos, sigue la opción A de [Conexiones · Usuarios y datos de prueba](docs/CONEXIONES.md#2-usuarios-y-datos-de-prueba).
+
+Cada servicio aplica sus migraciones al arrancar y siembra los roles, las categorías y los repartidores. Para conectarse a las bases, sigue [Conexiones](docs/CONEXIONES.md); para probar todo paso a paso, [Pruebas manuales](docs/PRUEBAS_MANUALES.md). Para apagar: `docker compose stop` (conserva todo) o `docker compose down` (borra los contenedores, conserva los datos).
 
 **Sin Docker.** También se puede ejecutar cada servicio con Node.js 24 en una terminal propia (Auth, Catalog y Sales necesitan PostgreSQL; sin `REDIS_URL` Auth y Catalog usan memoria y sin `MONGO_URL` Observability lee los archivos de log). Los comandos están en [Arquitectura · Ejecutar en local sin Docker](docs/ARQUITECTURA.md#ejecutar-en-local-sin-docker).
 
