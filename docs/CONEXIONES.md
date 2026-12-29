@@ -73,20 +73,20 @@ Para volver a levantar después de un `stop`: `docker compose up -d --wait`.
 
 **Las bases empiezan limpias.** Los datos no se suben a GitHub: cada uno tiene sus propias bases en su Docker (en volúmenes) y no ve las cuentas ni los pedidos de los demás. En el primer arranque, las migraciones crean las tablas y solo esto:
 
-| Base | Trae al primer arranque | No trae |
-|---|---|---|
-| `auth-db` | Los roles (cliente, administrador) | **Ningún usuario, ni siquiera el administrador** |
-| `catalog-db` | Las categorías | Ningún producto |
-| `sales-db` | 4 repartidores (Carlos Vega, Daniela Ríos, Mateo Salas, Lucía Paredes) | Stock, pedidos y pagos |
+| Base           | Trae al primer arranque                                                  | No trae                                                 |
+| -------------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `auth-db`    | Los roles (cliente, administrador)                                       | **Ningún usuario, ni siquiera el administrador** |
+| `catalog-db` | Las categorías                                                          | Ningún producto                                        |
+| `sales-db`   | 4 repartidores (Carlos Vega, Daniela Ríos, Mateo Salas, Lucía Paredes) | Stock, pedidos y pagos                                  |
 
 Las fotos de los productos sí vienen en el repositorio (carpeta `imagenes/`).
 
 Para tener usuarios y datos hay dos opciones. Elige **una** y **no las mezcles en la misma tienda**.
 
-| Si… | Usa |
-|---|---|
-| Acabas de clonar el repositorio y quieres probar todo rápido | **Opción B** (recomendada): un comando y tienes administrador, clientes, 62 productos con foto, stock para comprar y pedidos de ejemplo |
-| Quieres una tienda con tus propias cuentas y cargar tú los productos | **Opción A** |
+| Si…                                                                  | Usa                                                                                                                                            |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Acabas de clonar el repositorio y quieres probar todo rápido         | **Opción B** (recomendada): un comando y tienes administrador, clientes, 62 productos con foto, stock para comprar y pedidos de ejemplo |
+| Quieres una tienda con tus propias cuentas y cargar tú los productos | **Opción A**                                                                                                                            |
 
 ### Opción A: cuentas propias
 
@@ -97,7 +97,6 @@ Para tener usuarios y datos hay dos opciones. Elige **una** y **no las mezcles e
    ```
 
    El mismo comando sirve para crear otro administrador o cambiarle la contraseña a uno existente. En la base solo queda el hash bcrypt de la contraseña.
-
 2. **Crea los clientes** desde **Crear cuenta** en la tienda (http://localhost:5173).
 3. **Carga los productos** desde el panel de administración (`/admin`): el catálogo empieza vacío. Para la foto, escribe la ruta de una imagen de `imagenes/productos/` (ver [Imágenes de los productos](#imágenes-de-los-productos)) y agrega stock a cada variante.
 
@@ -113,30 +112,30 @@ powershell -ExecutionPolicy Bypass -File scripts/cargar-datos-prueba.ps1
 
 Úsalo en una tienda **nueva** (por ejemplo, recién clonada) o en un proyecto aparte con `-Proyecto <nombre>`. **No lo ejecutes en una tienda que ya tenga cuentas propias (opción A)**: mezclaría las cuentas ficticias con las reales.
 
-| Base | Archivo | Qué carga |
-|---|---|---|
-| `auth-db` | `database/datos-prueba/auth.sql` | 3 cuentas, 2 direcciones, 1 evento de auditoría |
-| `catalog-db` | `database/datos-prueba/catalog.sql` | 62 productos con foto y sus variantes |
-| `sales-db` | `database/datos-prueba/sales.sql` | Stock de las 12 variantes, 3 pedidos, 4 pagos simulados, movimientos e historial |
+| Base           | Archivo                               | Qué carga                                                                       |
+| -------------- | ------------------------------------- | -------------------------------------------------------------------------------- |
+| `auth-db`    | `database/datos-prueba/auth.sql`    | 3 cuentas, 2 direcciones, 1 evento de auditoría                                 |
+| `catalog-db` | `database/datos-prueba/catalog.sql` | 62 productos con foto y sus variantes                                            |
+| `sales-db`   | `database/datos-prueba/sales.sql`   | Stock de las 12 variantes, 3 pedidos, 4 pagos simulados, movimientos e historial |
 
 Se puede ejecutar varias veces sin duplicar datos. Los ids de prueba empiezan en 1001. Envía el SQL en UTF-8 y vacía la caché de `catalog-redis` al terminar.
 
-| Correo | Rol | Clave |
-|---|---|---|
+| Correo                | Rol           | Clave          |
+| --------------------- | ------------- | -------------- |
 | `admin@tienda.test` | Administrador | `Prueba123!` |
-| `ana@tienda.test` | Cliente | `Prueba123!` |
-| `luis@tienda.test` | Cliente | `Prueba123!` |
+| `ana@tienda.test`   | Cliente       | `Prueba123!` |
+| `luis@tienda.test`  | Cliente       | `Prueba123!` |
 
 **Casos preparados en los datos ficticios:**
 
-| Dato | Para probar |
-|---|---|
-| Camiseta básica talla L negro: 1 unidad | Comprar la última unidad |
-| Jean slim talla L azul: 0 unidades | Producto agotado |
-| Pedido 1001 de Ana: entregado, pago aprobado | Historial y seguimiento |
-| Pedido 1002 de Luis: pendiente, pago aprobado | Cambiar estado o cancelar desde administración |
-| Pedido 1003 de Ana: cancelado, pago reembolsado | Reembolso simulado |
-| Pago SIM-PRUEBA-1004 de Luis: rechazado | Pago rechazado sin pedido |
+| Dato                                            | Para probar                                     |
+| ----------------------------------------------- | ----------------------------------------------- |
+| Camiseta básica talla L negro: 1 unidad        | Comprar la última unidad                       |
+| Jean slim talla L azul: 0 unidades              | Producto agotado                                |
+| Pedido 1001 de Ana: entregado, pago aprobado    | Historial y seguimiento                         |
+| Pedido 1002 de Luis: pendiente, pago aprobado   | Cambiar estado o cancelar desde administración |
+| Pedido 1003 de Ana: cancelado, pago reembolsado | Reembolso simulado                              |
+| Pago SIM-PRUEBA-1004 de Luis: rechazado         | Pago rechazado sin pedido                       |
 
 ### Repartidores
 
@@ -189,15 +188,15 @@ SELECT publico, COUNT(*) FROM productos GROUP BY publico;
 
 La tienda tiene **seis bases** más el bus de eventos, cada una exclusiva de su servicio y en su propia red privada de Docker. Ningún servicio puede abrir la base de otro.
 
-| Contenedor | Motor | Servicio dueño | Qué guarda | Desde tu equipo |
-|---|---|---|---|---|
-| `auth-db` | PostgreSQL 17 | Auth | usuarios, roles, direcciones, sesiones revocadas, auditoría | DBeaver en `localhost:5433` o `psql` |
-| `catalog-db` | PostgreSQL 17 | Catalog | categorías, productos, variantes, cola de altas de stock. **No el stock** | DBeaver en `localhost:5434` o `psql` |
-| `sales-db` | PostgreSQL 17 | Sales | stock, pedidos, pagos, avisos, entregas, viajes, repartidores, mensajes | DBeaver en `localhost:5435` o `psql` |
-| `auth-redis` | Redis 8 | Auth | intentos de login (expiran a los 60 s) | `docker compose exec` (sin puerto publicado) |
-| `catalog-redis` | Redis 8 | Catalog | caché de productos y categorías (TTL 60 s) | `docker compose exec` (sin puerto publicado) |
-| `event-bus` | Redis 8 | Sales → Realtime | nada: solo transporta los avisos (pub/sub) | `docker compose exec` (sin puerto publicado) |
-| `logs-db` | MongoDB 8 | Observability | logs de todos los servicios como documentos | MongoDB Compass en `localhost:27018` o `mongosh` |
+| Contenedor        | Motor         | Servicio dueño   | Qué guarda                                                                      | Desde tu equipo                                      |
+| ----------------- | ------------- | ----------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `auth-db`       | PostgreSQL 17 | Auth              | usuarios, roles, direcciones, sesiones revocadas, auditoría                     | DBeaver en `localhost:5433` o `psql`             |
+| `catalog-db`    | PostgreSQL 17 | Catalog           | categorías, productos, variantes, cola de altas de stock. **No el stock** | DBeaver en `localhost:5434` o `psql`             |
+| `sales-db`      | PostgreSQL 17 | Sales             | stock, pedidos, pagos, avisos, entregas, viajes, repartidores, mensajes          | DBeaver en `localhost:5435` o `psql`             |
+| `auth-redis`    | Redis 8       | Auth              | intentos de login (expiran a los 60 s)                                           | `docker compose exec` (sin puerto publicado)       |
+| `catalog-redis` | Redis 8       | Catalog           | caché de productos y categorías (TTL 60 s)                                     | `docker compose exec` (sin puerto publicado)       |
+| `event-bus`     | Redis 8       | Sales → Realtime | nada: solo transporta los avisos (pub/sub)                                       | `docker compose exec` (sin puerto publicado)       |
+| `logs-db`       | MongoDB 8     | Observability     | logs de todos los servicios como documentos                                      | MongoDB Compass en `localhost:27018` o `mongosh` |
 
 Las tres PostgreSQL usan el puerto interno 5432 porque cada una es un contenedor distinto con su propia IP dentro de Docker. En tu PC no pueden repetirse, por eso se publican como 5433, 5434 y 5435. El puerto 5432 queda libre para el PostgreSQL instalado en Windows.
 
@@ -210,7 +209,7 @@ Select-String -Path .env -Pattern 'PASSWORD'
 ```
 
 | Variable en `.env`       | Sirve para               |
-| ------------------------ | ------------------------ |
+| -------------------------- | ------------------------ |
 | `AUTH_DB_PASSWORD`       | PostgreSQL de Auth       |
 | `CATALOG_DB_PASSWORD`    | PostgreSQL de Catalog    |
 | `SALES_DB_PASSWORD`      | PostgreSQL de Sales      |
@@ -243,32 +242,32 @@ Aparece el prompt, por ejemplo `auth_db=#`. Ahí se escribe SQL (cada consulta t
 
 **Mira siempre el inicio de la línea** para saber en qué base estás. Cada base solo tiene sus propias tablas:
 
-| Si dice...     | Estás en... | Tablas                                                                              |
-| -------------- | ----------- | ----------------------------------------------------------------------------------- |
-| `auth_db=#`    | Usuarios    | `roles`, `usuarios`, `direcciones`, `sesiones_revocadas`, `auditoria_eventos`, `schema_migrations` |
-| `catalog_db=#` | Catálogo    | `categorias`, `productos`, `variantes_producto`, `altas_inventario`, `schema_migrations` |
-| `sales_db=#`   | Ventas      | `inventario`, `pedidos`, `detalle_pedido`, `historial_estado_pedido`, `movimientos_inventario`, `pagos`, `entregas`, `viajes`, `repartidores`, `mensajes`, `notificaciones`, `carritos`, `carrito_detalle`, `eventos_outbox`, `schema_migrations` |
+| Si dice...       | Estás en... | Tablas                                                                                                                                                                                                                                                                          |
+| ---------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth_db=#`    | Usuarios     | `roles`, `usuarios`, `direcciones`, `sesiones_revocadas`, `auditoria_eventos`, `schema_migrations`                                                                                                                                                                  |
+| `catalog_db=#` | Catálogo    | `categorias`, `productos`, `variantes_producto`, `altas_inventario`, `schema_migrations`                                                                                                                                                                              |
+| `sales_db=#`   | Ventas       | `inventario`, `pedidos`, `detalle_pedido`, `historial_estado_pedido`, `movimientos_inventario`, `pagos`, `entregas`, `viajes`, `repartidores`, `mensajes`, `notificaciones`, `carritos`, `carrito_detalle`, `eventos_outbox`, `schema_migrations` |
 
 El stock está en `sales_db.inventario` (no en Catalog). `inventario.variante_id` corresponde a `catalog_db.variantes_producto.id`, y `pedidos.usuario_id` a `auth_db.usuarios.id`. No hay llaves foráneas entre bases porque son bases distintas: la relación se mantiene por las llamadas HTTP internas entre servicios.
 
 Errores típicos y qué significan:
 
-| Ves                                        | Qué pasó                                                     | Qué hacer                                       |
-| ------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------- |
-| El prompt cambia a `auth_db-#` (con `-`)   | La consulta no terminó: falta el `;`                         | Escribe `;` y presiona **Enter**                |
-| `syntax error at or near "SELECT"`         | Se juntaron dos consultas porque a la primera le faltó el `;` | Vuelve a escribir solo la consulta que querías |
-| `relation "productos" does not exist`      | Escribiste la consulta en la base equivocada                 | Usa la terminal de la base correcta (tabla de arriba). Este error demuestra que cada servicio tiene su base separada |
-| Abajo aparece `:` y no vuelve el prompt    | El resultado no cabe en la pantalla                          | Presiona **q**                                  |
+| Ves                                          | Qué pasó                                                       | Qué hacer                                                                                                           |
+| -------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| El prompt cambia a `auth_db-#` (con `-`) | La consulta no terminó: falta el `;`                          | Escribe `;` y presiona **Enter**                                                                             |
+| `syntax error at or near "SELECT"`         | Se juntaron dos consultas porque a la primera le faltó el `;` | Vuelve a escribir solo la consulta que querías                                                                      |
+| `relation "productos" does not exist`      | Escribiste la consulta en la base equivocada                     | Usa la terminal de la base correcta (tabla de arriba). Este error demuestra que cada servicio tiene su base separada |
+| Abajo aparece `:` y no vuelve el prompt    | El resultado no cabe en la pantalla                              | Presiona **q**                                                                                                 |
 
 ### 3.3 PostgreSQL con DBeaver y consultas útiles
 
 En DBeaver: **Base de datos → Nueva conexión → PostgreSQL**, una por base:
 
-| Conexión | Host        | Puerto | Base de datos | Usuario        | Contraseña (`.env`)   |
-| -------- | ----------- | ------ | ------------- | -------------- | --------------------- |
-| Usuarios (Auth) | `localhost` | 5433   | `auth_db`     | `auth_user`    | `AUTH_DB_PASSWORD`    |
-| Catálogo (Catalog) | `localhost` | 5434   | `catalog_db`  | `catalog_user` | `CATALOG_DB_PASSWORD` |
-| Ventas (Sales)  | `localhost` | 5435   | `sales_db`    | `sales_user`   | `SALES_DB_PASSWORD`   |
+| Conexión           | Host          | Puerto | Base de datos  | Usuario          | Contraseña (`.env`)  |
+| ------------------- | ------------- | ------ | -------------- | ---------------- | ----------------------- |
+| Usuarios (Auth)     | `localhost` | 5433   | `auth_db`    | `auth_user`    | `AUTH_DB_PASSWORD`    |
+| Catálogo (Catalog) | `localhost` | 5434   | `catalog_db` | `catalog_user` | `CATALOG_DB_PASSWORD` |
+| Ventas (Sales)      | `localhost` | 5435   | `sales_db`   | `sales_user`   | `SALES_DB_PASSWORD`   |
 
 1. Completa Host, Puerto, Base de datos, Usuario y Contraseña.
 2. Si pide descargar el driver, acepta.
@@ -368,10 +367,10 @@ Aparece el prompt `127.0.0.1:6379>`. `PING` responde `PONG`. Para salir: `exit`.
 Cada intento de login suma 1 a dos contadores que se borran solos a los 60 segundos: uno por **cuenta** (máximo 8) y otro por **IP** (máximo 30). Al pasar el máximo, la tienda responde «Demasiados intentos de inicio de sesión» (`429` con `Retry-After`).
 
 1. `KEYS *`: normalmente vacío (`(empty array)`).
-2. En la tienda, intenta entrar con un cliente y una contraseña **mal escrita** 2 o 3 veces.
-3. `KEYS *`: aparecen `auth:login:cuenta:<correo>` y `auth:login:ip:<ip>`.
-4. `GET auth:login:cuenta:<correo>`: el número de intentos, por ejemplo `"3"`.
-5. `TTL auth:login:cuenta:<correo>`: los segundos que faltan para que se borre (de 60 hacia abajo; `PTTL` lo da en milisegundos). Al llegar a 0, `KEYS *` vuelve a salir vacío.
+2. En la tienda, intenta entrar con un cliente (por ejemplo `dario@gmail.com`) y una contraseña **mal escrita** 2 o 3 veces.
+3. `KEYS *`: aparecen `auth:login:cuenta:dario@gmail.com` y `auth:login:ip:<ip>`.
+4. `GET auth:login:cuenta:dario@gmail.com`: el número de intentos, por ejemplo `"3"`.
+5. `TTL auth:login:cuenta:dario@gmail.com`: los segundos que faltan para que se borre (de 60 hacia abajo; `PTTL` lo da en milisegundos). Al llegar a 0, `KEYS *` vuelve a salir vacío.
 6. Para ver el bloqueo, haz **9 intentos fallidos en menos de 60 segundos** (la ventana empieza en el primer intento y no se alarga). Del 1 al 8 sale «Correo o contraseña incorrectos»; **el 9.º** responde «Demasiados intentos de inicio de sesión». Si vas lento, el contador expira a los 60 s y empieza de cero.
 7. Mientras está bloqueada, **ni la contraseña correcta entra**. Al llegar `TTL` a 0 se desbloquea sola.
 
@@ -414,12 +413,12 @@ Para probar que los WebSockets están distribuidos, levanta dos réplicas: `dock
 
 Observability lee los archivos de log de cada servicio cada 5 s (`LOG_INGEST_INTERVAL_MS`) y los guarda como documentos en MongoDB. La consola de administración (`http://localhost:5175`) consulta MongoDB a través de Observability.
 
-| Dato | Valor |
-|---|---|
-| Base de datos | `observability` |
-| Usuario | `logs_user` (`LOGS_DB_USER`) |
-| Contraseña | `LOGS_DB_PASSWORD` |
-| Colecciones | `logs` (un documento por registro) e `ingest_offsets` (hasta qué byte se leyó cada archivo) |
+| Dato          | Valor                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| Base de datos | `observability`                                                                                 |
+| Usuario       | `logs_user` (`LOGS_DB_USER`)                                                                  |
+| Contraseña   | `LOGS_DB_PASSWORD`                                                                              |
+| Colecciones   | `logs` (un documento por registro) e `ingest_offsets` (hasta qué byte se leyó cada archivo) |
 
 **Desde la terminal**, con `mongosh` dentro del contenedor (sin escribir la contraseña):
 
@@ -434,7 +433,6 @@ docker compose exec logs-db sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "
    ```powershell
    $p = ((Select-String -Path .env -Pattern '^LOGS_DB_PASSWORD=').Line -split '=', 2)[1].Trim(); Set-Clipboard -Value "mongodb://logs_user:$p@localhost:27018/?authSource=admin"
    ```
-
 2. En Compass pulsa **+ Add new connection**.
 3. Activa el interruptor **Edit Connection String** (arriba a la derecha del cuadro URI).
 4. Clic dentro de **URI**, **Ctrl + A** y **Ctrl + V**.
@@ -446,16 +444,16 @@ docker compose exec logs-db sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "
 
 **Filtros útiles en Compass** (barra **Filter** y **Find**):
 
-| Filtro                               | Muestra                                    |
-| ------------------------------------ | ------------------------------------------ |
-| `{ "service": "auth" }`              | Todo lo que hizo Auth                      |
-| `{ "event": "login_failed" }`        | Intentos de inicio de sesión fallidos      |
-| `{ "event": "login_succeeded" }`     | Inicios de sesión correctos                |
-| `{ "status": 429 }`                  | Intentos bloqueados por demasiados errores |
-| `{ "event": "payment_approved" }`    | Compras aprobadas                          |
-| `{ "event": "payment_rejected" }`    | Pagos rechazados                           |
-| `{ "service": "catalog", "level": "error" }` | Errores del catálogo               |
-| `{ "level": "error" }`               | Errores                                    |
+| Filtro                                         | Muestra                                    |
+| ---------------------------------------------- | ------------------------------------------ |
+| `{ "service": "auth" }`                      | Todo lo que hizo Auth                      |
+| `{ "event": "login_failed" }`                | Intentos de inicio de sesión fallidos     |
+| `{ "event": "login_succeeded" }`             | Inicios de sesión correctos               |
+| `{ "status": 429 }`                          | Intentos bloqueados por demasiados errores |
+| `{ "event": "payment_approved" }`            | Compras aprobadas                          |
+| `{ "event": "payment_rejected" }`            | Pagos rechazados                           |
+| `{ "service": "catalog", "level": "error" }` | Errores del catálogo                      |
+| `{ "level": "error" }`                       | Errores                                    |
 
 **Consultas en `mongosh`:**
 
@@ -494,18 +492,18 @@ Cada servicio también lo comprueba en su `/health/ready`: Auth (PostgreSQL + Re
 
 ## 4. Problemas frecuentes
 
-| Síntoma | Causa y solución |
-|---|---|
-| `required variable ... is missing a value` | Falta esa variable en `.env`. Compárala con `.env.example`. |
-| Las bases no tienen tablas | Imágenes viejas. Ejecuta `docker compose up -d --build --wait`. |
-| `port is already allocated` | Otro proyecto o programa usa 3000, 5173, 5175, 5433-5435 o 27018 (por ejemplo un PostgreSQL instalado en Windows o `postgres_taller`). Revisa con `docker ps` y detenlo con `docker compose -p <nombre> stop`. |
-| DBeaver o Compass: «Connection refused» / `connect ECONNREFUSED` | La tienda no se levantó con `compose.dbeaver.yaml`. Ejecuta `docker compose -f compose.yaml -f compose.dbeaver.yaml up -d --wait` y reconecta (clic derecho → **Reconectar**). |
-| DBeaver: «password authentication failed» | Revisa la contraseña de `.env`, sin comillas ni espacios. Si la cambiaste después de crear la base, la vieja sigue vigente; solo `docker compose down -v` la reinicia, y eso **borra los datos**. |
-| Compass: «Authentication failed» | La contraseña quedó mal copiada (un espacio, una letra o el texto `LOGS_DB_PASSWORD=`) o falta `?authSource=admin` al final de la cadena: repite el paso 1 de la [sección 3.5](#35-mongodb-logs-db). Si cambiaste esa contraseña después del primer arranque, MongoDB conserva la anterior: borra el volumen con `docker compose down` y `docker volume rm tienda-ropa_logs_db_data` (pierdes solo los logs ingeridos; los archivos siguen en `logs/` y se vuelven a ingerir). |
-| `redis-cli`: `NOAUTH` o `WRONGPASS` | Usa el comando con `-a "$REDIS_PASSWORD"` entre comillas simples, como en la [sección 3.4](#34-redis-auth-redis-catalog-redis-y-event-bus), para que la variable se lea dentro del contenedor. |
-| Cambié un producto en DBeaver y la tienda no lo muestra | Es la caché de `catalog-redis` (máximo 60 s). Espera o vacíala con `FLUSHDB`. |
-| Los productos no se ven | Revisa con `docker compose ps` que `catalog` y `catalog-db` estén `healthy`. |
-| La consola de logs no muestra registros recientes | La ingesta corre cada 5 s. Revisa `docker compose logs observability`; si MongoDB no responde, `/health/ready` de Observability devuelve 503. |
-| Tildes como «?» al cargar datos | Usa el script `cargar-datos-prueba.ps1`, que envía el SQL en UTF-8. Repetirlo corrige los textos. |
-| Google: `Error 400: origin_mismatch` | En Google Cloud Console → Credenciales → cliente OAuth, agrega `http://localhost:5173` y `http://127.0.0.1:5173` en **Orígenes autorizados de JavaScript**. Espera unos minutos y abre la tienda con esa misma dirección. |
-| Ver errores de un servicio | `docker compose logs --tail 100 sales` (o `auth`, `catalog`, `realtime`, `api-gateway`, `observability`). |
+| Síntoma                                                             | Causa y solución                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required variable ... is missing a value`                         | Falta esa variable en `.env`. Compárala con `.env.example`.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Las bases no tienen tablas                                           | Imágenes viejas. Ejecuta `docker compose up -d --build --wait`.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `port is already allocated`                                        | Otro proyecto o programa usa 3000, 5173, 5175, 5433-5435 o 27018 (por ejemplo un PostgreSQL instalado en Windows o `postgres_taller`). Revisa con `docker ps` y detenlo con `docker compose -p <nombre> stop`.                                                                                                                                                                                                                                                                         |
+| DBeaver o Compass: «Connection refused» / `connect ECONNREFUSED` | La tienda no se levantó con `compose.dbeaver.yaml`. Ejecuta `docker compose -f compose.yaml -f compose.dbeaver.yaml up -d --wait` y reconecta (clic derecho → **Reconectar**).                                                                                                                                                                                                                                                                                                   |
+| DBeaver: «password authentication failed»                          | Revisa la contraseña de `.env`, sin comillas ni espacios. Si la cambiaste después de crear la base, la vieja sigue vigente; solo `docker compose down -v` la reinicia, y eso **borra los datos**.                                                                                                                                                                                                                                                                                |
+| Compass: «Authentication failed»                                   | La contraseña quedó mal copiada (un espacio, una letra o el texto `LOGS_DB_PASSWORD=`) o falta `?authSource=admin` al final de la cadena: repite el paso 1 de la [sección 3.5](#35-mongodb-logs-db). Si cambiaste esa contraseña después del primer arranque, MongoDB conserva la anterior: borra el volumen con `docker compose down` y `docker volume rm tienda-ropa_logs_db_data` (pierdes solo los logs ingeridos; los archivos siguen en `logs/` y se vuelven a ingerir). |
+| `redis-cli`: `NOAUTH` o `WRONGPASS`                            | Usa el comando con `-a "$REDIS_PASSWORD"` entre comillas simples, como en la [sección 3.4](#34-redis-auth-redis-catalog-redis-y-event-bus), para que la variable se lea dentro del contenedor.                                                                                                                                                                                                                                                                                             |
+| Cambié un producto en DBeaver y la tienda no lo muestra             | Es la caché de `catalog-redis` (máximo 60 s). Espera o vacíala con `FLUSHDB`.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Los productos no se ven                                              | Revisa con `docker compose ps` que `catalog` y `catalog-db` estén `healthy`.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| La consola de logs no muestra registros recientes                    | La ingesta corre cada 5 s. Revisa `docker compose logs observability`; si MongoDB no responde, `/health/ready` de Observability devuelve 503.                                                                                                                                                                                                                                                                                                                                            |
+| Tildes como «?» al cargar datos                                    | Usa el script `cargar-datos-prueba.ps1`, que envía el SQL en UTF-8. Repetirlo corrige los textos.                                                                                                                                                                                                                                                                                                                                                                                         |
+| Google: `Error 400: origin_mismatch`                               | En Google Cloud Console → Credenciales → cliente OAuth, agrega `http://localhost:5173` y `http://127.0.0.1:5173` en **Orígenes autorizados de JavaScript**. Espera unos minutos y abre la tienda con esa misma dirección.                                                                                                                                                                                                                                                      |
+| Ver errores de un servicio                                           | `docker compose logs --tail 100 sales` (o `auth`, `catalog`, `realtime`, `api-gateway`, `observability`).                                                                                                                                                                                                                                                                                                                                                                        |
